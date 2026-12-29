@@ -107,10 +107,21 @@ fn permissions(state: &mut State, allowed: bool) {
 	);
 }
 fn gate(state: &mut State, pending: bool) {
+	static JOINED_AT: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+	let joined_at = *JOINED_AT.get_or_init(|| {
+		std::time::SystemTime::now()
+			.duration_since(std::time::UNIX_EPOCH)
+			.unwrap()
+			.as_secs() as i64
+			- 60
+	});
+	gate_at(state, pending, joined_at, false);
+}
+fn gate_at(state: &mut State, pending: bool, joined_at: i64, snapshot: bool) {
 	apply(
 		state,
 		Event::Onboarding(onboarding::Event::Gates {
-			snapshot: false,
+			snapshot,
 			gates: vec![GuildGate {
 				guild: GUILD,
 				features: Some(Features {
@@ -123,13 +134,7 @@ fn gate(state: &mut State, pending: bool) {
 				member: Some(MemberGate {
 					pending,
 					flags: if pending { 0 } else { COMPLETED_ONBOARDING },
-					joined_at: Some(
-						std::time::SystemTime::now()
-							.duration_since(std::time::UNIX_EPOCH)
-							.unwrap()
-							.as_secs() as i64
-							- 60,
-					),
+					joined_at: Some(joined_at),
 				}),
 				level: None,
 				look: None,
@@ -1192,4 +1197,155 @@ fn cached_startup_marker_cannot_restore_a_draft_on_ready() {
 	ready_again(&mut state, true, true);
 	assert!(state.server_guide(GUILD).is_none());
 	assert!(!state.can_save_answers(GUILD));
+}
+
+#[test]
+fn admission_submission_receives_late_result_only_after_temporary_outage() {
+	use model::onboarding::{Answer, Field, FieldKind, Form, Outcome, Submission, Verification};
+
+	for (temporary, result) in [
+		(true, Ok(Outcome::Submitted)),
+		(true, Err(client_core::auth::Failure::Ambiguous)),
+		(false, Ok(Outcome::Submitted)),
+	] {
+		let mut state = state();
+		gate(&mut state, true);
+		state.open_onboarding(GUILD);
+		let Some(Command::Onboarding { request, .. }) = state.load_onboarding() else {
+			panic!("load admission form");
+		};
+		apply(
+			&mut state,
+			Event::Onboarding(onboarding::Event::Loaded {
+				guild: GUILD,
+				request,
+				result: Ok(Box::new(Form {
+					verification: Some(Verification {
+						version: None,
+						description: None,
+						fields: vec![Field {
+							kind: FieldKind::Terms,
+							wire_kind: "TERMS".into(),
+							label: "Rules".into(),
+							description: None,
+							placeholder: None,
+							rules: vec!["Be kind".into()],
+							choices: vec![],
+							required: true,
+						}],
+					}),
+					onboarding: None,
+				})),
+			}),
+		);
+		let submission = Submission {
+			onboarding: None,
+			verification: Some(vec![Answer::Terms(true)]),
+		};
+		let Some(Command::Onboarding { request, .. }) = state.submit_onboarding(submission.clone())
+		else {
+			panic!("submit admission");
+		};
+		assert!(state.onboarding_command_allowed(GUILD, request));
+		apply(
+			&mut state,
+			Event::Permissions(if temporary {
+				permissions::Event::TemporarilyUnavailableGuild(GUILD)
+			} else {
+				permissions::Event::UnavailableGuild(GUILD)
+			}),
+		);
+		assert!(!state.onboarding_command_allowed(GUILD, request));
+		assert!(state.load_onboarding().is_none());
+		assert!(state.submit_onboarding(submission.clone()).is_none());
+		apply(
+			&mut state,
+			Event::Onboarding(onboarding::Event::Submitted {
+				guild: GUILD,
+				request,
+				result,
+			}),
+		);
+		if temporary {
+			let flow = state
+				.onboarding
+				.flow
+				.as_ref()
+				.expect("late result for an admitted submission");
+			assert!(!flow.submitting);
+			assert_eq!(flow.outcome, result.ok());
+			assert_eq!(
+				flow.error,
+				result.err().map(client_core::auth::Failure::label)
+			);
+			assert!(state.load_onboarding().is_none());
+			assert!(state.submit_onboarding(submission).is_none());
+		} else {
+			assert!(state.onboarding.flow.is_none());
+		}
+	}
+}
+
+#[test]
+fn same_account_ready_replaces_admission_membership_scoped_state_on_rejoin() {
+	for changed in [false, true] {
+		let mut state = dirty_draft();
+		let before = state.onboarding.gates[&GUILD]
+			.member
+			.unwrap()
+			.joined_at
+			.unwrap();
+		let (guide_read, _) = poll(&mut state, None).unwrap();
+		respond(
+			&mut state,
+			guide_read,
+			server_guide::Outcome::Guide(Box::new(guide())),
+		);
+		state.selected = Some(Id(1));
+		let (old, server_guide::Action::Complete(Id(1))) = poll(&mut state, None).unwrap() else {
+			panic!("old membership task");
+		};
+		apply(&mut state, Event::Disconnected);
+		state.selected = None;
+		ready_again(&mut state, true, true);
+		gate_at(&mut state, false, before + i64::from(changed), true);
+		assert!(!state.guide_command_allowed(GUILD, old));
+		let (prompt_request, server_guide::Action::Prompts) =
+			poll(&mut state, Some(server_guide::Page::Customize)).unwrap()
+		else {
+			panic!("fresh questions");
+		};
+		respond(
+			&mut state,
+			prompt_request,
+			server_guide::Outcome::Prompts(Some(Box::new(prompts()))),
+		);
+		let chosen = state.server_guide(GUILD).unwrap().chosen.clone();
+		let (guide_read, _) = poll(&mut state, None).unwrap();
+		respond(
+			&mut state,
+			guide_read,
+			server_guide::Outcome::Guide(Box::new(guide())),
+		);
+		state.selected = Some(Id(1));
+		if changed {
+			assert!(
+				state.server_guide(GUILD).unwrap().chosen.is_empty(),
+				"old membership draft"
+			);
+			assert!(
+				matches!(
+					poll(&mut state, None),
+					Some((_, server_guide::Action::Complete(Id(1))))
+				),
+				"new membership can attempt the same task"
+			);
+		} else {
+			assert_eq!(chosen, [Id(11)]);
+			assert!(
+				poll(&mut state, None).is_none(),
+				"no replay for the same membership"
+			);
+		}
+	}
 }

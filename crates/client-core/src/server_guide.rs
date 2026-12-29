@@ -83,6 +83,7 @@ enum Job {
 }
 pub struct Entry {
 	guild: Id,
+	joined_at: Option<i64>,
 	pub guide: Option<Guide>,
 	full: bool,
 	pub guide_error: Option<&'static str>,
@@ -129,9 +130,10 @@ fn prompt_schema(prompts: &Onboarding) -> [u64; 2] {
 		})
 }
 impl Entry {
-	fn new(guild: Id) -> Self {
+	fn new(guild: Id, joined_at: Option<i64>) -> Self {
 		Self {
 			guild,
+			joined_at,
 			guide: None,
 			full: false,
 			guide_error: None,
@@ -162,35 +164,67 @@ fn same(a: &[Id], b: &[Id]) -> bool {
 	a.len() == b.len() && a.iter().all(|id| b.contains(id))
 }
 #[derive(Default)]
+struct AttemptHistory {
+	joined_at: Option<i64>,
+	tasks: Vec<Id>,
+}
+
+#[derive(Default)]
 pub struct ServerGuide {
 	/// Most recently used last.
 	entries: Vec<Entry>,
 	pending: Option<(Id, u64, Job)>,
 	sequence: u64,
-	reported: std::collections::BTreeMap<Id, Vec<Id>>,
+	reported: std::collections::BTreeMap<Id, AttemptHistory>,
 }
 impl ServerGuide {
 	fn history_full(&self, guild: Id) -> bool {
 		self.reported
 			.get(&guild)
-			.map_or(self.reported.len() >= MAX_ATTEMPT_GUILDS, |ids| {
-				ids.len() >= MAX_ATTEMPTS_PER_GUILD
+			.map_or(self.reported.len() >= MAX_ATTEMPT_GUILDS, |history| {
+				history.tasks.len() >= MAX_ATTEMPTS_PER_GUILD
 			})
 	}
-	fn record_attempt(&mut self, guild: Id, task: Id) -> bool {
+	fn record_attempt(&mut self, guild: Id, task: Id, joined_at: Option<i64>) -> bool {
 		if self.history_full(guild) {
 			return false;
 		}
-		let ids = self.reported.entry(guild).or_default();
-		if ids.contains(&task) {
+		let history = self.reported.entry(guild).or_default();
+		if history.tasks.contains(&task) {
 			return false;
 		}
-		ids.push(task);
+		history.joined_at = joined_at.or(history.joined_at);
+		history.tasks.push(task);
 		true
 	}
 	pub(crate) fn forget_membership(&mut self, guild: Id) {
 		self.forget(guild);
 		self.reported.remove(&guild);
+	}
+	/// Fresh gateway member metadata can prove that a guild ID now refers to a
+	/// different membership. The timestamp travels with each bounded collection,
+	/// since the attempt ledger can outlive an evicted or suspended entry.
+	pub(crate) fn observe_membership(&mut self, guild: Id, joined_at: i64) {
+		let entry = self.known(guild);
+		let previous_entry_join = entry.as_ref().and_then(|entry| entry.joined_at);
+		let previous_attempt_join = self
+			.reported
+			.get(&guild)
+			.and_then(|history| history.joined_at);
+		if [previous_entry_join, previous_attempt_join]
+			.into_iter()
+			.flatten()
+			.any(|previous| previous != joined_at)
+		{
+			self.forget_membership(guild);
+			return;
+		}
+		if let Some(entry) = self.known(guild) {
+			entry.joined_at = Some(joined_at);
+		}
+		if let Some(history) = self.reported.get_mut(&guild) {
+			history.joined_at = Some(joined_at);
+		}
 	}
 	pub(crate) fn disable_guide_tasks(&mut self, guild: Id) {
 		if let Some(entry) = self.known(guild) {
@@ -211,7 +245,7 @@ impl ServerGuide {
 				.iter()
 				.any(|e| e.guild == guild || self.evictable(e))
 	}
-	fn entry(&mut self, guild: Id) -> Option<&mut Entry> {
+	fn entry(&mut self, guild: Id, joined_at: Option<i64>) -> Option<&mut Entry> {
 		let entry = match self.entries.iter().position(|e| e.guild == guild) {
 			Some(at) => self.entries.remove(at),
 			None => {
@@ -222,7 +256,7 @@ impl ServerGuide {
 						.position(|entry| self.evictable(entry))?;
 					self.entries.remove(at);
 				}
-				Entry::new(guild)
+				Entry::new(guild, joined_at)
 			}
 		};
 		self.entries.push(entry);
@@ -291,7 +325,7 @@ impl ServerGuide {
 				None
 			};
 			let finished = std::mem::take(&mut entry.finished);
-			*entry = Entry::new(guild);
+			*entry = Entry::new(guild, entry.joined_at);
 			entry.finished = finished;
 			entry.suspended_draft = draft;
 			if ambiguous {
@@ -607,7 +641,7 @@ impl State {
 			.server_guide
 			.reported
 			.get(&guild)
-			.map_or(&[][..], Vec::as_slice);
+			.map_or(&[][..], |history| history.tasks.as_slice());
 		let Some(entry) = self
 			.server_guide
 			.entries
@@ -702,7 +736,8 @@ impl State {
 				match access {
 					Some(true) => {
 						self.server_guide.entries[at].finished.remove(task_at);
-						if self.server_guide.record_attempt(guild, id) {
+						let joined_at = self.server_guide.entries[at].joined_at;
+						if self.server_guide.record_attempt(guild, id, joined_at) {
 							return Some((guild, Job::Complete(id), Action::Complete(id)));
 						}
 					}
@@ -755,7 +790,8 @@ impl State {
 						continue;
 					}
 					while let Some((task, _)) = self.server_guide.entries[at].finished.pop() {
-						if self.server_guide.record_attempt(guild, task) {
+						let joined_at = self.server_guide.entries[at].joined_at;
+						if self.server_guide.record_attempt(guild, task, joined_at) {
 							return Some((guild, Job::Complete(task), Action::Complete(task)));
 						}
 					}
@@ -774,20 +810,22 @@ impl State {
 
 				let wanted = (full && (!suspended || self.server_pages(guild).guide))
 					|| (self.server_pages(guild).guide && self.new_member(guild));
-				let started = self
+				let member = self
 					.onboarding
 					.gates
 					.get(&guild)
-					.and_then(|gate| gate.member)
-					.is_none_or(|member| {
-						member.flags & (STARTED_HOME_ACTIONS | COMPLETED_HOME_ACTIONS) != 0
-					});
+					.and_then(|gate| gate.member);
+				let started = member.is_none_or(|member| {
+					member.flags & (STARTED_HOME_ACTIONS | COMPLETED_HOME_ACTIONS) != 0
+				});
 				let questions = matches!(page, Some(Page::Customize | Page::Browse))
 					&& self.member_questions_allowed(guild);
 				if !wanted && !questions {
 					return None;
 				}
-				let entry = self.server_guide.entry(guild)?;
+				let entry = self
+					.server_guide
+					.entry(guild, member.and_then(|member| member.joined_at))?;
 				if questions && entry.prompts.is_none() && entry.prompts_error.is_none() {
 					(guild, Job::Prompts, Action::Prompts)
 				} else if wanted
