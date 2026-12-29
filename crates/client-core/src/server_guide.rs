@@ -784,7 +784,24 @@ impl State {
 			return;
 		}
 		if !self.guide_command_allowed(guild, request) {
-			if self.guild(guild).is_some() && self.server_guide(guild).is_some_and(|e| e.suspended)
+			let obsolete_completion = self
+				.server_guide
+				.pending
+				.as_ref()
+				.is_some_and(|(_, _, job)| matches!(job, Job::Complete(_)))
+				&& !self.guide_tasks_enabled(guild);
+			if obsolete_completion && self.member_questions_allowed(guild) {
+				// A guide-only feature change does not invalidate independently eligible
+				// member questions. Keep their unsent draft and the attempted-ID ledger.
+				self.server_guide.pending = None;
+				if let Some(entry) = self.server_guide.known(guild) {
+					entry.guide = None;
+					entry.full = false;
+					entry.guide_error = None;
+					entry.finished.clear();
+				}
+			} else if self.guild(guild).is_some()
+				&& self.server_guide(guild).is_some_and(|e| e.suspended)
 			{
 				// The completion has already been recorded as attempted. Do not replay it;
 				// remaining unsent evidence needs another fresh guide before resuming.

@@ -888,3 +888,80 @@ fn reconnect_snapshot_omitting_guide_drops_ordinary_queued_completion() {
 		Some((_, server_guide::Action::Complete(Id(2))))
 	));
 }
+
+#[test]
+fn guide_only_revocation_preserves_dirty_member_draft_on_reply_or_rejection() {
+	for rejected in [false, true] {
+		let mut state = state();
+		gate(&mut state, false);
+		let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+		respond(
+			&mut state,
+			r,
+			server_guide::Outcome::Prompts(Some(Box::new(prompts()))),
+		);
+		state.choose_answer(GUILD, Id(10), Id(11));
+		let (r, _) = poll(&mut state, None).unwrap();
+		respond(
+			&mut state,
+			r,
+			server_guide::Outcome::Guide(Box::new(guide())),
+		);
+		state.selected = Some(Id(1));
+		let (r, server_guide::Action::Complete(Id(1))) = poll(&mut state, None).unwrap() else {
+			panic!("completion");
+		};
+		apply(
+			&mut state,
+			Event::Onboarding(onboarding::Event::Gates {
+				snapshot: false,
+				gates: vec![GuildGate {
+					guild: GUILD,
+					features: Some(Features {
+						community: true,
+						onboarding: true,
+						guide: false,
+						..Default::default()
+					}),
+					member: None,
+					level: None,
+					look: None,
+				}],
+			}),
+		);
+		assert!(!state.guide_command_allowed(GUILD, r));
+		assert!(state.member_questions_allowed(GUILD));
+		if rejected {
+			state.command_rejected(Command::Onboarding {
+				guild: GUILD,
+				request: r,
+				action: onboarding::Action::Guide(server_guide::Action::Complete(Id(1))),
+			});
+		} else {
+			respond(&mut state, r, server_guide::Outcome::Written);
+		}
+		let entry = state.server_guide(GUILD).expect("dirty draft must survive");
+		assert_eq!(entry.chosen, [Id(11)]);
+		assert!(entry.unsaved());
+		assert!(state.can_save_answers(GUILD));
+		// A stale result cannot restore guide completion state or replay an attempt.
+		respond(&mut state, r, server_guide::Outcome::Written);
+		gate(&mut state, false);
+		state.selected = None;
+		if let Some((fresh, server_guide::Action::Load { .. })) = poll(&mut state, None) {
+			respond(
+				&mut state,
+				fresh,
+				server_guide::Outcome::Guide(Box::new(guide())),
+			);
+		}
+		state.selected = Some(Id(1));
+		assert!(poll(&mut state, None).is_none());
+		// Actual permanent removal still purges the retained draft.
+		apply(
+			&mut state,
+			Event::Permissions(permissions::Event::UnavailableGuild(GUILD)),
+		);
+		assert!(state.server_guide(GUILD).is_none());
+	}
+}
