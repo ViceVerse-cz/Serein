@@ -795,7 +795,6 @@ components-show-component-reveal-spoiler-media = 显示剧透媒体
 # Context: show_component
 components-show-component-submit-selection = 送出选取
 # Context: show_component
-components-show-component-unsupported-component-type = 不支持的组件类型
 # Context: show_media
 components-show-media-open-media = 开启媒体
 # Context: show_media
@@ -861,6 +860,7 @@ dialog-module-this-cannot-be-undone = 这无法还原。
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = 不支持其他嵌入内容
 embeds-gallery-of = ／
 # Context: gallery
 embeds-gallery-open-embed-image = 开启嵌入图片
@@ -871,7 +871,6 @@ embeds-image-preview-image-actions = 图片操作
 # Context: link
 embeds-link-open-link = 开启链接…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = 不支持其他嵌入内容
 # Context: poll_result
 embeds-poll-result-winning-answer = 获胜答案
 # Context: poll_result
@@ -5741,10 +5740,38 @@ markdown-emoji-details = 显示表情符号详情：{ $name }
 mentions-role-label = @{ $name }，身份组
 mentions-emoji-from-server = 来自 { $server } 的 { $name }
 timeline-earlier-message-view-original = 较早的消息 · 查看原文
-timeline-unsupported-message-type = 不支持的消息类型 { $kind } · 预览不可用
-timeline-poll-preview-unavailable = 投票 · 预览不可用
-timeline-sticker-preview-unavailable = 贴纸 · 预览不可用
-timeline-components-preview-unavailable = 组件 · 预览不可用
+timeline-unavailable-content = 无法预览此消息。
+hub-start = 新一轮排行榜竞赛已开始。
+hub-winner = { $actor }赢得了排行榜竞赛 · { $score }
+hub-change = { $actor }超越{ $target }，登上排行榜首位 · { $score }
+hub-lead = { $actor }登上了排行榜首位 · { $score }
+hub-song = 新登顶歌曲 · { $value }
+hub-artist = 新登顶艺人 · { $value }
+hub-listener = { $actor }成为了收听最多的用户。
+hub-time = 游戏时间 { $hours } 小时 { $minutes } 分钟
+hub-days = 游戏天数 · { $count }
+hub-games = 不同游戏数 · { $count }
+timeline-preview-integration-added = 已添加集成
+timeline-preview-integration-removed = 已移除集成
+timeline-preview-referral = Nitro 推荐
+timeline-preview-prompt = 聊天话题
+timeline-preview-gift = 礼物
+timeline-preview-stats = 游戏统计
+timeline-preview-voice-invite = 语音聊天邀请
+timeline-preview-changelog = 版本说明
+timeline-preview-nitro = Nitro 通知
+timeline-preview-lobby = 频道已关联至大厅
+timeline-preview-gift-prompt = 礼物建议
+timeline-preview-in-game = 游戏内消息
+timeline-preview-join-accepted = 加入申请已通过
+timeline-preview-join-declined = 加入申请已拒绝
+timeline-preview-join-withdrawn = 加入申请已撤回
+timeline-preview-wallpaper-set = 已设置聊天壁纸
+timeline-preview-wallpaper-removed = 已移除聊天壁纸
+timeline-preview-emoji-added = 已添加表情符号
+timeline-preview-premium-invite = 高级群组邀请
+timeline-preview-media-mention = 媒体提及
+timeline-preview-hub = 服务器中心动态
 keybinds-unassigned = 未分配
 local-time-a-few-seconds = 几秒
 local-time-a-minute = 1 分钟

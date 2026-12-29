@@ -723,7 +723,7 @@ pub(super) fn confirm_external_link(
 	opening: &mut Option<String>,
 	confirm_links: bool,
 ) {
-	confirm_external_link_noting(ctx, opening, confirm_links, false);
+	confirm_external_link_noting(ctx, opening, confirm_links, false, false);
 }
 
 /// Like [`confirm_external_link`]; `truncated` always asks first and says that only the start
@@ -733,6 +733,7 @@ pub(super) fn confirm_external_link_noting(
 	opening: &mut Option<String>,
 	confirm_links: bool,
 	truncated: bool,
+	message_preview: bool,
 ) {
 	let Some(target) = opening.as_deref().and_then(external_url) else {
 		*opening = None;
@@ -757,7 +758,8 @@ pub(super) fn confirm_external_link_noting(
 				})
 			})
 	});
-	if !truncated && (!confirm_links || discord) {
+	let mandatory = truncated || message_preview;
+	if !mandatory && (!confirm_links || discord) {
 		ctx.open_url(egui::OpenUrl::new_tab(target));
 		*opening = None;
 		return;
@@ -792,8 +794,8 @@ pub(super) fn confirm_external_link_noting(
 							.selectable(true),
 					);
 				});
-			// A shortened text always asks, so there is nothing to turn off here.
-			if !truncated {
+			// Mandatory confirmations cannot be disabled.
+			if !mandatory {
 				ui.add_space(12.0);
 				crate::design::check_label(
 					ui,
@@ -823,7 +825,7 @@ pub(super) fn confirm_external_link_noting(
 		if let Some(url) = external_url(&target) {
 			ctx.open_url(egui::OpenUrl::new_tab(url));
 		}
-		if never && !truncated {
+		if never && !mandatory {
 			ctx.data_mut(|data| data.insert_temp(never_ask_id(), true));
 		}
 	}

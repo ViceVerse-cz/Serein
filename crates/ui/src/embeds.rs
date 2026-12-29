@@ -107,6 +107,39 @@ fn source_fallback(
 	}
 	Some(url)
 }
+fn has_preview_content(embed: &Embed) -> bool {
+	let readable = |text: &str| !text.trim().is_empty();
+	let media = |m: &model::EmbedMedia| {
+		[m.url.as_deref(), m.proxy_url.as_deref()]
+			.into_iter()
+			.flatten()
+			.any(|url| external_url(url).is_some())
+	};
+	[
+		embed.title.as_deref(),
+		embed.description.as_deref(),
+		embed.timestamp.as_deref(),
+		embed.footer.as_ref().map(|f| f.text.as_str()),
+		embed.author.as_ref().map(|a| a.name.as_str()),
+		embed.provider.as_ref().map(|p| p.name.as_str()),
+	]
+	.into_iter()
+	.flatten()
+	.any(readable)
+		|| embed
+			.fields
+			.iter()
+			.any(|f| readable(&f.name) || readable(&f.value))
+		|| [
+			embed.image.as_ref(),
+			embed.thumbnail.as_ref(),
+			embed.video.as_ref(),
+			embed.author.as_ref().and_then(|a| a.icon.as_ref()),
+		]
+		.into_iter()
+		.flatten()
+		.any(media)
+}
 #[allow(clippy::too_many_arguments)]
 fn text(
 	ui: &mut egui::Ui,
@@ -1067,9 +1100,10 @@ pub fn show(
 	card_surface: crate::design::MessageCardSurface,
 	body_revealed: Option<u32>,
 	linked_sticker: Option<model::Id>,
-) -> (Option<Gif>, Option<egui::Rect>) {
+) -> (Option<Gif>, Option<egui::Rect>, bool) {
+	let mut incomplete = false;
 	if message.embeds_suppressed {
-		return (None, None);
+		return (None, None, false);
 	}
 	if matches!(
 		card_surface,
@@ -1089,7 +1123,7 @@ pub fn show(
 				);
 			})
 			.response;
-		return (None, Some(response.rect));
+		return (None, Some(response.rect), false);
 	}
 	let source = crate::mentions::MentionSource {
 		state,
@@ -1111,6 +1145,19 @@ pub fn show(
 			continue;
 		}
 		let source_url = source_fallback(message, embed, cache, body_revealed.is_some());
+		if !matches!(
+			embed.kind.as_str(),
+			"rich" | "article" | "link" | "image" | "video" | "gifv"
+		) && soundcloud_track(embed)
+			.or_else(|| audio_link(embed))
+			.is_none()
+		{
+			incomplete = true;
+			if !has_preview_content(embed) && source_url.is_none() {
+				index += count;
+				continue;
+			}
+		}
 		ui.push_id(("embed", index), |ui| {
 			if count > 1 && inline_image(embed).is_some() {
 				gallery(ui, group, images, message.id, download, demo);
@@ -1529,16 +1576,6 @@ pub fn show(
 									"embeds-show-embed-display-limited",
 								));
 							}
-							// An audio card is supported once it holds a playable file.
-							if !matches!(
-								embed.kind.as_str(),
-								"rich" | "article" | "link" | "image" | "video" | "gifv"
-							) && track.is_none()
-							{
-								ui.small(crate::i18n::translate(
-									"embeds-show-additional-embed-content-is-not-supported",
-								));
-							}
 						});
 				});
 			if first_card_rect.is_none() {
@@ -1555,7 +1592,7 @@ pub fn show(
 		});
 		index += count;
 	}
-	(favorite_action, first_card_rect)
+	(favorite_action, first_card_rect, incomplete)
 }
 pub fn estimated_height(
 	message: &Message,
@@ -2898,6 +2935,20 @@ mod tests {
 			height,
 			estimated_height(&message, None, &mut cache, Some(0))
 		);
+	}
+
+	#[test]
+	fn unknown_embed_needs_visible_content() {
+		let mut embed = Embed {
+			title: Some("  ".into()),
+			fields: vec![model::EmbedField::default()],
+			image: Some(model::EmbedMedia::default()),
+			footer: Some(model::EmbedFooter::default()),
+			..Default::default()
+		};
+		assert!(!has_preview_content(&embed));
+		embed.timestamp = Some("2026-01-01T00:00:00Z".into());
+		assert!(has_preview_content(&embed));
 	}
 
 	#[test]
