@@ -111,7 +111,18 @@ fn chat_column(
 	if ctx.drag_stopped_id() == Some(handle) {
 		let origin = ctx.data_mut(|data| data.remove_temp::<f32>(handle));
 		let released = ctx.input(|input| {
-			if input.pointer.any_released() {
+			// Raw events still hold an Escape that something else has already used.
+			let cancelled = input.raw.events.iter().any(|event| {
+				matches!(
+					event,
+					egui::Event::Key {
+						key: egui::Key::Escape,
+						pressed: true,
+						..
+					}
+				)
+			});
+			if input.pointer.any_released() && !cancelled {
 				input.pointer.interact_pos()
 			} else {
 				None
