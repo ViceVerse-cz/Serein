@@ -211,6 +211,9 @@ pub struct AppPreferences {
 	pub reduce_motion: model::ReduceMotion,
 	/// Dragged height of a direct call, voice-only and with video; 0 fits it to the window.
 	pub dm_call_heights: [u16; 2],
+	/// Dragged width of the column beside a conversation, for a thread or post and for a voice
+	/// channel's chat; 0 fits it to the window.
+	pub split_chat_widths: [u16; 2],
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
@@ -275,6 +278,7 @@ impl Default for AppPreferences {
 			show_device_indicator: false,
 			reduce_motion: model::ReduceMotion::System,
 			dm_call_heights: [0; 2],
+			split_chat_widths: [0; 2],
 		}
 	}
 }
@@ -2706,6 +2710,7 @@ mod tests {
 			steady_refresh_rate: true,
 			steady_refresh_prompted: true,
 			dm_call_heights: [260, 540],
+			split_chat_widths: [480, 0],
 			grouped_plugins: vec!["synthetic-words".into()],
 			plugin_bar_left: true,
 			..Default::default()
@@ -2878,6 +2883,7 @@ mod tests {
 				"show_device_indicator",
 				"reduce_motion",
 				"dm_call_heights",
+				"split_chat_widths",
 			] {
 				value.as_object_mut().unwrap().remove(field);
 			}

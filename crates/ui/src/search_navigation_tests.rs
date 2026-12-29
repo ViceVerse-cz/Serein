@@ -1103,3 +1103,45 @@ fn dragged_split_width_survives_a_restart_and_a_narrow_window() {
 		"a narrow window only limits the width for a while: {widened} instead of {dragged}"
 	);
 }
+
+#[test]
+fn only_a_real_drag_replaces_the_saved_split_width() {
+	let (ctx, mut view, mut state) = thread_client(1100.0);
+	// Any hold counts as a drag, like keeping the button down for longer than a click.
+	ctx.options_mut(|options| options.input_options.max_click_duration = 0.0);
+	// Wider than this window allows.
+	view.split_chat_widths = [480, 400];
+	let nodes = shell_frame(&ctx, &mut view, &mut state, 1100.0, vec![]);
+	let from = split_divider(&nodes) + egui::vec2(2.0, 0.0);
+	let to = from + egui::vec2(40.0, 0.0);
+	let button = |pos, pressed| egui::Event::PointerButton {
+		pos,
+		button: egui::PointerButton::Primary,
+		pressed,
+		modifiers: egui::Modifiers::NONE,
+	};
+	let mut frame = |view: &mut MessagingUi, events| {
+		shell_frame(&ctx, view, &mut state, 1100.0, events);
+		ctx.dragged_id().is_some()
+	};
+	frame(&mut view, vec![egui::Event::PointerMoved(from)]);
+	frame(&mut view, vec![button(from, true)]);
+	assert!(frame(&mut view, vec![]), "holding starts a drag");
+	frame(&mut view, vec![button(from, false)]);
+	frame(&mut view, vec![]);
+	assert_eq!(
+		view.split_chat_widths,
+		[480, 400],
+		"a press without a move leaves the wider choice alone"
+	);
+
+	frame(&mut view, vec![button(from, true)]);
+	frame(&mut view, vec![egui::Event::PointerMoved(to)]);
+	frame(&mut view, vec![button(to, false)]);
+	let [thread, voice] = view.split_chat_widths;
+	assert!(
+		thread != 0 && thread < 480,
+		"the drag is saved, got {thread}"
+	);
+	assert_eq!(voice, 400, "voice chat keeps its own width");
+}
