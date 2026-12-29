@@ -23,7 +23,10 @@ fn lock() -> std::sync::MutexGuard<'static, VecDeque<String>> {
 /// Queue a URL for the UI. Duplicates of the pending link and an over-full queue drop the
 /// oldest entry; the caller still gets its show-window request.
 pub fn offer(url: String) {
-	if url.is_empty() || url.len() > 2048 {
+	// A newline is the IPC framing terminator, never part of a URL; one inside means the
+	// payload was truncated or coalesced, so reject it instead of queueing a prefix.
+	if url.is_empty() || url.len() > 2048 || url.bytes().any(|byte| byte == b'\n' || byte == b'\r')
+	{
 		return;
 	}
 	let mut queue = lock();
@@ -59,6 +62,9 @@ pub fn command_line_url() -> Option<String> {
 }
 
 fn is_deep_link(url: &str) -> bool {
+	if url.bytes().any(|byte| byte == b'\n' || byte == b'\r') {
+		return false;
+	}
 	if let Some((scheme, rest)) = url.split_once("://")
 		&& (scheme.eq_ignore_ascii_case("discord") || scheme.eq_ignore_ascii_case("discordapp"))
 		&& !rest.is_empty()

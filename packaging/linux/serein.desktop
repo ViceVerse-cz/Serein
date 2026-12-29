@@ -7,5 +7,5 @@ Icon=serein
 StartupWMClass=cz.viceverse.serein
 Terminal=false
 Categories=Network;InstantMessaging;
-MimeType=x-scheme-handler/discord;
+MimeType=x-scheme-handler/discord;x-scheme-handler/discordapp;
 X-GNOME-UsesNotifications=true

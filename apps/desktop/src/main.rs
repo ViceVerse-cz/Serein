@@ -6967,9 +6967,14 @@ impl Desktop {
 		let ready = self.state.demo
 			|| (self.state.auth == AuthState::Authenticated && self.state.gateway_connected);
 		// One link per frame, and never behind an unresolved channel lookup: a second link
-		// would clear the first destination before its read settles. The platform queue is
-		// bounded, so leaving the URL there cannot grow memory.
-		if !ready || self.state.link_resolution.awaiting().is_some() {
+		// would clear the first destination before its read settles. A pending channel action
+		// can also refuse the one bounded read a new link needs while `link_resolution` is
+		// idle, which would silently drop the URL — so wait for the action slot to free too.
+		// The platform queue is bounded, so leaving the URL there cannot grow memory.
+		if !ready
+			|| self.state.link_resolution.awaiting().is_some()
+			|| self.state.channel_action_pending()
+		{
 			return;
 		}
 		let Some(url) = platform::deep_link::take() else {
@@ -8108,29 +8113,16 @@ impl eframe::App for Desktop {
 			if self.app_settings.state.failed {
 				self.messaging.notification_sound_status = "Could not save device notification settings. Changes apply only until restart.";
 			}
-			// Process deep links before rendering so their toasts/status appear in this frame,
-			// but apply their commands after the UI's own commands.
-			let mut deep_commands = Vec::new();
-			self.open_pending_deep_link(&ctx, &mut deep_commands);
-			// A deep link may have moved the selection after this frame's upload snapshot
-			// was taken; refresh the scope and tray before rendering so the destination
-			// does not show the files staged in the conversation being left.
-			{
-				let state = &self.state;
-				self.uploads.follow_conversation(
-					state.generation,
-					state.selected,
-					state.user.is_some() && state.gateway_connected,
-					|channel| state.can_view(channel),
-				);
-			}
-			if !self.state.demo || self.uploads.selection().is_some() {
-				self.uploads.sync_tray(&mut self.messaging);
-			}
+			// Deep links are applied after this pass's rendering and paste/attach
+			// handling (just before `commands` execute below), not before `show`: if
+			// this frame also carries a paste event for the channel currently shown,
+			// applying the link first would focus the destination composer and consume
+			// that paste into it instead. A paste started for the shown channel is
+			// dropped by its poll check if the link then moves the selection.
 			let mut commands = self.messaging.show(ui, &mut self.state);
-			commands.extend(deep_commands);
-			// The paste taken further below is bound to the channel this pass rendered,
-			// including when a click in this pass moved the selection.
+			// The paste event egui consumed in this pass belonged to the composer
+			// rendered above; bind its channel before any deep link below can move it.
+			let paste_request = self.messaging.attachment_paste_requested.take();
 			let paste_channel = self.state.selected;
 			interface_size = self.messaging.plugin_interface_size();
 			self.extensions.cancel_stale_message_events(&self.state);
@@ -8360,7 +8352,7 @@ impl eframe::App for Desktop {
 				) {
 				self.state.status = error;
 			}
-			if let Some(request) = self.messaging.attachment_paste_requested.take()
+			if let Some(request) = paste_request
 				&& let Some(channel) = paste_channel
 			{
 				if self.clipboard.is_none() {
@@ -8662,6 +8654,28 @@ impl eframe::App for Desktop {
 				ctx.request_repaint_after(due - now);
 			}
 			commands.extend(self.state.take_preload_retries());
+			// Now that this pass has rendered and its paste/attach requests are bound,
+			// apply at most one queued deep link; it renders on the next frame and its
+			// commands run with this pass's. Refresh the upload scope/tray for the
+			// destination so it does not show files staged in the conversation left.
+			{
+				let mut deep_commands = Vec::new();
+				let before = self.state.selected;
+				self.open_pending_deep_link(&ctx, &mut deep_commands);
+				if self.state.selected != before {
+					let state = &self.state;
+					self.uploads.follow_conversation(
+						state.generation,
+						state.selected,
+						state.user.is_some() && state.gateway_connected,
+						|channel| state.can_view(channel),
+					);
+					if !self.state.demo || self.uploads.selection().is_some() {
+						self.uploads.sync_tray(&mut self.messaging);
+					}
+				}
+				commands.extend(deep_commands);
+			}
 			for command in commands {
 				self.command(command);
 			}

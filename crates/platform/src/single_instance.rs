@@ -154,7 +154,7 @@ mod win {
 				CreateFileW, FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE,
 				OPEN_EXISTING, PIPE_ACCESS_INBOUND, ReadFile, WriteFile,
 			},
-			System::IO::{GetOverlappedResult, OVERLAPPED},
+			System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED},
 			System::Pipes::{
 				ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
 				PIPE_TYPE_BYTE, PIPE_WAIT, PeekNamedPipe,
@@ -258,7 +258,8 @@ mod win {
 	/// The primary's end of the single-instance URL channel. One pipe instance is enough:
 	/// the server accepts a client, reads one newline-terminated URL, wakes the UI, and
 	/// reconnects. The handle lives as long as the instance and is shared with the worker
-	/// through `Arc`; Drop closes the handle after joining the worker.
+	/// through `Arc`; Drop cancels the worker's pending operation, joins it, and only then
+	/// closes the handle, so no use can race the close.
 	pub(super) struct Pipe {
 		handle: Arc<PipeHandle>,
 		stopping: Arc<AtomicBool>,
@@ -295,20 +296,41 @@ mod win {
 						if worker_stopping.load(Ordering::Acquire) {
 							break;
 						}
-						// SAFETY: the pipe handle is valid for the thread's lifetime.
-						let connected = unsafe { ConnectNamedPipe(thread_handle.raw(), None) };
-						match connected {
-							Ok(()) => {}
-							Err(error) if error.code() == ERROR_PIPE_CONNECTED.to_hresult() => {}
-							Err(_) => {
-								if worker_stopping.load(Ordering::Acquire) {
-									break;
-								}
-								std::thread::sleep(Duration::from_millis(50));
-								continue;
+						// The pipe was created overlapped, so ConnectNamedPipe needs a live
+						// OVERLAPPED and its completion waited out; passing None can report
+						// connected before a client exists and lose the URL. A cancel on
+						// shutdown (Pipe::drop) fails the wait promptly.
+						let mut connect_overlapped = OVERLAPPED::default();
+						// SAFETY: both pointers are valid for the call.
+						let connected = unsafe {
+							ConnectNamedPipe(thread_handle.raw(), Some(&mut connect_overlapped))
+						};
+						let connected = match connected {
+							Ok(()) => true,
+							Err(error) if error.code() == ERROR_PIPE_CONNECTED.to_hresult() => true,
+							Err(error)
+								if error.code()
+									== windows::Win32::Foundation::ERROR_IO_PENDING
+										.to_hresult() =>
+							{
+								let waited = {
+									// SAFETY: the overlapped structure is live and the handle valid.
+									unsafe {
+										WaitForSingleObject(connect_overlapped.hEvent, INFINITE)
+									}
+								};
+								waited == WAIT_OBJECT_0 && !worker_stopping.load(Ordering::Acquire)
 							}
+							Err(_) => false,
+						};
+						if !connected {
+							if worker_stopping.load(Ordering::Acquire) {
+								break;
+							}
+							std::thread::sleep(Duration::from_millis(50));
+							continue;
 						}
-						let url = read_url(thread_handle.raw());
+						let url = read_url(thread_handle.raw(), &worker_stopping);
 						if !url.is_empty() {
 							crate::deep_link::offer(url);
 						}
@@ -330,12 +352,17 @@ mod win {
 	impl Drop for Pipe {
 		fn drop(&mut self) {
 			self.stopping.store(true, Ordering::Release);
-			// SAFETY: closing the handle terminates a blocked connect/read; the listener then
-			// observes `stopping` and exits. This is shutdown-only, so the I/O race is bounded.
-			let _ = unsafe { CloseHandle(self.handle.raw()) };
+			// Cancel kills the worker's pending overlapped connect/read so the join below
+			// cannot block; the handle is closed only after the worker is gone, so the
+			// worker never touches a closed handle.
+			// SAFETY: cancelling all of this file's I/O is valid while the worker only reads
+			// `stopping` afterwards.
+			let _ = unsafe { CancelIoEx(self.handle.raw(), None) };
 			if let Some(listener) = self.listener.take() {
 				let _ = listener.join();
 			}
+			// SAFETY: the worker has been joined and `Pipe` owns the last handle reference.
+			let _ = unsafe { CloseHandle(self.handle.raw()) };
 		}
 	}
 
@@ -349,12 +376,12 @@ mod win {
 	/// accept the next client instead of letting later launches fall back to a second
 	/// primary. Bytes buffered before a timeout are discarded, never offered as a partial
 	/// URL.
-	fn read_url(handle: HANDLE) -> String {
+	fn read_url(handle: HANDLE, stopping: &AtomicBool) -> String {
 		let mut url = String::new();
 		let mut buffer = [0_u8; 2048];
 		let mut elapsed_ms: u32 = 0;
 		loop {
-			if elapsed_ms >= READ_DEADLINE_MS {
+			if elapsed_ms >= READ_DEADLINE_MS || stopping.load(Ordering::Acquire) {
 				return String::new();
 			}
 			// A client that has sent nothing yet gets the grace period above; once bytes
@@ -362,7 +389,8 @@ mod win {
 			// read, so a stalled writer is still dropped.
 			let mut available: u32 = 0;
 			// SAFETY: the handle is the server's and the output pointer is a writable u32.
-			let peeked = unsafe { PeekNamedPipe(handle, None, 0, None, Some(&mut available), None) };
+			let peeked =
+				unsafe { PeekNamedPipe(handle, None, 0, None, Some(&mut available), None) };
 			if peeked.is_err() {
 				return String::new();
 			}
@@ -389,9 +417,28 @@ mod win {
 			};
 			let finished = match started {
 				Ok(()) => true,
-				Err(error) if error.code() == windows::Win32::Foundation::ERROR_IO_PENDING.to_hresult() => {
+				Err(error)
+					if error.code()
+						== windows::Win32::Foundation::ERROR_IO_PENDING.to_hresult() =>
+				{
+					// Wait in bounded slices so a shutdown cancel is seen promptly instead
+					// of an unbounded GetOverlappedResult wait.
 					// SAFETY: `overlapped` is live and the handle is the server's.
-					unsafe { GetOverlappedResult(handle, &overlapped, &mut read, true) }.is_ok()
+					let mut done = false;
+					while !done
+						&& !stopping.load(Ordering::Acquire)
+						&& unsafe { WaitForSingleObject(overlapped.hEvent, READ_WAIT_MS) }
+							== WAIT_OBJECT_0
+					{
+						unsafe {
+							done =
+								GetOverlappedResult(handle, &overlapped, &mut read, false).is_ok();
+						}
+						if !done && GetLastError() != windows::Win32::Foundation::ERROR_IO_PENDING {
+							break;
+						}
+					}
+					done
 				}
 				Err(_) => false,
 			};
@@ -591,7 +638,7 @@ mod linux {
 							// forwarded, and do not remove a live primary's socket. Run fail-open
 							// with the URL queued locally. Reserve removal/rebinding for a
 							// connection failure, which means there is no live listener.
-							return Some(Some(None));
+							return Some(None);
 						}
 						Err(_) => {
 							// Stale socket; fall through and replace it.
@@ -636,6 +683,7 @@ mod linux {
 					// the buffered bytes. A full 2049-byte payload must end with that newline
 					// (a 2048-byte URL); otherwise it is oversized/truncated.
 					let mut complete = false;
+					let mut malformed = first[0] == b'\n' || first[0] == b'\r';
 					while url.len() < 2049 && std::time::Instant::now() < deadline {
 						let remaining = deadline
 							.saturating_duration_since(std::time::Instant::now())
@@ -650,10 +698,20 @@ mod linux {
 							Ok(read) => {
 								let room = 2049 - url.len();
 								let chunk = &buffer[..read.min(room)];
-								if let Some(position) = chunk.iter().position(|byte| *byte == b'\n') {
+								// An embedded newline is framing, not URL content: anything
+								// after it would be a second payload, so the whole argument
+								// is malformed rather than its command-line prefix.
+								if let Some(position) = chunk.iter().position(|byte| *byte == b'\n')
+								{
+									if position + 1 < read {
+										malformed = true;
+									}
 									url.extend_from_slice(&chunk[..position]);
 									complete = true;
 									break;
+								}
+								if chunk.contains(&b'\r') {
+									malformed = true;
 								}
 								url.extend_from_slice(chunk);
 								if url.len() == 2049 {
@@ -664,7 +722,7 @@ mod linux {
 							Err(_) => break,
 						}
 					}
-					if complete {
+					if complete && !malformed {
 						let url = String::from_utf8_lossy(&url);
 						let url = url.trim();
 						if !url.is_empty() {
@@ -838,13 +896,16 @@ mod macos {
 	/// string descriptor; `stringValue` is the stable way to read it without Core Services.
 	unsafe fn url_from_event(event: &AnyObject) -> Option<String> {
 		// SAFETY: the event is an NSAppleEventDescriptor owned by the Apple Event Manager.
-		let descriptor: Retained<AnyObject> =
+		// Both results are Option: a GURL event with no direct object (or a non-text one)
+		// must yield None, not panic inside the extern "C" callback, which would abort.
+		let descriptor: Option<Retained<AnyObject>> =
 			unsafe { msg_send![event, paramDescriptorForKeyword: DIRECT_OBJECT] };
+		let descriptor = descriptor?;
 		// SAFETY: `stringValue` is an NSObject method returning an optional NSString.
-		let string: Retained<NSString> = unsafe { msg_send![&descriptor, stringValue] };
+		let string: Option<Retained<NSString>> = unsafe { msg_send![&descriptor, stringValue] };
 		// `Display` for NSString copies the string out; the 0.3.2 `to_str` instead needs an
 		// autorelease pool argument and borrows from it.
-		Some(string.to_string())
+		Some(string?.to_string())
 	}
 
 	pub struct DeepLink {

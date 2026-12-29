@@ -33,6 +33,12 @@ if ($Uninstall) {
     if (Test-Path -LiteralPath $uninstallKey) {
         Remove-Item -LiteralPath $uninstallKey -Recurse -Force
     }
+    foreach ($scheme in @('discord', 'discordapp')) {
+        $protocolKey = "HKCU:\Software\Classes\$scheme"
+        if (Test-Path -LiteralPath $protocolKey) {
+            Remove-Item -LiteralPath $protocolKey -Recurse -Force
+        }
+    }
     $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     if ((Get-ItemProperty -LiteralPath $runKey -Name $appName -ErrorAction SilentlyContinue)) {
         Remove-ItemProperty -LiteralPath $runKey -Name $appName -Force
@@ -96,6 +102,28 @@ Set-ItemProperty -LiteralPath $uninstallKey -Name 'QuietUninstallString' -Value 
 Set-ItemProperty -LiteralPath $uninstallKey -Name 'URLInfoAbout' -Value $website
 Set-ItemProperty -LiteralPath $uninstallKey -Name 'NoModify' -Value 1 -Type DWord
 Set-ItemProperty -LiteralPath $uninstallKey -Name 'NoRepair' -Value 1 -Type DWord
+
+# URL protocol registration: a clicked discord:// or discordapp:// link launches Serein
+# with the URL as its first argument. Per-user, matching the per-user install.
+$exeQuoted = '"' + (Join-Path $installDir 'serein.exe') + '"'
+foreach ($scheme in @('discord', 'discordapp')) {
+    $protocolKey = "HKCU:\Software\Classes\$scheme"
+    if (!(Test-Path -LiteralPath $protocolKey)) {
+        New-Item -Path $protocolKey -Force | Out-Null
+    }
+    Set-ItemProperty -LiteralPath $protocolKey -Name '(Default)' -Value 'URL:Discord Protocol'
+    Set-ItemProperty -LiteralPath $protocolKey -Name 'URL Protocol' -Value ''
+    $iconKey = Join-Path $protocolKey 'DefaultIcon'
+    if (!(Test-Path -LiteralPath $iconKey)) {
+        New-Item -Path $iconKey -Force | Out-Null
+    }
+    Set-ItemProperty -LiteralPath $iconKey -Name '(Default)' -Value "$exeQuoted,0"
+    $commandKey = Join-Path $protocolKey 'shell\open\command'
+    if (!(Test-Path -LiteralPath $commandKey)) {
+        New-Item -Path $commandKey -Force | Out-Null
+    }
+    Set-ItemProperty -LiteralPath $commandKey -Name '(Default)' -Value "$exeQuoted `"%1`""
+}
 
 if (!$Quiet) {
     Write-Host "Serein $version installed successfully to $installDir"

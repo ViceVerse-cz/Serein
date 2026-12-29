@@ -206,6 +206,18 @@ Section "MainSection" SEC01
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" "NoRepair" 1
 
+  ; URL protocol registration: clicking a discord:// or discordapp:// link in another app
+  ; launches Serein with the URL as its first argument, which single-instance forwarding
+  ; delivers to the running instance. Per-user, matching the per-user install.
+  WriteRegStr HKCU "Software\Classes\discord" "" "URL:Discord Protocol"
+  WriteRegStr HKCU "Software\Classes\discord" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\discord\DefaultIcon" "" '"$INSTDIR\${APP_EXE}",0'
+  WriteRegStr HKCU "Software\Classes\discord\shell\open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
+  WriteRegStr HKCU "Software\Classes\discordapp" "" "URL:Discord Protocol"
+  WriteRegStr HKCU "Software\Classes\discordapp" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\discordapp\DefaultIcon" "" '"$INSTDIR\${APP_EXE}",0'
+  WriteRegStr HKCU "Software\Classes\discordapp\shell\open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
+
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   IntFmt $0 "0x%08X" $0
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" "EstimatedSize" "$0"
@@ -262,6 +274,10 @@ Section "Uninstall"
 
   ; Remove Run registry key if startup was configured
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT_NAME}"
+
+  ; Remove URL protocol registration created at install
+  DeleteRegKey HKCU "Software\Classes\discord"
+  DeleteRegKey HKCU "Software\Classes\discordapp"
 
   ; Remove Uninstall registry keys
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
