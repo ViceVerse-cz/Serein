@@ -3,7 +3,8 @@
 //! Windows converts the code itself and posts the character when Alt is released. winit 0.30
 //! reads a `WM_CHAR` only as the text of the key press before it, so it drops that one.
 use std::{cell::RefCell, rc::Rc};
-use windows::Win32::UI::WindowsAndMessaging::{MSG, WM_CHAR};
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_MENU;
+use windows::Win32::UI::WindowsAndMessaging::{MSG, WM_CHAR, WM_KEYUP, WM_SYSKEYUP};
 use winit::event_loop::EventLoopBuilder;
 use winit::platform::windows::EventLoopBuilderExtWindows;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -73,6 +74,14 @@ impl Input {
 			return false;
 		};
 		if message.hwnd.0 as isize != target.hwnd {
+			return false;
+		}
+		if matches!(message.message, WM_KEYUP | WM_SYSKEYUP)
+			&& message.wParam.0 == usize::from(VK_MENU.0)
+		{
+			for typed in &mut self.typed {
+				typed.releases_since += 1;
+			}
 			return false;
 		}
 		let Some(character) =

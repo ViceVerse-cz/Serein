@@ -1,14 +1,32 @@
 //! Puts characters typed as Windows Alt codes among a frame's other input.
-use eframe::egui::Event;
+use eframe::egui::{Event, Key};
 use platform::alt_codes::Typed;
 
-/// Adds the characters to the frame's events.
+/// Adds each character right after the release of Alt that typed it. Counting releases from the
+/// end finds that one; when it is not here, an earlier frame had it and all of this came later.
 pub fn insert(events: &mut Vec<Event>, typed: Vec<Typed>) {
-	events.extend(
-		typed
-			.into_iter()
-			.map(|typed| Event::Text(typed.character.into())),
-	);
+	for typed in typed.into_iter().rev() {
+		let release = events
+			.iter()
+			.enumerate()
+			.rev()
+			.filter(|(_, event)| is_alt_release(event))
+			.map(|(index, _)| index)
+			.nth(typed.releases_since);
+		let place = release.map_or(0, |index| index + 1);
+		events.insert(place, Event::Text(typed.character.into()));
+	}
+}
+
+fn is_alt_release(event: &Event) -> bool {
+	matches!(
+		event,
+		Event::Key {
+			key: Key::AltLeft | Key::AltRight,
+			pressed: false,
+			..
+		}
+	)
 }
 
 #[cfg(test)]
