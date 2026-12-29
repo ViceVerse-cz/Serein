@@ -437,7 +437,7 @@ mod tests {
 				partial: false,
 			}),
 		});
-		let message = test_support::message(101, 20);
+		let message = test_support::message(1_000_001, Id(20));
 		state.apply(Envelope {
 			generation: state.generation,
 			event: Event::Message(message),
