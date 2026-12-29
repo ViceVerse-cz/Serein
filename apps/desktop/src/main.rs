@@ -8112,8 +8112,26 @@ impl eframe::App for Desktop {
 			// but apply their commands after the UI's own commands.
 			let mut deep_commands = Vec::new();
 			self.open_pending_deep_link(&ctx, &mut deep_commands);
+			// A deep link may have moved the selection after this frame's upload snapshot
+			// was taken; refresh the scope and tray before rendering so the destination
+			// does not show the files staged in the conversation being left.
+			{
+				let state = &self.state;
+				self.uploads.follow_conversation(
+					state.generation,
+					state.selected,
+					state.user.is_some() && state.gateway_connected,
+					|channel| state.can_view(channel),
+				);
+			}
+			if !self.state.demo || self.uploads.selection().is_some() {
+				self.uploads.sync_tray(&mut self.messaging);
+			}
 			let mut commands = self.messaging.show(ui, &mut self.state);
 			commands.extend(deep_commands);
+			// The paste taken further below is bound to the channel this pass rendered,
+			// including when a click in this pass moved the selection.
+			let paste_channel = self.state.selected;
 			interface_size = self.messaging.plugin_interface_size();
 			self.extensions.cancel_stale_message_events(&self.state);
 			self.choose_interaction_files(&ctx);
@@ -8343,7 +8361,7 @@ impl eframe::App for Desktop {
 				self.state.status = error;
 			}
 			if let Some(request) = self.messaging.attachment_paste_requested.take()
-				&& let Some(channel) = self.state.selected
+				&& let Some(channel) = paste_channel
 			{
 				if self.clipboard.is_none() {
 					self.clipboard = Some(clipboard::Paste::start(

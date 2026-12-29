@@ -151,16 +151,17 @@ mod win {
 				GetLastError, HANDLE, WAIT_OBJECT_0,
 			},
 			Storage::FileSystem::{
-				CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE, OPEN_EXISTING,
-				PIPE_ACCESS_INBOUND, ReadFile, WriteFile,
+				CreateFileW, FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE,
+				OPEN_EXISTING, PIPE_ACCESS_INBOUND, ReadFile, WriteFile,
 			},
+			System::IO::{GetOverlappedResult, OVERLAPPED},
 			System::Pipes::{
 				ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
-				PIPE_TYPE_BYTE, PIPE_WAIT,
+				PIPE_TYPE_BYTE, PIPE_WAIT, PeekNamedPipe,
 			},
 			System::Threading::{
-				CreateEventW, EVENT_MODIFY_STATE, GetCurrentProcessId, INFINITE, OpenEventW,
-				SetEvent, WaitForSingleObject,
+				CreateEventW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent,
+				WaitForSingleObject,
 			},
 			UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow},
 		},
@@ -242,23 +243,24 @@ mod win {
 		))
 	}
 
-	#[derive(Clone, Copy)]
 	struct PipeHandle(HANDLE);
-	// SAFETY: the handle is closed by Pipe::drop after the worker is stopped; the worker only
-	// reads the raw value and cannot outlive the join in Drop.
+	// SAFETY: the handle is shared through Arc with the worker; the worker holds its own
+	// Arc reference, so the handle outlives every use. Pipe::drop closes it only after
+	// joining the worker, so no use races the close.
 	unsafe impl Send for PipeHandle {}
 	unsafe impl Sync for PipeHandle {}
 	impl PipeHandle {
-		fn raw(self) -> HANDLE {
+		fn raw(&self) -> HANDLE {
 			self.0
 		}
 	}
 
 	/// The primary's end of the single-instance URL channel. One pipe instance is enough:
 	/// the server accepts a client, reads one newline-terminated URL, wakes the UI, and
-	/// reconnects. The handle lives as long as the instance.
+	/// reconnects. The handle lives as long as the instance and is shared with the worker
+	/// through `Arc`; Drop closes the handle after joining the worker.
 	pub(super) struct Pipe {
-		handle: PipeHandle,
+		handle: Arc<PipeHandle>,
 		stopping: Arc<AtomicBool>,
 		listener: Option<JoinHandle<()>>,
 	}
@@ -270,7 +272,7 @@ mod win {
 			let handle = unsafe {
 				CreateNamedPipeW(
 					&name,
-					PIPE_ACCESS_INBOUND,
+					PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED,
 					PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
 					1,
 					0,
@@ -282,10 +284,10 @@ mod win {
 			if handle.is_invalid() {
 				return None;
 			}
-			let handle = PipeHandle(handle);
+			let handle = Arc::new(PipeHandle(handle));
 			let stopping = Arc::new(AtomicBool::new(false));
 			let worker_stopping = Arc::clone(&stopping);
-			let thread_handle = handle;
+			let thread_handle = Arc::clone(&handle);
 			let thread = std::thread::Builder::new()
 				.name("serein-deep-link".into())
 				.spawn(move || {
@@ -337,19 +339,67 @@ mod win {
 		}
 	}
 
-	/// Reads one newline-terminated URL. The client closes its handle after writing, so a
-	/// blocked read ends at EOF; the byte mode avoids message-boundary assumptions.
+	const READ_WAIT_MS: u32 = 250;
+	const READ_DEADLINE_MS: u32 = 2000;
+
+	/// Reads one newline-terminated URL from the overlapped pipe. The client closes its
+	/// handle after writing, so a read ends at EOF; the byte mode avoids message-boundary
+	/// assumptions. A silent client is dropped after the deadline (PeekNamedPipe polling
+	/// keeps the synchronous overlapped call from blocking past it), so the server can
+	/// accept the next client instead of letting later launches fall back to a second
+	/// primary. Bytes buffered before a timeout are discarded, never offered as a partial
+	/// URL.
 	fn read_url(handle: HANDLE) -> String {
 		let mut url = String::new();
 		let mut buffer = [0_u8; 2048];
+		let mut elapsed_ms: u32 = 0;
 		loop {
-			let mut read = 0;
-			// SAFETY: `buffer` is valid for `read` bytes and the handle is the server's.
-			if unsafe { ReadFile(handle, Some(&mut buffer), Some(&mut read), None) }.is_err() {
-				break;
+			if elapsed_ms >= READ_DEADLINE_MS {
+				return String::new();
+			}
+			// A client that has sent nothing yet gets the grace period above; once bytes
+			// are available, poll until the deadline instead of issuing another blocking
+			// read, so a stalled writer is still dropped.
+			let mut available: u32 = 0;
+			// SAFETY: the handle is the server's and the output pointer is a writable u32.
+			let peeked = unsafe { PeekNamedPipe(handle, None, 0, None, Some(&mut available), None) };
+			if peeked.is_err() {
+				return String::new();
+			}
+			if available == 0 {
+				std::thread::sleep(Duration::from_millis(READ_WAIT_MS as u64));
+				elapsed_ms += READ_WAIT_MS;
+				continue;
+			}
+			let mut overlapped = OVERLAPPED::default();
+			let mut read = 0_u32;
+			// Overlapped read: a pending operation reports ERROR_IO_PENDING, in which case
+			// GetOverlappedResult with a wait retrieves the bytes once they land. The peek
+			// above already showed bytes are available, so the wait cannot block on an idle
+			// client; the deadline is enforced by the peek/elapsed loop.
+			// SAFETY: `buffer` is valid for the read, and the overlapped structure outlives
+			// the call plus the completion wait below.
+			let started = unsafe {
+				ReadFile(
+					handle,
+					Some(&mut buffer),
+					Some(&mut read),
+					Some(&mut overlapped),
+				)
+			};
+			let finished = match started {
+				Ok(()) => true,
+				Err(error) if error.code() == windows::Win32::Foundation::ERROR_IO_PENDING.to_hresult() => {
+					// SAFETY: `overlapped` is live and the handle is the server's.
+					unsafe { GetOverlappedResult(handle, &overlapped, &mut read, true) }.is_ok()
+				}
+				Err(_) => false,
+			};
+			if !finished {
+				return String::new();
 			}
 			if read == 0 {
-				break;
+				return String::new();
 			}
 			let chunk = &buffer[..read as usize];
 			match chunk.iter().position(|byte| *byte == b'\n') {
@@ -360,7 +410,7 @@ mod win {
 				None => url.push_str(&String::from_utf8_lossy(chunk)),
 			}
 			if url.len() > 2048 {
-				break;
+				return String::new();
 			}
 		}
 		url
@@ -536,9 +586,12 @@ mod linux {
 							if delivered.is_ok() {
 								return None;
 							}
-							// Connected but the primary closed while reading: do not report
-							// forwarded. Replace the stale socket below and let the caller
-							// run fail-open with the URL queued locally.
+							// Connected but the transfer failed (the primary may have timed the
+							// connection out while this process was paused): do not report
+							// forwarded, and do not remove a live primary's socket. Run fail-open
+							// with the URL queued locally. Reserve removal/rebinding for a
+							// connection failure, which means there is no live listener.
+							return Some(Some(None));
 						}
 						Err(_) => {
 							// Stale socket; fall through and replace it.
@@ -547,7 +600,7 @@ mod linux {
 				} else if UnixStream::connect(path).is_ok() {
 					return None;
 				}
-				// A crashed instance left its socket behind, or delivery failed.
+				// A crashed instance left its socket behind.
 				let _ = std::fs::remove_file(path);
 				Some(bind().ok())
 			}
@@ -577,6 +630,12 @@ mod linux {
 					let mut url = Vec::with_capacity(2049);
 					url.push(first[0]);
 					let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+					// Only a framing newline or a peer EOF completes a URL. A timeout or read
+					// error means a partial payload (for example a channel-link prefix of a
+					// message link whose rest arrives later): reject it instead of offering
+					// the buffered bytes. A full 2049-byte payload must end with that newline
+					// (a 2048-byte URL); otherwise it is oversized/truncated.
+					let mut complete = false;
 					while url.len() < 2049 && std::time::Instant::now() < deadline {
 						let remaining = deadline
 							.saturating_duration_since(std::time::Instant::now())
@@ -584,33 +643,28 @@ mod linux {
 						let _ = stream.set_read_timeout(Some(remaining));
 						let mut buffer = [0_u8; 1024];
 						match stream.read(&mut buffer) {
-							Ok(0) => break,
+							Ok(0) => {
+								complete = true;
+								break;
+							}
 							Ok(read) => {
 								let room = 2049 - url.len();
-								url.extend_from_slice(&buffer[..read.min(room)]);
-								if url.len() == 2049 {
+								let chunk = &buffer[..read.min(room)];
+								if let Some(position) = chunk.iter().position(|byte| *byte == b'\n') {
+									url.extend_from_slice(&chunk[..position]);
+									complete = true;
 									break;
 								}
-							}
-							Err(ref error)
-								if matches!(
-									error.kind(),
-									ErrorKind::WouldBlock | ErrorKind::TimedOut
-								) =>
-							{
-								break;
+								url.extend_from_slice(chunk);
+								if url.len() == 2049 {
+									complete = url.last() == Some(&b'\n');
+									break;
+								}
 							}
 							Err(_) => break,
 						}
 					}
-					// The client frames one URL followed by '\n'. A full 2049-byte payload must
-					// end with that newline (a 2048-byte URL); otherwise it is
-					// oversized/truncated and must not be offered as a prefix.
-					let complete = url.len() < 2049 || url.last() == Some(&b'\n');
 					if complete {
-						if url.last() == Some(&b'\n') {
-							url.pop();
-						}
 						let url = String::from_utf8_lossy(&url);
 						let url = url.trim();
 						if !url.is_empty() {
@@ -644,7 +698,7 @@ mod linux {
 			std::fs::remove_file(&path).unwrap();
 			let (_newer, _) = claim(&path, None).unwrap().unwrap();
 			current.remove();
-			assert!(claim(&path).is_none());
+			assert!(claim(&path, None).is_none());
 			std::fs::remove_dir_all(&root).unwrap();
 		}
 	}
@@ -740,13 +794,10 @@ mod macos {
 		}
 	}
 
-	/// `kInternetEventClass` / `kAEOpenURL`: the open-URL Apple Event macOS delivers for a
+	/// `kInternetEventClass` / `kAEGetURL`: the get-URL Apple Event macOS delivers for a
 	/// registered `discord://` or `discordapp://` URL, including links clicked while running.
 	const OPEN_URL_CLASS: u32 = u32::from_be_bytes(*b"GURL");
-	// macOS has used both the kAEOpenURL ('OURL') and kAEGetURL ('GURL') IDs for URL opens;
-	// register both so the event shipped by the OS is not missed.
-	const OPEN_URL_ID: u32 = u32::from_be_bytes(*b"OURL");
-	const GET_URL_ID: u32 = u32::from_be_bytes(*b"GURL");
+	const OPEN_URL_ID: u32 = u32::from_be_bytes(*b"GURL");
 	const DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
 
 	struct DeepLinkState {
@@ -791,7 +842,9 @@ mod macos {
 			unsafe { msg_send![event, paramDescriptorForKeyword: DIRECT_OBJECT] };
 		// SAFETY: `stringValue` is an NSObject method returning an optional NSString.
 		let string: Retained<NSString> = unsafe { msg_send![&descriptor, stringValue] };
-		string.to_str().map(str::to_owned)
+		// `Display` for NSString copies the string out; the 0.3.2 `to_str` instead needs an
+		// autorelease pool argument and borrows from it.
+		Some(string.to_string())
 	}
 
 	pub struct DeepLink {
@@ -814,15 +867,13 @@ mod macos {
 			unsafe {
 				let manager: Retained<AnyObject> =
 					msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
-				for id in [OPEN_URL_ID, GET_URL_ID] {
-					let _: () = msg_send![
-						&manager,
-						setEventHandler: &*handler,
-						andSelector: sel!(handleOpenURL:withReplyEvent:),
-						forEventClass: OPEN_URL_CLASS,
-						andEventID: id,
-					];
-				}
+				let _: () = msg_send![
+					&manager,
+					setEventHandler: &*handler,
+					andSelector: sel!(handleOpenURL:withReplyEvent:),
+					forEventClass: OPEN_URL_CLASS,
+					andEventID: OPEN_URL_ID,
+				];
 			}
 			Some(Self { _handler: handler })
 		}
@@ -834,13 +885,11 @@ mod macos {
 			unsafe {
 				let manager: Retained<AnyObject> =
 					msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
-				for id in [OPEN_URL_ID, GET_URL_ID] {
-					let _: () = msg_send![
-						&manager,
-						removeEventHandlerForEventClass: OPEN_URL_CLASS,
-						andEventID: id,
-					];
-				}
+				let _: () = msg_send![
+					&manager,
+					removeEventHandlerForEventClass: OPEN_URL_CLASS,
+					andEventID: OPEN_URL_ID,
+				];
 			}
 		}
 	}
