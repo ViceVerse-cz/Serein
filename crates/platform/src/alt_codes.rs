@@ -1,14 +1,118 @@
 //! Characters typed as Windows Alt codes: Alt held, digits on the keypad, Alt released.
+//!
+//! Windows converts the code itself and posts the character when Alt is released. winit 0.30
+//! reads a `WM_CHAR` only as the text of the key press before it, so it drops that one.
+use std::{cell::RefCell, rc::Rc};
+use windows::Win32::UI::WindowsAndMessaging::{MSG, WM_CHAR};
+use winit::event_loop::EventLoopBuilder;
+use winit::platform::windows::EventLoopBuilderExtWindows;
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use winit::window::Window;
+
+/// Far more than anyone types between two frames.
+const MAX_PENDING_BYTES: usize = 256;
+
+/// Collects the Alt code characters of one window until its next frame takes them.
+#[derive(Clone, Default)]
+pub struct AltCodes(Rc<RefCell<Input>>);
+
+#[derive(Default)]
+struct Input {
+	target: Option<Target>,
+	decoder: Decoder,
+	text: String,
+}
+
+struct Target {
+	hwnd: isize,
+	wake: Box<dyn Fn()>,
+}
+
+impl AltCodes {
+	/// Reads the event loop's messages before winit does. Nothing is collected until `attach`.
+	#[allow(unsafe_code)]
+	pub fn install<T>(&self, builder: &mut EventLoopBuilder<T>) {
+		let input = self.0.clone();
+		builder.with_msg_hook(move |message| {
+			// SAFETY: winit passes a pointer to the MSG it just read, valid for this call.
+			let message = unsafe { &*message.cast::<MSG>() };
+			input.borrow_mut().take_message(message)
+		});
+	}
+
+	/// Collects the characters typed into `window`, calling `wake` for each.
+	pub fn attach(&self, window: &Window, wake: impl Fn() + 'static) {
+		let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else {
+			return;
+		};
+		self.0.borrow_mut().target = Some(Target {
+			hwnd: handle.hwnd.get(),
+			wake: Box::new(wake),
+		});
+	}
+
+	/// The text typed since the last call.
+	pub fn take(&self) -> String {
+		std::mem::take(&mut self.0.borrow_mut().text)
+	}
+}
+
+impl Input {
+	/// Whether the message was an Alt code's character. It is then kept from winit, so a
+	/// version that does report it cannot type it twice.
+	fn take_message(&mut self, message: &MSG) -> bool {
+		let Some(target) = &self.target else {
+			return false;
+		};
+		if message.hwnd.0 as isize != target.hwnd {
+			return false;
+		}
+		let Some(character) =
+			self.decoder
+				.observe(message.message, message.wParam.0, message.lParam.0)
+		else {
+			return false;
+		};
+		if self.text.len() < MAX_PENDING_BYTES {
+			self.text.push(character);
+		}
+		(target.wake)();
+		true
+	}
+}
 
 /// Picks the characters of Alt codes out of one window's queued messages.
 #[derive(Default)]
-pub struct Decoder {}
+struct Decoder {
+	/// The first half of a character outside the basic plane.
+	high: Option<u16>,
+}
 
 impl Decoder {
 	/// Feeds the next message; returns the character it completes, if any.
-	pub fn observe(&mut self, _message: u32, _wparam: usize, _lparam: isize) -> Option<char> {
-		None
+	fn observe(&mut self, message: u32, wparam: usize, lparam: isize) -> Option<char> {
+		if message != WM_CHAR || !from_alt_release(lparam) {
+			return None;
+		}
+		let unit = wparam as u16;
+		let high = self.high.take();
+		if (0xD800..0xDC00).contains(&unit) {
+			self.high = Some(unit);
+			return None;
+		}
+		char::decode_utf16(high.into_iter().chain([unit]))
+			.last()?
+			.ok()
+			.filter(|character| !character.is_control())
 	}
+}
+
+/// A character carries the `lParam` of the key message it came from. Ordinary ones come from a
+/// key press; only an Alt code's comes from a release, that of Alt (either side).
+fn from_alt_release(lparam: isize) -> bool {
+	const ALT_SCAN_CODE: u32 = 0x38;
+	let flags = lparam as u32;
+	flags >> 31 == 1 && (flags >> 16) & 0xFF == ALT_SCAN_CODE
 }
 
 #[cfg(test)]
