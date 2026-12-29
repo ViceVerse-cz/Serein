@@ -1158,4 +1158,26 @@ fn only_a_real_drag_replaces_the_saved_split_width() {
 		nudged < thread,
 		"a short move is saved, got {nudged} after {thread}"
 	);
+
+	// Escape cancels the drag even when the button comes up in the same frame.
+	let from = to + egui::vec2(2.0, 0.0);
+	let to = from + egui::vec2(30.0, 0.0);
+	frame(&mut view, vec![egui::Event::PointerMoved(from)]);
+	frame(&mut view, vec![button(from, true)]);
+	assert!(
+		frame(&mut view, vec![egui::Event::PointerMoved(to)]),
+		"moving starts a drag"
+	);
+	let escape = egui::Event::Key {
+		key: egui::Key::Escape,
+		physical_key: None,
+		pressed: true,
+		repeat: false,
+		modifiers: egui::Modifiers::NONE,
+	};
+	frame(&mut view, vec![escape, button(to, false)]);
+	assert_eq!(
+		view.split_chat_widths[0], nudged,
+		"a cancelled drag keeps the width"
+	);
 }
