@@ -381,7 +381,7 @@ attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Despláces
 
 ## crates/ui/src/audio.rs
 # Context: avatar crop dialog
-avatar-crop-hint = Arrastre la imagen o use las teclas de flecha para moverla. Use la rueda del ratón o el control deslizante para hacer zoom.
+avatar-crop-hint = Arrastra la imagen o usa las teclas de flecha para moverla. Usa la rueda del ratón o el control deslizante para hacer zoom.
 # Context: avatar crop dialog
 avatar-crop-title = Editar imagen
 # Context: show
