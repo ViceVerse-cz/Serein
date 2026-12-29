@@ -7033,7 +7033,7 @@ channels-roles-new = Nové
 channels-roles-choose-all = Vyber vše, co se hodí.
 channels-roles-none = Tento server nemá žádné otázky k zodpovězení.
 channels-roles-tip-title = Vyber si své kanály
-channels-roles-tip-body = Uprav si seznam kanálů tak, aby v něm bylo jen to, co tě zajímá.
+channels-roles-tip-body = Přizpůsob si seznam kanálů tak, aby zobrazoval jen ty, které potřebuješ.
 channels-roles-active = Aktivita { $ago }
 channels-roles-no-match = Hledání neodpovídá žádný kanál.
 onboarding-step = Otázka { $current } z { $total }
@@ -7237,8 +7237,6 @@ server-guide-history-full = Automatické dokončování úkolů průvodce je poz
 server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.
 
 channels-roles-discard = Zahodit
-channels-roles-profile = Můj profil
-channels-roles-current = Aktuální role
 channels-roles-preview = Možné role podle zvolených odpovědí
 channels-roles-unknown = Informace o rolích nejsou dostupné
 channels-roles-default = Výchozí kanál

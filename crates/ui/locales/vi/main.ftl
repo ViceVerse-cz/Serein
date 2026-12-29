@@ -6970,7 +6970,7 @@ channels-roles-new = Mới
 channels-roles-choose-all = Chọn tất cả mục phù hợp.
 channels-roles-none = Máy chủ này không có câu hỏi nào cần trả lời.
 channels-roles-tip-title = Chọn kênh của bạn
-channels-roles-tip-body = Tùy chỉnh danh sách kênh để chỉ thấy những gì bạn quan tâm.
+channels-roles-tip-body = Tùy chỉnh danh sách kênh để chỉ hiển thị những kênh bạn cần.
 channels-roles-active = Hoạt động { $ago }
 channels-roles-no-match = Không có kênh nào khớp với tìm kiếm.
 onboarding-step = Câu hỏi { $current } trên { $total }
@@ -7154,8 +7154,6 @@ server-guide-history-full = Tự động hoàn thành nhiệm vụ hướng dẫ
 server-members-ban-partial-error = Discord không thể cấm một số thành viên đã chọn.
 
 channels-roles-discard = Hủy thay đổi
-channels-roles-profile = Hồ sơ của tôi
-channels-roles-current = Vai trò hiện tại
 channels-roles-preview = Vai trò có thể nhận từ câu trả lời đã chọn
 channels-roles-unknown = Không có thông tin vai trò
 channels-roles-default = Kênh mặc định

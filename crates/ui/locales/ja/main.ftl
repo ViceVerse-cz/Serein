@@ -6894,7 +6894,7 @@ channels-roles-new = 新着
 channels-roles-choose-all = 当てはまるものをすべて選んでください。
 channels-roles-none = このサーバーには回答する質問がありません。
 channels-roles-tip-title = チャンネルを選ぼう
-channels-roles-tip-body = チャンネルリストをカスタマイズして、興味のあるものだけを表示しましょう。
+channels-roles-tip-body = チャンネルリストをカスタマイズして、必要なチャンネルだけを表示しましょう。
 channels-roles-active = { $ago }にアクティブ
 channels-roles-no-match = 検索に一致するチャンネルはありません。
 onboarding-step = 質問 { $current }／{ $total }
@@ -7078,8 +7078,6 @@ server-guide-history-full = このセッションの安全な履歴上限に達�
 server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。
 
 channels-roles-discard = 変更を破棄
-channels-roles-profile = マイプロフィール
-channels-roles-current = 現在のロール
 channels-roles-preview = 選択した回答で付与される可能性のあるロール
 channels-roles-unknown = ロール情報を取得できません
 channels-roles-default = デフォルトチャンネル

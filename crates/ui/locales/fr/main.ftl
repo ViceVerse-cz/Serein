@@ -6994,7 +6994,7 @@ channels-roles-new = Nouveau
 channels-roles-choose-all = Choisis toutes les réponses qui conviennent.
 channels-roles-none = Ce serveur n'a aucune question à te poser.
 channels-roles-tip-title = Choisis tes salons
-channels-roles-tip-body = Personnalise ta liste de salons pour ne voir que ce qui t'intéresse.
+channels-roles-tip-body = Personnalise ta liste de salons pour n’afficher que ceux dont tu as besoin.
 channels-roles-active = Actif { $ago }
 channels-roles-no-match = Aucun salon ne correspond à ta recherche.
 onboarding-step = Question { $current } sur { $total }
@@ -7194,8 +7194,6 @@ server-guide-history-full = La validation automatique des tâches du guide est s
 server-members-ban-partial-error = Discord n’a pas pu bannir certains des membres sélectionnés.
 
 channels-roles-discard = Annuler les modifications
-channels-roles-profile = Mon profil
-channels-roles-current = Rôles actuels
 channels-roles-preview = Rôles possibles selon les réponses choisies
 channels-roles-unknown = Informations sur les rôles indisponibles
 channels-roles-default = Salon par défaut

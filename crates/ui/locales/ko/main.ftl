@@ -6934,7 +6934,7 @@ channels-roles-new = 신규
 channels-roles-choose-all = 해당하는 항목을 모두 선택하세요.
 channels-roles-none = 이 서버에는 답할 질문이 없어요.
 channels-roles-tip-title = 채널 선택하기
-channels-roles-tip-body = 관심 있는 것만 보이도록 채널 목록을 맞춤 설정하세요.
+channels-roles-tip-body = 필요한 채널만 표시되도록 채널 목록을 맞춤 설정하세요.
 channels-roles-active = { $ago } 활동
 channels-roles-no-match = 검색과 일치하는 채널이 없어요.
 onboarding-step = 질문 { $current }/{ $total }
@@ -7118,8 +7118,6 @@ server-guide-history-full = 이 세션의 안전한 기록 한도에 도달하�
 server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.
 
 channels-roles-discard = 변경 사항 취소
-channels-roles-profile = 내 프로필
-channels-roles-current = 현재 역할
 channels-roles-preview = 선택한 답변으로 받을 수 있는 역할
 channels-roles-unknown = 역할 정보를 사용할 수 없음
 channels-roles-default = 기본 채널

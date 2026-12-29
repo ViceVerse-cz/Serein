@@ -7060,7 +7060,7 @@ channels-roles-new = New
 channels-roles-choose-all = Choose all that apply.
 channels-roles-none = This server has no questions to answer.
 channels-roles-tip-title = Choose Your Channels
-channels-roles-tip-body = Customize what's on your channel list, so you see just the stuff you care about.
+channels-roles-tip-body = Customize your channel list to show only the channels you need.
 channels-roles-active = Active { $ago }
 channels-roles-no-match = No channels match your search.
 onboarding-step = Question { $current } of { $total }
@@ -7288,8 +7288,6 @@ server-guide-history-full = Automatic guide completion is paused because this se
 server-members-ban-partial-error = Discord could not ban some of these members
 
 channels-roles-discard = Discard
-channels-roles-profile = My profile
-channels-roles-current = Current roles
 channels-roles-preview = Possible roles from selected answers
 channels-roles-unknown = Role information unavailable
 channels-roles-default = Default channel

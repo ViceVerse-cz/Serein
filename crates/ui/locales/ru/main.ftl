@@ -7060,7 +7060,7 @@ channels-roles-new = Новое
 channels-roles-choose-all = Выберите всё подходящее.
 channels-roles-none = На этом сервере нет вопросов.
 channels-roles-tip-title = Выберите свои каналы
-channels-roles-tip-body = Настройте список каналов, чтобы видеть только то, что вам интересно.
+channels-roles-tip-body = Настройте список каналов, чтобы видеть только нужные вам каналы.
 channels-roles-active = Активность: { $ago }
 channels-roles-no-match = Подходящих каналов не найдено.
 onboarding-step = Вопрос { $current } из { $total }
@@ -7268,8 +7268,6 @@ server-guide-history-full = Автоматическое завершение з
 server-members-ban-partial-error = Не удалось забанить некоторых из выбранных участников в Discord.
 
 channels-roles-discard = Отменить изменения
-channels-roles-profile = Мой профиль
-channels-roles-current = Текущие роли
 channels-roles-preview = Возможные роли по выбранным ответам
 channels-roles-unknown = Информация о ролях недоступна
 channels-roles-default = Канал по умолчанию

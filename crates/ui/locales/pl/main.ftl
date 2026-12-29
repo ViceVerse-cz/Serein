@@ -7048,7 +7048,7 @@ channels-roles-new = Nowe
 channels-roles-choose-all = Wybierz wszystkie pasujące odpowiedzi.
 channels-roles-none = Ten serwer nie ma pytań, na które można odpowiedzieć.
 channels-roles-tip-title = Wybierz swoje kanały
-channels-roles-tip-body = Dostosuj listę kanałów, aby widzieć tylko to, co cię interesuje.
+channels-roles-tip-body = Dostosuj listę kanałów, aby wyświetlać tylko te, których potrzebujesz.
 channels-roles-active = Aktywność { $ago }
 channels-roles-no-match = Żaden kanał nie pasuje do wyszukiwania.
 onboarding-step = Pytanie { $current } z { $total }
@@ -7265,8 +7265,6 @@ server-guide-history-full = Automatyczne kończenie zadań przewodnika jest wstr
 server-members-ban-partial-error = Nie udało się zbanować części wybranych członków na Discordzie.
 
 channels-roles-discard = Odrzuć zmiany
-channels-roles-profile = Mój profil
-channels-roles-current = Obecne role
 channels-roles-preview = Możliwe role na podstawie wybranych odpowiedzi
 channels-roles-unknown = Informacje o rolach niedostępne
 channels-roles-default = Kanał domyślny

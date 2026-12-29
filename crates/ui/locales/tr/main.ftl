@@ -6896,7 +6896,7 @@ channels-roles-new = Yeni
 channels-roles-choose-all = Uygun olanların hepsini seç.
 channels-roles-none = Bu sunucuda yanıtlanacak soru yok.
 channels-roles-tip-title = Kanallarını Seç
-channels-roles-tip-body = Kanal listeni özelleştir, yalnızca ilgilendiğin şeyleri gör.
+channels-roles-tip-body = Yalnızca ihtiyacın olan kanalları göstermek için kanal listeni özelleştir.
 channels-roles-active = Etkinlik: { $ago }
 channels-roles-no-match = Aramanla eşleşen kanal yok.
 onboarding-step = Soru { $current }/{ $total }
@@ -7096,8 +7096,6 @@ server-guide-history-full = Bu oturum güvenli geçmiş sınırına ulaştığı
 server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.
 
 channels-roles-discard = Değişiklikleri at
-channels-roles-profile = Profilim
-channels-roles-current = Mevcut roller
 channels-roles-preview = Seçilen yanıtlara göre olası roller
 channels-roles-unknown = Rol bilgisi kullanılamıyor
 channels-roles-default = Varsayılan kanal

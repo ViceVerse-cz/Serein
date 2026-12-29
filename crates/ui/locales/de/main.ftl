@@ -6984,7 +6984,7 @@ channels-roles-new = Neu
 channels-roles-choose-all = Wähle alles Zutreffende aus.
 channels-roles-none = Dieser Server stellt keine Fragen.
 channels-roles-tip-title = Wähle deine Kanäle
-channels-roles-tip-body = Passe deine Kanalliste an, damit du nur siehst, was dich interessiert.
+channels-roles-tip-body = Passe deine Kanalliste so an, dass nur die Kanäle angezeigt werden, die du brauchst.
 channels-roles-active = Aktiv { $ago }
 channels-roles-no-match = Keine Kanäle entsprechen deiner Suche.
 onboarding-step = Frage { $current } von { $total }
@@ -7184,8 +7184,6 @@ server-guide-history-full = Der automatische Abschluss der Guide-Aufgaben ist pa
 server-members-ban-partial-error = Discord konnte einige der ausgewählten Mitglieder nicht bannen.
 
 channels-roles-discard = Verwerfen
-channels-roles-profile = Mein Profil
-channels-roles-current = Aktuelle Rollen
 channels-roles-preview = Mögliche Rollen aus gewählten Antworten
 channels-roles-unknown = Rolleninformationen nicht verfügbar
 channels-roles-default = Standardkanal

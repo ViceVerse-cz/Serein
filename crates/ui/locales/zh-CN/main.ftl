@@ -6922,7 +6922,7 @@ channels-roles-new = 新
 channels-roles-choose-all = 选择所有适用项。
 channels-roles-none = 此服务器没有需要回答的问题。
 channels-roles-tip-title = 选择你的频道
-channels-roles-tip-body = 自定义频道列表，只看你关心的内容。
+channels-roles-tip-body = 自定义频道列表，只显示你需要的频道。
 channels-roles-active = { $ago }活跃
 channels-roles-no-match = 没有符合搜索的频道。
 onboarding-step = 第 { $current } 个问题，共 { $total } 个
@@ -7106,8 +7106,6 @@ server-guide-history-full = 本次会话已达到安全历史记录上限，指�
 server-members-ban-partial-error = Discord 未能封禁部分所选成员。
 
 channels-roles-discard = 放弃更改
-channels-roles-profile = 我的资料
-channels-roles-current = 当前身份组
 channels-roles-preview = 所选答案可能授予的身份组
 channels-roles-unknown = 身份组信息不可用
 channels-roles-default = 默认频道
