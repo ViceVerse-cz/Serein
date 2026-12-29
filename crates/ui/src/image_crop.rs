@@ -142,6 +142,9 @@ pub(crate) enum CropAction {
 /// Part of the stage edge that one arrow key press moves the picture.
 const KEY_STEP: f32 = 0.02;
 
+/// Height of the dialog's header and footer, which stay in view while the rest scrolls.
+const CHROME: f32 = 200.0;
+
 /// Modal that frames one chosen picture. It stays open, locked, while the result is encoded.
 pub(crate) struct CropDialog {
 	request: (u64, Id, u64),
@@ -167,9 +170,9 @@ impl CropDialog {
 		let response = dialog::Dialog::new("avatar-crop", translate("avatar-crop-title"))
 			.width(400.0)
 			.show(ctx, |d| {
-				// The header, hint, zoom row and footer need the rest of the height.
-				let edge = (d.available_height() - 280.0).clamp(140.0, 320.0);
-				d.content(|ui| {
+				// The hint and zoom row need the rest; a short window scrolls to them instead.
+				let edge = (d.scroll_height(CHROME) - 140.0).clamp(140.0, 320.0);
+				d.scroll(CHROME, |ui| {
 					ui.add_enabled_ui(!self.applying, |ui| {
 						self.stage(ui, edge.min(ui.available_width()));
 						dialog::hint(ui, "avatar-crop-hint");
@@ -216,6 +219,9 @@ impl CropDialog {
 		});
 		keep_arrow_keys(ui, response.id);
 		if ui.is_enabled() {
+			if response.clicked() || response.drag_started() {
+				response.request_focus();
+			}
 			if response.dragged_by(egui::PointerButton::Primary) {
 				self.framing.pan(response.drag_delta() / edge);
 				ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -235,6 +241,7 @@ impl CropDialog {
 			if let Some(pointer) = response.hover_pos() {
 				let factor = ui.input_mut(|i| {
 					let factor = (i.smooth_scroll_delta.y * 0.005).exp() * i.zoom_delta();
+					// Taken here, so the dialog around the picture does not scroll as well.
 					i.smooth_scroll_delta = Vec2::ZERO;
 					factor
 				});
@@ -268,7 +275,7 @@ impl CropDialog {
 				rect,
 				0,
 				Stroke::new(2.0, colors.accent),
-				egui::StrokeKind::Outside,
+				egui::StrokeKind::Inside,
 			);
 		}
 	}
@@ -291,6 +298,9 @@ impl CropDialog {
 			self.framing.zoom_to(f32::from(percent) / 100.0, Vec2::ZERO);
 		}
 		keep_arrow_keys(ui, slider.id);
+		if slider.gained_focus() {
+			slider.scroll_to_me(None);
+		}
 		// The shared slider names itself after its value, which it also reports as a number.
 		ui.ctx()
 			.accesskit_node_builder(slider.id, |node| node.set_label(label));
@@ -323,6 +333,7 @@ mod tests {
 		ctx: &egui::Context,
 		view: &mut MessagingUi,
 		state: &mut State,
+		screen: Vec2,
 		events: Vec<Event>,
 	) -> (Vec<Command>, Vec<(String, Rect)>, bool) {
 		fn texts(shape: &egui::Shape, labels: &mut Vec<(String, Rect)>) {
@@ -331,6 +342,10 @@ mod tests {
 					text.galley.job.text.clone(),
 					text.galley.rect.translate(text.pos.to_vec2()),
 				)),
+				// Only the circle mask is this large.
+				egui::Shape::Circle(circle) if circle.radius > 60.0 => {
+					labels.push(("picture".into(), circle.visual_bounding_rect()));
+				}
 				egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, labels)),
 				_ => {}
 			}
@@ -339,7 +354,7 @@ mod tests {
 		let mut escape_left = false;
 		let mut output = ctx.run_ui(
 			egui::RawInput {
-				screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(720.0, 1100.0))),
+				screen_rect: Some(Rect::from_min_size(Pos2::ZERO, screen)),
 				events,
 				..Default::default()
 			},
@@ -358,21 +373,32 @@ mod tests {
 		(commands, labels, escape_left)
 	}
 
-	fn click(
+	fn locate(
 		ctx: &egui::Context,
 		view: &mut MessagingUi,
 		state: &mut State,
+		screen: Vec2,
 		label: &str,
-	) -> Vec<Command> {
+	) -> Pos2 {
 		// The first pass lets a dialog that just opened or closed settle.
-		frame(ctx, view, state, vec![]);
-		let (_, labels, _) = frame(ctx, view, state, vec![]);
-		let pos = labels
+		frame(ctx, view, state, screen, vec![]);
+		let (_, labels, _) = frame(ctx, view, state, screen, vec![]);
+		labels
 			.iter()
 			.find(|(text, _)| text == label)
 			.unwrap_or_else(|| panic!("no {label} in {labels:?}"))
 			.1
-			.center();
+			.center()
+	}
+
+	fn click(
+		ctx: &egui::Context,
+		view: &mut MessagingUi,
+		state: &mut State,
+		screen: Vec2,
+		label: &str,
+	) -> Vec<Command> {
+		let pos = locate(ctx, view, state, screen, label);
 		let mut commands = vec![];
 		for pressed in [true, false] {
 			let button = Event::PointerButton {
@@ -381,17 +407,29 @@ mod tests {
 				pressed,
 				modifiers: Modifiers::NONE,
 			};
-			commands.extend(frame(ctx, view, state, vec![Event::PointerMoved(pos), button]).0);
+			let events = vec![Event::PointerMoved(pos), button];
+			commands.extend(frame(ctx, view, state, screen, events).0);
 		}
 		commands
+	}
+
+	fn press(key: Key) -> Event {
+		Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: Modifiers::NONE,
+		}
 	}
 
 	#[test]
 	fn only_the_applied_framing_changes_the_draft() {
 		let ctx = egui::Context::default();
+		let screen = vec2(720.0, 1100.0);
 		let mut view = MessagingUi::default();
 		let mut state = test_support::demo_state();
-		let load = frame(&ctx, &mut view, &mut state, vec![]).0.pop();
+		let load = frame(&ctx, &mut view, &mut state, screen, vec![]).0.pop();
 		let Some(Command::EditProfile { user, request, .. }) = load else {
 			panic!("profile load expected");
 		};
@@ -417,40 +455,61 @@ mod tests {
 			Ok(Some((uri, preview)))
 		};
 
-		click(&ctx, &mut view, &mut state, "Change");
+		click(&ctx, &mut view, &mut state, screen, "Change");
 		let first = view.take_profile_picture_request().unwrap();
 		view.frame_profile_picture(&ctx, first, Ok(Some(source())));
-		click(&ctx, &mut view, &mut state, "Apply");
+		// A click on the picture is enough for the arrow keys to move it.
+		click(&ctx, &mut view, &mut state, screen, "picture");
+		let events = vec![press(Key::ArrowRight)];
+		frame(&ctx, &mut view, &mut state, screen, vec![]);
+		frame(&ctx, &mut view, &mut state, screen, events);
+		// The smallest window at 150% zoom. The wheel zooms the picture without scrolling the
+		// dialog, and Apply can still be clicked.
+		let short = vec2(400.0, 347.0);
+		let picture = locate(&ctx, &mut view, &mut state, short, "picture");
+		let events = vec![Event::PointerMoved(picture)];
+		frame(&ctx, &mut view, &mut state, short, events);
+		for points in [120.0, -20.0] {
+			let wheel = Event::MouseWheel {
+				unit: egui::MouseWheelUnit::Point,
+				delta: vec2(0.0, points),
+				phase: egui::TouchPhase::Move,
+				source: egui::MouseWheelSource::Unknown,
+				modifiers: Modifiers::NONE,
+			};
+			frame(&ctx, &mut view, &mut state, short, vec![wheel]);
+			frame(&ctx, &mut view, &mut state, short, vec![]);
+		}
+		assert_eq!(
+			locate(&ctx, &mut view, &mut state, short, "picture"),
+			picture
+		);
+		click(&ctx, &mut view, &mut state, short, "Apply");
 		let (request, bytes, crop) = view.take_profile_crop_request().unwrap();
 		assert_eq!((request, &*bytes), (first, [1, 2, 3].as_slice()));
-		assert_eq!(crop, Crop::centered([400, 200]));
+		assert!(crop.edge < 200, "not zoomed: {crop:?}");
+		assert!(crop.x + crop.edge / 2 < 199, "not moved: {crop:?}");
 		view.accept_profile_picture(&ctx, first, encoded("AAAA"));
 
 		// Escape closes the dialog alone, and nothing that arrives later replaces the draft.
-		click(&ctx, &mut view, &mut state, "Change");
+		click(&ctx, &mut view, &mut state, screen, "Change");
 		let second = view.take_profile_picture_request().unwrap();
 		view.frame_profile_picture(&ctx, second, Ok(Some(source())));
-		click(&ctx, &mut view, &mut state, "Apply");
-		let escape = Event::Key {
-			key: Key::Escape,
-			physical_key: None,
-			pressed: true,
-			repeat: false,
-			modifiers: Modifiers::NONE,
-		};
-		let (_, _, escape_left) = frame(&ctx, &mut view, &mut state, vec![escape]);
+		click(&ctx, &mut view, &mut state, screen, "Apply");
+		let escape = press(Key::Escape);
+		let (_, _, escape_left) = frame(&ctx, &mut view, &mut state, screen, vec![escape]);
 		assert!(!escape_left, "Settings would close too");
 		assert!(view.take_profile_crop_request().is_none());
 		view.accept_profile_picture(&ctx, second, encoded("BBBB"));
 		view.frame_profile_picture(&ctx, second, Ok(Some(source())));
 
 		// The first picture is waiting to be saved, but not while another one is framed.
-		click(&ctx, &mut view, &mut state, "Change");
+		click(&ctx, &mut view, &mut state, screen, "Change");
 		let third = view.take_profile_picture_request().unwrap();
 		view.frame_profile_picture(&ctx, third, Ok(Some(source())));
-		assert!(click(&ctx, &mut view, &mut state, "Save changes").is_empty());
+		assert!(click(&ctx, &mut view, &mut state, screen, "Save changes").is_empty());
 		view.accept_profile_picture(&ctx, third, Ok(None));
-		let saved = click(&ctx, &mut view, &mut state, "Save changes").pop();
+		let saved = click(&ctx, &mut view, &mut state, screen, "Save changes").pop();
 		let Some(Command::EditProfile {
 			changes: Some(changes),
 			..
