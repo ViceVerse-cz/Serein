@@ -6443,7 +6443,7 @@ tray-minimize = Minimizar Serein
 tray-mute = Silenciar micrófono
 tray-deafen = Silenciar audio
 tray-restart = Reiniciar Serein
-tray-unread = Menciones y mensajes directos sin leer: { $count }
+tray-unread = Mensajes sin leer: { $count }
 tray-in-voice = En el canal de voz: { $channel }
 
 notification-settings-sound-new-message = Nuevo mensaje

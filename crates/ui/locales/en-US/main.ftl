@@ -6514,7 +6514,7 @@ tray-minimize = Minimize Serein
 tray-mute = Mute
 tray-deafen = Deafen
 tray-restart = Restart Serein
-tray-unread = Unread mentions and DMs: { $count }
+tray-unread = Unread messages: { $count }
 tray-in-voice = In voice: { $channel }
 
 notification-settings-sound-new-message = New Message

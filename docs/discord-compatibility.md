@@ -2851,12 +2851,14 @@ Live normal-user interoperability remains unverified. Offline demo changes stay 
 Notification settings are device-local only: desktop alerts, message and ring
 sounds, and the unread badge. Per-channel and per-server mute preferences
 still come from the account through the existing Gateway user settings events.
-The taskbar, Dock and Linux tray badge exclude muted DMs and group DMs, guilds,
-categories, channels, and threads using the existing mute expiry rules. Muting preserves
-the in-app unread counts; unmuting includes them again. Windows and macOS cap the
-icon count at 99+; Linux shows the count in the tray menu, capped at 100, and
-displays a dot on supported tray panels. These indicators are
-separate from the in-app mention badges.
+The taskbar, Dock and Linux tray badge and the window title count unread messages,
+including ordinary guild messages and muted conversations, using the existing unread
+state and its 100 cap. Notification delivery still respects mutes, notification levels,
+blocks and Do Not Disturb, so a red badge or title does not by itself imply a desktop
+alert. Muting no longer hides the activity indicator; unmuting includes it again. Windows
+and macOS cap the icon count at 99+; Linux shows the count in the tray menu, capped at
+100, and displays a dot on supported tray panels. These indicators are separate from the
+in-app mention badges.
 The user guild settings decoder accepts string and integer `guild_id` values,
 including in legacy and versioned READY snapshots. Missing, null, and zero IDs
 identify private-channel settings; [legacy zero IDs have been observed in READY](https://github.com/bwmarrin/discordgo/issues/624#issuecomment-456934135).

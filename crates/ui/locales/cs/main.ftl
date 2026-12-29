@@ -6485,7 +6485,7 @@ tray-minimize = Minimalizovat Serein
 tray-mute = Ztlumit mikrofon
 tray-deafen = Ztlumit zvuk
 tray-restart = Restartovat Serein
-tray-unread = Nepřečtené zmínky a soukromé zprávy: { $count }
+tray-unread = Nepřečtené zprávy: { $count }
 tray-in-voice = V hlasovém kanálu: { $channel }
 
 notification-settings-sound-new-message = Nová zpráva

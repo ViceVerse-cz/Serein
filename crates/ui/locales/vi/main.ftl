@@ -6426,7 +6426,7 @@ tray-minimize = Thu nhỏ Serein
 tray-mute = Tắt tiếng micrô
 tray-deafen = Tắt âm thanh
 tray-restart = Khởi động lại Serein
-tray-unread = Lượt nhắc đến và tin nhắn riêng chưa đọc: { $count }
+tray-unread = Tin nhắn chưa đọc: { $count }
 tray-in-voice = Trong kênh thoại: { $channel }
 
 notification-settings-sound-new-message = Tin nhắn mới

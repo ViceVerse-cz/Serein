@@ -6350,7 +6350,7 @@ tray-minimize = Serein を最小化
 tray-mute = マイクをミュート
 tray-deafen = スピーカーをミュート
 tray-restart = Serein を再起動
-tray-unread = 未読のメンションとダイレクトメッセージ: { $count }
+tray-unread = 未読のメッセージ: { $count }
 tray-in-voice = ボイスチャンネル: { $channel }
 
 notification-settings-sound-new-message = 新しいメッセージ

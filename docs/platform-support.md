@@ -401,11 +401,13 @@ Linux uses ksni StatusNotifierItem with Show, Minimize and Quit. A StatusNotifie
 host is required. Packaged runs advertise a symbolic icon that GNOME and Plasma
 recolor for the panel; unpackaged or pixmap-only trays tint the fallback pixmap
 from the desktop color-scheme preference (`SystemTheme`). With **Enable Unread
-Message Badge** on, the tray menu shows the unread count for mentions and
-direct messages. Plasma and other hosts that draw StatusNotifier overlays show
-a red dot over the themed icon. On GNOME, AppIndicator uses a separate attention
+Message Badge** on, the tray menu shows the unread message count, including ordinary
+guild messages and muted conversations, and the tray icon shows a red dot when that
+count is nonzero. Plasma and other hosts that draw StatusNotifier overlays show
+the dot over the themed icon. On GNOME, AppIndicator uses a separate attention
 icon with the dot; a custom AppIndicator icon can override it. The dot clears
-when the count reaches zero or the badge setting is turned off.
+when the count reaches zero or the badge setting is turned off. The native window
+title uses the same count as a `(n) Serein` prefix, or `(99+) Serein` at the cap.
 Registration failures remain visible independently of the Close preference;
 toggling that preference retries registration while healthy icons stay registered.
 Demo setting changes are session-only.

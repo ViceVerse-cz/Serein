@@ -6512,7 +6512,7 @@ tray-minimize = Свернуть Serein
 tray-mute = Выключить микрофон
 tray-deafen = Выключить звук
 tray-restart = Перезапустить Serein
-tray-unread = Непрочитанные упоминания и личные сообщения: { $count }
+tray-unread = Непрочитанные сообщения: { $count }
 tray-in-voice = В голосовом канале: { $channel }
 
 notification-settings-sound-new-message = Новое сообщение

@@ -6500,7 +6500,7 @@ tray-minimize = Zminimalizuj Serein
 tray-mute = Wycisz mikrofon
 tray-deafen = Wycisz dźwięk
 tray-restart = Uruchom ponownie Serein
-tray-unread = Nieprzeczytane wzmianki i wiadomości prywatne: { $count }
+tray-unread = Nieprzeczytane wiadomości: { $count }
 tray-in-voice = Kanał głosowy: { $channel }
 
 notification-settings-sound-new-message = Nowa wiadomość

@@ -6438,7 +6438,7 @@ tray-minimize = Serein minimieren
 tray-mute = Mikrofon stummschalten
 tray-deafen = Ton stummschalten
 tray-restart = Serein neu starten
-tray-unread = Ungelesene Erwähnungen und Direktnachrichten: { $count }
+tray-unread = Ungelesene Nachrichten: { $count }
 tray-in-voice = Im Sprachkanal: { $channel }
 
 notification-settings-sound-new-message = Neue Nachricht

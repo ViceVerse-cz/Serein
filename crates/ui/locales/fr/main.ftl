@@ -6448,7 +6448,7 @@ tray-minimize = Réduire Serein
 tray-mute = Couper le microphone
 tray-deafen = Couper le son
 tray-restart = Redémarrer Serein
-tray-unread = Mentions et messages privés non lus : { $count }
+tray-unread = Messages non lus : { $count }
 tray-in-voice = Dans le salon vocal : { $channel }
 
 notification-settings-sound-new-message = Nouveau message
