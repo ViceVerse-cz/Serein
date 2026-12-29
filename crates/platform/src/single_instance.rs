@@ -434,7 +434,10 @@ mod win {
 							done =
 								GetOverlappedResult(handle, &overlapped, &mut read, false).is_ok();
 						}
-						if !done && GetLastError() != windows::Win32::Foundation::ERROR_IO_PENDING {
+						if !done
+							&& unsafe { GetLastError() }
+								!= windows::Win32::Foundation::ERROR_IO_PENDING
+						{
 							break;
 						}
 					}
