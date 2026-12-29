@@ -6963,7 +6963,7 @@ mod demo_press {
 impl Desktop {
 	/// Drains links that arrived before the signed-in UI was ready. While the session is not
 	/// authenticated and connected, the head stays queued and later links wait behind it.
-	fn open_pending_deep_link(&mut self, commands: &mut Vec<Command>) {
+	fn open_pending_deep_link(&mut self, ctx: &egui::Context, commands: &mut Vec<Command>) {
 		let ready = self.state.demo
 			|| (self.state.auth == AuthState::Authenticated && self.state.gateway_connected);
 		// One link per frame, and never behind an unresolved channel lookup: a second link
@@ -6975,7 +6975,13 @@ impl Desktop {
 		let Some(url) = platform::deep_link::take() else {
 			return;
 		};
+		let before = commands.len();
 		commands.extend(self.messaging.open_deep_link(&url, &mut self.state));
+		if commands.len() == before {
+			// A no-op link (already selected/retargeted) produces no command that would wake
+			// the next queued link; request another pass to keep draining in order.
+			ctx.request_repaint();
+		}
 	}
 }
 
@@ -8105,7 +8111,7 @@ impl eframe::App for Desktop {
 			// Process deep links before rendering so their toasts/status appear in this frame,
 			// but apply their commands after the UI's own commands.
 			let mut deep_commands = Vec::new();
-			self.open_pending_deep_link(&mut deep_commands);
+			self.open_pending_deep_link(&ctx, &mut deep_commands);
 			let mut commands = self.messaging.show(ui, &mut self.state);
 			commands.extend(deep_commands);
 			interface_size = self.messaging.plugin_interface_size();

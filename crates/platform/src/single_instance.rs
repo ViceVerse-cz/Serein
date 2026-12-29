@@ -150,7 +150,6 @@ mod win {
 				CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GENERIC_WRITE,
 				GetLastError, HANDLE, WAIT_OBJECT_0,
 			},
-			Security::{GetTokenInformation, TokenSessionId},
 			Storage::FileSystem::{
 				CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE, OPEN_EXISTING,
 				PIPE_ACCESS_INBOUND, ReadFile, WriteFile,
@@ -160,7 +159,7 @@ mod win {
 				PIPE_TYPE_BYTE, PIPE_WAIT,
 			},
 			System::Threading::{
-				CreateEventW, EVENT_MODIFY_STATE, GetCurrentProcess, INFINITE, OpenEventW,
+				CreateEventW, EVENT_MODIFY_STATE, GetCurrentProcessId, INFINITE, OpenEventW,
 				SetEvent, WaitForSingleObject,
 			},
 			UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow},
@@ -223,22 +222,14 @@ mod win {
 	}
 
 	fn session_id() -> u32 {
-		// SAFETY: GetCurrentProcess returns a pseudo-handle that must not be closed, and the
-		// token query only reads the calling process's token.
-		let token = unsafe { GetCurrentProcess() };
+		use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+		use windows::Win32::System::Threading::GetCurrentProcessId;
 		let mut session = 0_u32;
-		let mut size = std::mem::size_of::<u32>() as u32;
-		let ok = unsafe {
-			GetTokenInformation(
-				token,
-				TokenSessionId,
-				Some(&mut session as *mut u32 as *mut core::ffi::c_void),
-				size,
-				&mut size,
-			)
+		// SAFETY: the process ID is valid and the output pointer is a writable u32.
+		match unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) } {
+			Ok(()) => session,
+			Err(_) => 0,
 		}
-		.is_ok();
-		if ok { session } else { 0 }
 	}
 
 	fn pipe_name() -> HSTRING {
@@ -476,7 +467,7 @@ mod win {
 	fn releasing_the_listener_allows_an_immediate_claim() {
 		let name = HSTRING::from(format!("Local\\serein-restart-test-{}", std::process::id()));
 		let mut event = claim_named(&name).flatten().expect("first claim");
-		event.listen(|| {});
+		event.listen(Arc::new(|| {}));
 		assert!(claim_named(&name).is_none());
 		drop(event);
 		assert!(claim_named(&name).flatten().is_some());
@@ -570,7 +561,8 @@ mod linux {
 			.spawn(move || {
 				// One reader keeps forwarded links in arrival order and bounds concurrent
 				// readers to one. A silent connection gets a short grace period and then acts
-				// as a show request; a URL connection has a total 2s / 2048-byte budget.
+				// as a show request; a URL connection has a total 2s budget and a 2048-byte
+				// URL plus its framing newline.
 				for stream in listener.incoming() {
 					let Ok(mut stream) = stream else {
 						continue;
@@ -582,10 +574,10 @@ mod linux {
 						(*request)();
 						continue;
 					}
-					let mut url = Vec::with_capacity(2048);
+					let mut url = Vec::with_capacity(2049);
 					url.push(first[0]);
 					let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-					while url.len() < 2048 && std::time::Instant::now() < deadline {
+					while url.len() < 2049 && std::time::Instant::now() < deadline {
 						let remaining = deadline
 							.saturating_duration_since(std::time::Instant::now())
 							.min(std::time::Duration::from_secs(1));
@@ -594,9 +586,9 @@ mod linux {
 						match stream.read(&mut buffer) {
 							Ok(0) => break,
 							Ok(read) => {
-								url.extend_from_slice(&buffer[..read]);
-								if url.len() > 2048 {
-									url.truncate(2048);
+								let room = 2049 - url.len();
+								url.extend_from_slice(&buffer[..read.min(room)]);
+								if url.len() == 2049 {
 									break;
 								}
 							}
@@ -611,10 +603,19 @@ mod linux {
 							Err(_) => break,
 						}
 					}
-					let url = String::from_utf8_lossy(&url);
-					let url = url.trim();
-					if !url.is_empty() {
-						crate::deep_link::offer(url.to_owned());
+					// The client frames one URL followed by '\n'. A full 2049-byte payload must
+					// end with that newline (a 2048-byte URL); otherwise it is
+					// oversized/truncated and must not be offered as a prefix.
+					let complete = url.len() < 2049 || url.last() == Some(&b'\n');
+					if complete {
+						if url.last() == Some(&b'\n') {
+							url.pop();
+						}
+						let url = String::from_utf8_lossy(&url);
+						let url = url.trim();
+						if !url.is_empty() {
+							crate::deep_link::offer(url.to_owned());
+						}
 					}
 					(*request)();
 				}
