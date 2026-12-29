@@ -943,6 +943,10 @@ fn guide_only_revocation_preserves_dirty_member_draft_on_reply_or_rejection() {
 		let entry = state.server_guide(GUILD).expect("dirty draft must survive");
 		assert_eq!(entry.chosen, [Id(11)]);
 		assert!(entry.unsaved());
+		assert!(
+			entry.guide.is_none(),
+			"obsolete guide cache must be cleared"
+		);
 		assert!(state.can_save_answers(GUILD));
 		// A stale result cannot restore guide completion state or replay an attempt.
 		respond(&mut state, r, server_guide::Outcome::Written);
@@ -964,4 +968,228 @@ fn guide_only_revocation_preserves_dirty_member_draft_on_reply_or_rejection() {
 		);
 		assert!(state.server_guide(GUILD).is_none());
 	}
+}
+
+fn ready_again(state: &mut State, include_guild: bool, same_account: bool) {
+	let mut user = state.user.clone().unwrap();
+	if !same_account {
+		user.id = Id(88);
+	}
+	let (guilds, channels, permissions) = if include_guild {
+		(
+			state.guilds.clone(),
+			state.channels.clone(),
+			model::permissions::Snapshot {
+				guilds: state.permissions.guilds.values().cloned().collect(),
+				channels: state.permissions.channels.values().cloned().collect(),
+			},
+		)
+	} else {
+		(vec![], vec![], Default::default())
+	};
+	apply(
+		state,
+		Event::Ready {
+			user,
+			guilds,
+			channels,
+			permissions,
+		},
+	);
+}
+fn dirty_draft() -> State {
+	let mut state = state();
+	gate(&mut state, false);
+	let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Prompts(Some(Box::new(prompts()))),
+	);
+	state.choose_answer(GUILD, Id(10), Id(11));
+	state
+}
+#[test]
+fn same_account_ready_keeps_unsent_draft_private_until_fresh_confirmation() {
+	let mut state = dirty_draft();
+	apply(&mut state, Event::Disconnected);
+	ready_again(&mut state, true, true);
+	assert!(
+		state
+			.server_guide(GUILD)
+			.is_some_and(|e| e.unsaved() && e.prompts.is_none())
+	);
+	assert!(!state.can_save_answers(GUILD));
+	assert!(poll(&mut state, Some(server_guide::Page::Customize)).is_none());
+	gate(&mut state, false);
+	let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Prompts(Some(Box::new(prompts()))),
+	);
+	assert_eq!(state.server_guide(GUILD).unwrap().chosen, [Id(11)]);
+	assert!(state.can_save_answers(GUILD));
+}
+#[test]
+fn ready_does_not_preserve_draft_for_different_account_or_absent_guild() {
+	for (include_guild, same_account) in [(true, false), (false, true)] {
+		let mut state = dirty_draft();
+		apply(&mut state, Event::Disconnected);
+		ready_again(&mut state, include_guild, same_account);
+		assert!(state.server_guide(GUILD).is_none());
+		assert!(!state.can_save_answers(GUILD));
+	}
+}
+
+#[test]
+fn same_account_ready_discards_changed_schema_or_disabled_questions() {
+	for outcome in [0, 1, 2, 3] {
+		let mut state = dirty_draft();
+		ready_again(&mut state, true, true);
+		assert!(state.server_guide(GUILD).is_some_and(|e| e.unsaved()));
+		if outcome == 0 {
+			apply(
+				&mut state,
+				Event::Onboarding(onboarding::Event::Gates {
+					snapshot: true,
+					gates: vec![],
+				}),
+			);
+			assert!(state.server_guide(GUILD).is_none());
+			gate(&mut state, false);
+			assert!(!state.can_save_answers(GUILD));
+		} else if outcome == 1 {
+			apply(
+				&mut state,
+				Event::Onboarding(onboarding::Event::Gates {
+					snapshot: true,
+					gates: vec![GuildGate {
+						guild: GUILD,
+						features: Some(Features {
+							community: true,
+							..Default::default()
+						}),
+						member: None,
+						level: None,
+						look: None,
+					}],
+				}),
+			);
+			assert!(state.server_guide(GUILD).is_none());
+			assert!(!state.can_save_answers(GUILD));
+		} else {
+			gate(&mut state, false);
+			let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+			let mut changed = prompts();
+			if outcome == 2 {
+				changed.prompts[0].options[0].roles.push(Id(99));
+			} else {
+				changed.responses.push(Id(11));
+			}
+			respond(
+				&mut state,
+				r,
+				server_guide::Outcome::Prompts(Some(Box::new(changed.clone()))),
+			);
+			assert_eq!(state.server_guide(GUILD).unwrap().chosen, changed.responses);
+			assert!(!state.can_save_answers(GUILD));
+		}
+	}
+}
+#[test]
+fn same_account_ready_keeps_attempt_history_but_not_stale_guide_work() {
+	let mut state = dirty_draft();
+	let (r, _) = poll(&mut state, None).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Guide(Box::new(guide())),
+	);
+	state.selected = Some(Id(1));
+	let (old, _) = poll(&mut state, None).unwrap();
+	state.selected = Some(Id(2));
+	assert!(poll(&mut state, None).is_none());
+	apply(&mut state, Event::Disconnected);
+	state.selected = None;
+	ready_again(&mut state, true, true);
+	assert!(!state.guide_command_allowed(GUILD, old));
+	respond(&mut state, old, server_guide::Outcome::Written);
+	gate(&mut state, false);
+	let (fresh, _) = poll(&mut state, None).unwrap();
+	assert_ne!(old, fresh);
+	respond(
+		&mut state,
+		fresh,
+		server_guide::Outcome::Guide(Box::new(guide())),
+	);
+	assert!(
+		poll(&mut state, None).is_none(),
+		"stale queued guide evidence discarded"
+	);
+	state.selected = Some(Id(1));
+	assert!(
+		poll(&mut state, None).is_none(),
+		"attempted ID never replayed on READY"
+	);
+}
+#[test]
+fn rejected_navigation_does_not_admit_or_restore_ready_draft() {
+	let mut state = dirty_draft();
+	let user = state.user.clone().unwrap();
+	let guilds = vec![guild(), guild()];
+	apply(
+		&mut state,
+		Event::Ready {
+			user,
+			guilds,
+			channels: vec![],
+			permissions: Default::default(),
+		},
+	);
+	assert_eq!(state.auth, AuthState::Failed);
+	assert_eq!(state.server_guide(GUILD).unwrap().chosen, [Id(11)]);
+	assert!(!state.can_save_answers(GUILD));
+}
+
+#[test]
+fn matching_partial_draft_survives_same_account_ready() {
+	let mut state = state();
+	gate(&mut state, false);
+	let mut questions = prompts();
+	questions.prompts[0].required = true;
+	let mut second = questions.prompts[0].clone();
+	second.id = Id(20);
+	second.options[0].id = Id(21);
+	questions.prompts.push(second);
+	let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Prompts(Some(Box::new(questions.clone()))),
+	);
+	state.choose_answer(GUILD, Id(10), Id(11));
+	assert!(!state.can_save_answers(GUILD));
+	ready_again(&mut state, true, true);
+	gate(&mut state, false);
+	let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Prompts(Some(Box::new(questions))),
+	);
+	assert_eq!(state.server_guide(GUILD).unwrap().chosen, [Id(11)]);
+	assert!(!state.can_save_answers(GUILD));
+	state.choose_answer(GUILD, Id(20), Id(21));
+	assert!(state.can_save_answers(GUILD));
+}
+#[test]
+fn cached_startup_marker_cannot_restore_a_draft_on_ready() {
+	let mut state = dirty_draft();
+	// Even if a fixture has staged local choices, a cache-only startup is not
+	// authoritative proof that they belong to the authenticated session.
+	state.cached_startup = true;
+	ready_again(&mut state, true, true);
+	assert!(state.server_guide(GUILD).is_none());
+	assert!(!state.can_save_answers(GUILD));
 }

@@ -370,6 +370,13 @@ impl State {
 	}
 	pub(crate) fn reset_onboarding(&mut self) {
 		self.server_guide.reset();
+		self.reset_onboarding_metadata();
+	}
+	pub(crate) fn reconnect_onboarding(&mut self, guilds: &[model::Guild]) {
+		self.server_guide.reconnect(guilds);
+		self.reset_onboarding_metadata();
+	}
+	fn reset_onboarding_metadata(&mut self) {
 		self.onboarding = Onboarding {
 			sequence: self.onboarding.sequence.wrapping_add(1),
 			..Onboarding::default()
@@ -468,6 +475,10 @@ impl State {
 				}
 				if self.onboarding.gates.len() > crate::MAX_NAV {
 					return Err("Onboarding gates exceed capacity");
+				}
+				if snapshot {
+					self.server_guide
+						.reconcile_ready_gates(&self.onboarding.gates);
 				}
 				self.reconcile_onboarding();
 			}

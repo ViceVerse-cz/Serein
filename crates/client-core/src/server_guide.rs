@@ -99,6 +99,7 @@ pub struct Entry {
 	suspended: bool,
 	/// Only IDs and schema fingerprint of an unsent draft, never stale render data.
 	suspended_draft: Option<SuspendedDraft>,
+	awaiting_ready_gate: bool,
 }
 struct SuspendedDraft {
 	baseline: Vec<Id>,
@@ -142,6 +143,7 @@ impl Entry {
 			finished: Vec::new(),
 			suspended: false,
 			suspended_draft: None,
+			awaiting_ready_gate: false,
 		}
 	}
 	pub fn has_suspended_draft(&self) -> bool {
@@ -312,6 +314,50 @@ impl ServerGuide {
 			entry.confirm = None;
 			entry.saving = false;
 		}
+	}
+	/// A new, verified READY for the same account: retain only unsent answer
+	/// evidence and ambiguous notices for guilds still in the accepted navigation.
+	/// Clear old guide work/metadata and invalidate every pending request.
+	pub(crate) fn reconnect(&mut self, guilds: &[model::Guild]) {
+		let exists = |id| guilds.iter().any(|g| g.id == id);
+		let mut retained = Vec::new();
+		let ids: Vec<_> = self
+			.entries
+			.iter()
+			.map(|e| e.guild)
+			.filter(|id| exists(*id))
+			.collect();
+		for guild in ids {
+			self.suspend(guild);
+			if let Some(at) = self.entries.iter().position(|e| e.guild == guild) {
+				let mut entry = self.entries.remove(at);
+				entry.finished.clear();
+				entry.awaiting_ready_gate = true;
+				if entry.suspended_draft.is_some()
+					|| entry.prompts_error == Some(Failure::Ambiguous.label())
+				{
+					retained.push(entry);
+				}
+			}
+		}
+		self.entries = retained;
+		self.reported.retain(|guild, _| exists(*guild));
+		self.pending = None;
+		self.sequence = self.sequence.wrapping_add(1);
+	}
+	pub(crate) fn reconcile_ready_gates(
+		&mut self,
+		gates: &std::collections::BTreeMap<Id, crate::onboarding::Gate>,
+	) {
+		self.entries.retain_mut(|entry| {
+			if !entry.awaiting_ready_gate {
+				return true;
+			}
+			entry.awaiting_ready_gate = false;
+			gates.get(&entry.guild).is_some_and(|g| {
+				g.features.community && (g.features.onboarding || g.features.prompts)
+			})
+		});
 	}
 	pub(crate) fn reset(&mut self) {
 		*self = Self {

@@ -4109,6 +4109,7 @@ impl State {
 				{
 					self.cancel_history();
 					self.auth = auth::AuthState::Failed;
+					self.reset_onboarding();
 					self.status = "Different account rejected; log out before switching accounts";
 					return;
 				}
@@ -4198,7 +4199,17 @@ impl State {
 				self.channel_list.reset();
 				self.channel_actions.reset();
 				self.server_settings.reset();
-				self.reset_onboarding();
+				if !self.cached_startup
+					&& self.auth == auth::AuthState::Authenticated
+					&& self
+						.user
+						.as_ref()
+						.is_some_and(|previous| previous.id == user.id)
+				{
+					self.reconnect_onboarding(&guilds);
+				} else {
+					self.reset_onboarding();
+				}
 				self.server_admin.reset();
 				self.server_admin.preserve_cancelled_nickname();
 				self.group_actions.reset();
