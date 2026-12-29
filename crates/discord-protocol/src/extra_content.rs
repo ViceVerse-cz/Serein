@@ -37,9 +37,11 @@ impl<'de> Deserialize<'de> for Object {
 #[derive(Default)]
 pub struct GuildSpace(pub Option<Box<model::HubEvent>>);
 #[derive(Deserialize)]
-struct Space {
-	leaderboard: Option<Leaderboard>,
-	music: Option<Music>,
+struct Space<'a> {
+	#[serde(borrow)]
+	leaderboard: Option<&'a serde_json::value::RawValue>,
+	#[serde(borrow)]
+	music: Option<&'a serde_json::value::RawValue>,
 }
 #[derive(Deserialize)]
 struct Leaderboard {
@@ -57,18 +59,22 @@ struct Music {
 	track_title: Option<String>,
 	artist_name: Option<String>,
 }
-impl Space {
+impl Space<'_> {
 	fn event(self) -> Option<model::HubEvent> {
 		use model::{HubEvent, Score};
-		if let Some(m) = self.music {
-			return match m.event {
+		let music = self.music.and_then(|raw| {
+			let m = serde_json::from_str::<Music>(raw.get()).ok()?;
+			match m.event {
 				1 => Some(HubEvent::Song(m.track_title?)),
 				2 => Some(HubEvent::Artist(m.artist_name?)),
 				3 => Some(HubEvent::Listener(m.user_id?)),
 				_ => None,
-			};
+			}
+		});
+		if let Some(event) = music.filter(HubEvent::valid) {
+			return Some(event);
 		}
-		let l = self.leaderboard?;
+		let l = serde_json::from_str::<Leaderboard>(self.leaderboard?.get()).ok()?;
 		let score = match l.stat {
 			1 => Score::Minutes(l.secondary_value.filter(|v| *v > 0).unwrap_or(l.value) / 60_000),
 			2 => Score::Days(l.value),
@@ -146,6 +152,20 @@ mod tests {
 				decode_row(&fields).extra_content.hub.as_deref(),
 				Some(&expected)
 			);
+		}
+		let song = r#""music":{"event":1,"track_title":"Example"}"#;
+		let fields =
+			format!(r#", "type":69,"guild_space_data":{{"leaderboard":{{"event":1}},{song}}}"#);
+		assert_eq!(
+			decode_row(&fields).extra_content.hub.as_deref(),
+			Some(&HubEvent::Song("Example".into()))
+		);
+		for music in [r#"{"event":"bad"}"#, r#"{"event":1,"track_title":""}"#] {
+			let fields = body.replace(
+				r#""leaderboard":"#,
+				&format!(r#""music":{music},"leaderboard":"#),
+			);
+			assert_eq!(decode_row(&fields).extra_content.hub, row.extra_content.hub);
 		}
 		let users: Vec<_> = row
 			.system_message()
