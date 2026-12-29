@@ -1587,6 +1587,114 @@ mod tests {
 		}
 	}
 
+	#[test]
+	fn active_now_waits_for_pending_friend_blocks_and_ignores_before_reporting_empty() {
+		fn fixture() -> State {
+			let mut state = test_support::friends_demo_state();
+			state.demo = false;
+			apply(
+				&mut state,
+				Event::UserAction(Relationship::Relationships(Some(Vec::new()))),
+			);
+			state.direct_presences.retain(|p| p.user == Id(1001));
+			state.voice.roster.clear();
+			state
+		}
+		fn assert_empty_label(state: &mut State, expected: Option<&str>) {
+			let language = crate::i18n::Language::English;
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			design::apply(&ctx);
+			let mut view = MessagingUi {
+				language,
+				..Default::default()
+			};
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						vec2(950.0, 640.0),
+					)),
+					..Default::default()
+				},
+				|ui| view.friends_page(ui, state, &mut Vec::new()),
+			);
+			let nodes = output
+				.platform_output
+				.accesskit_update
+				.take()
+				.unwrap()
+				.nodes;
+			output.drop_without_applying_deltas();
+			for key in ["friends-no-activity", "friends-activity-unavailable"] {
+				let label = language.text(key);
+				let shown = nodes
+					.iter()
+					.any(|(_, node)| node.label().or_else(|| node.value()) == Some(label.as_str()));
+				assert_eq!(
+					shown,
+					expected == Some(key),
+					"unexpected visibility for {key}"
+				);
+			}
+		}
+
+		for (ignore, outcome) in [
+			(true, Some(Ok(()))),
+			(true, Some(Err(client_core::auth::Failure::Network))),
+			(false, None),
+		] {
+			let mut state = fixture();
+			let user = Id(1001);
+			assert!(state.friend_for_activity(user).is_some());
+			let pending = if ignore {
+				state.set_user_ignored(user, true)
+			} else {
+				state.set_user_blocked(user, true)
+			};
+			let Some(Command::UserAction {
+				action, request, ..
+			}) = pending
+			else {
+				panic!("expected an account write");
+			};
+			assert!(active_friends(&state, &friend_voice(&state, true).1).is_empty());
+			assert_empty_label(&mut state, Some("friends-activity-unavailable"));
+			let committed = outcome == Some(Ok(()));
+			if let Some(result) = outcome {
+				apply(
+					&mut state,
+					Event::UserAction(Relationship::Written {
+						action,
+						request,
+						result,
+					}),
+				);
+			} else {
+				apply(&mut state, Event::Disconnected);
+				apply(&mut state, Event::Resumed);
+			}
+			assert!(!state.user_action_pending());
+			assert_eq!(
+				active_friends(&state, &friend_voice(&state, true).1).len(),
+				usize::from(!committed)
+			);
+			assert_empty_label(&mut state, committed.then_some("friends-no-activity"));
+		}
+
+		for nonfriend in [true, false] {
+			let mut state = fixture();
+			state.direct_presences.clear();
+			let pending = if nonfriend {
+				state.set_user_blocked(Id(2), true)
+			} else {
+				state.set_friend_nickname(Id(1001), "Local nickname".into())
+			};
+			assert!(pending.is_some());
+			assert_empty_label(&mut state, Some("friends-no-activity"));
+		}
+	}
+
 	// Keep the pre-cache selection algorithm as a behavioral oracle.
 	fn uncached(friends: &Friends, state: &State) -> Vec<Id> {
 		let query = friends.query.trim().to_lowercase();
