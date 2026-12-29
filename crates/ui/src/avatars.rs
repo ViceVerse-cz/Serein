@@ -2295,23 +2295,27 @@ impl Avatars {
 		size: egui::Vec2,
 		demo: bool,
 	) -> egui::Response {
-		let poster = embed.image.as_ref().or(embed.thumbnail.as_ref());
-		let video = embed.video.as_ref().and_then(|video| {
-			let url = video
-				.url
-				.as_deref()
-				.filter(|url| media::is_motion_video(url))
-				.or(video
-					.proxy_url
-					.as_deref()
-					.filter(|url| media::is_motion_video(url)))
-				.filter(|url| self.media.playable(url))?;
+		let poster = embed
+			.image
+			.as_ref()
+			.filter(|image| crate::media_proxy::preview_media(image))
+			.or_else(|| {
+				embed
+					.thumbnail
+					.as_ref()
+					.filter(|image| crate::media_proxy::preview_media(image))
+			});
+		let clip = embed.video.as_ref().and_then(|video| {
+			let url = [video.url.as_deref(), video.proxy_url.as_deref()]
+				.into_iter()
+				.flatten()
+				.find(|url| crate::media_proxy::is_clip_source(url))?;
 			Some(model::EmbedMedia {
 				url: Some(url.to_owned()),
 				proxy_url: video
 					.proxy_url
 					.clone()
-					.filter(|proxy| media::is_motion_video(proxy)),
+					.filter(|proxy| crate::media_proxy::is_clip_source(proxy)),
 				width: if video.width > 0 {
 					video.width
 				} else {
@@ -2330,6 +2334,20 @@ impl Avatars {
 					video.placeholder.clone()
 				},
 				animated: false,
+			})
+		});
+		// Keep a clip's opening frame even if the animation decoder rejected it.
+		// Filter the moving copy independently; neither URL may bypass admission.
+		let video = clip.as_ref().and_then(|clip| {
+			let url = clip.url.as_deref().filter(|url| self.media.playable(url));
+			let proxy = clip
+				.proxy_url
+				.as_deref()
+				.filter(|url| self.media.playable(url));
+			Some(model::EmbedMedia {
+				url: Some(url.or(proxy)?.to_owned()),
+				proxy_url: proxy.map(str::to_owned),
+				..clip.clone()
 			})
 		});
 		// A favorite's saved Discord attachment link lacks the expiring signature and is
@@ -2357,11 +2375,7 @@ impl Avatars {
 				})
 			});
 		let moving = video.as_ref().or(original.as_ref());
-		let still = embed
-			.image
-			.as_ref()
-			.or(embed.thumbnail.as_ref())
-			.or(embed.video.as_ref());
+		let still = poster.or(clip.as_ref());
 		// With Animate GIFs off the poster shows, and the clip plays while it is hovered.
 		let (media, motion) = if self.animate_gifs {
 			(moving.or(still), None)
@@ -2372,6 +2386,7 @@ impl Avatars {
 			ui,
 			media.unwrap_or(&model::EmbedMedia::default()),
 			motion,
+			self.animate_gifs.then_some(still).flatten(),
 			size,
 			demo,
 			Surface::Inline,
@@ -3481,37 +3496,21 @@ mod tests {
 					media.proxy_url.as_deref().unwrap()
 				)]
 			);
-			// Preserve fragments/credentials/ports for the download worker's rejection.
-			for source in [
-				"https://user:pass@media.discordapp.net:444/attachments/1/2/a.png?hm=signed#fragment",
-				"http://media.discordapp.net.evil.test/attachments/1/2/a.png?hm=signed#fragment",
-			] {
-				media.proxy_url = Some(source.into());
-				assert_eq!(
-					media_requests(&media, false, Surface::Inline),
-					[format!("media:is:128x64:{source}")]
-				);
-			}
+			// Unsupported source URLs never enqueue work, including bad credentials and syntax.
+			media.proxy_url =
+				Some("https://user:pass@media.discordapp.net/attachments/1/2/a.png".into());
+			assert!(media_requests(&media, false, Surface::Inline).is_empty());
 			media.proxy_url = Some("not a URL".into());
-			assert_eq!(
-				media_requests(&media, false, Surface::Inline),
-				["media:is:128x64:not a URL"]
-			);
-			media.proxy_url = Some(format!("https://example.test/{}", "a".repeat(2027)));
-			assert_eq!(media.proxy_url.as_ref().unwrap().len(), 2048);
+			assert!(media_requests(&media, false, Surface::Inline).is_empty());
+			let prefix = "https://media.discordapp.net/attachments/1/2/";
+			media.proxy_url = Some(format!("{prefix}{}", "a".repeat(2048 - prefix.len())));
 			let bound = 2048 + "media:is:4096x4096:".len();
 			media.width = 0;
 			assert!(media_requests(&media, false, Surface::Inline)[0].len() <= bound);
 			media.width = 1024;
-			assert!(
-				media_requests(&media, false, Surface::Inline)[0].len() <= bound,
-				"Sized keys keep the request length bound"
-			);
+			assert!(media_requests(&media, false, Surface::Inline)[0].len() <= bound);
 			media.proxy_url.as_mut().unwrap().push('a');
-			assert!(
-				media_requests(&media, false, Surface::Viewer).is_empty(),
-				"An oversized proxy must not fall back to the original"
-			);
+			assert!(media_requests(&media, false, Surface::Viewer).is_empty());
 			media.url = None;
 			media.proxy_url = None;
 			assert!(media_requests(&media, true, Surface::Viewer).is_empty());
@@ -4031,7 +4030,7 @@ mod tests {
 		let ctx = egui::Context::default();
 		let mut images = Avatars::default();
 		images.set_animation(true);
-		let poster = "https://media.discordapp.net/external/a/https/static.klipy.com/poster.png";
+		let poster = "https://media.discordapp.net/external/synthetic-proxy-hash/https/static.klipy.com/poster.png";
 		let embed = model::Embed {
 			kind: "gifv".into(),
 			thumbnail: Some(model::EmbedMedia {
@@ -4090,6 +4089,182 @@ mod tests {
 			at(&mut images, egui::pos2(20.0, 20.0)),
 			["media:ia:64x32:https://static.klipy.com/clip.mp4".to_owned()]
 		);
+	}
+
+	#[test]
+	fn posterless_gifv_keeps_the_opening_frame_after_animation_is_rejected() {
+		let ctx = egui::Context::default();
+		let mut images = Avatars::default();
+		images.set_animation(true);
+		let embed = model::Embed {
+			kind: "gifv".into(),
+			video: Some(model::EmbedMedia {
+				url: Some("https://media.tenor.com/synthetic/clip.mp4".into()),
+				width: 64,
+				height: 32,
+				..Default::default()
+			}),
+			..Default::default()
+		};
+		let frame = |images: &mut Avatars| {
+			ctx.run_ui(Default::default(), |ui| {
+				images.show_gif_embed(ui, &embed, None, egui::vec2(320.0, 320.0), false);
+			})
+		};
+		frame(&mut images).drop_without_applying_deltas();
+		let requests = images.take_requests();
+		assert_eq!(
+			requests,
+			["media:ia:64x32:https://media.tenor.com/synthetic/clip.mp4"]
+		);
+		let key = requests[0].clone();
+		let first = ColorImage::filled([2, 1], egui::Color32::RED);
+		images.accept(&ctx, key.clone(), Some(first.clone()));
+		let texture = images.texture_id(&key).expect("opening texture");
+		images.accept_animation(key, vec![(Duration::from_secs(1), Arc::new(first))]);
+		assert!(
+			!images
+				.media
+				.playable("https://media.tenor.com/synthetic/clip.mp4")
+		);
+		let output = frame(&mut images);
+		assert!(
+			output.shapes.iter().any(|shape| matches!(&shape.shape,
+			egui::Shape::Rect(rect) if rect.fill_texture_id() == texture)),
+			"cached opening frame must still be painted"
+		);
+		output.drop_without_applying_deltas();
+		assert!(
+			images.take_requests().is_empty(),
+			"a rejected animation must not be retried"
+		);
+	}
+
+	#[test]
+	fn gifv_keeps_original_opening_frame_while_proxy_loads() {
+		let ctx = egui::Context::default();
+		let mut images = Avatars::default();
+		images.set_animation(true);
+		let original = "https://media.tenor.com/synthetic/clip.mp4";
+		let proxy = "https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/media.tenor.com/synthetic/clip.mp4";
+		let embed = model::Embed {
+			kind: "gifv".into(),
+			video: Some(model::EmbedMedia {
+				url: Some(original.into()),
+				proxy_url: Some(proxy.into()),
+				width: 64,
+				height: 32,
+				..Default::default()
+			}),
+			..Default::default()
+		};
+		let frame = |images: &mut Avatars| {
+			ctx.run_ui(Default::default(), |ui| {
+				images.show_gif_embed(ui, &embed, None, egui::vec2(320.0, 320.0), false);
+			})
+		};
+		let painted = |output: &egui::FullOutput, texture: egui::TextureId| {
+			output.shapes.iter().any(|shape| {
+				matches!(&shape.shape,
+				egui::Shape::Rect(rect) if rect.fill_texture_id() == texture)
+			})
+		};
+		frame(&mut images).drop_without_applying_deltas();
+		let original_key = format!("media:ia:64x32:{original}");
+		assert_eq!(images.take_requests(), std::slice::from_ref(&original_key));
+		let opening = ColorImage::filled([2, 1], egui::Color32::RED);
+		images.accept(&ctx, original_key.clone(), Some(opening.clone()));
+		let original_texture = images.texture_id(&original_key).unwrap();
+		images.accept_animation(
+			original_key,
+			vec![(Duration::from_secs(1), Arc::new(opening))],
+		);
+		let proxy_key = format!("media:ia:64x32:{proxy}");
+		let output = frame(&mut images);
+		assert!(
+			painted(&output, original_texture),
+			"original opening frame must remain visible while proxy loads"
+		);
+		output.drop_without_applying_deltas();
+		assert_eq!(images.take_requests(), std::slice::from_ref(&proxy_key));
+		let output = frame(&mut images);
+		assert!(painted(&output, original_texture));
+		output.drop_without_applying_deltas();
+		assert!(
+			images.take_requests().is_empty(),
+			"pending proxy must not be requested again"
+		);
+		images.accept(
+			&ctx,
+			proxy_key.clone(),
+			Some(ColorImage::filled([2, 1], egui::Color32::BLUE)),
+		);
+		let proxy_texture = images.texture_id(&proxy_key).unwrap();
+		let output = frame(&mut images);
+		assert!(painted(&output, proxy_texture));
+		assert!(!painted(&output, original_texture));
+		output.drop_without_applying_deltas();
+		assert!(images.take_requests().is_empty());
+	}
+
+	#[test]
+	fn gifv_keeps_an_animated_poster_opening_texture_while_clip_loads() {
+		let ctx = egui::Context::default();
+		let mut images = Avatars::default();
+		images.set_animation(true);
+		let poster = "https://media.tenor.com/synthetic/poster.gif";
+		let clip = "https://media.tenor.com/synthetic/clip.mp4";
+		let mut embed = model::Embed {
+			kind: "gifv".into(),
+			thumbnail: Some(model::EmbedMedia {
+				url: Some(poster.into()),
+				width: 64,
+				height: 32,
+				..Default::default()
+			}),
+			..Default::default()
+		};
+		let frame = |images: &mut Avatars, embed: &model::Embed| {
+			ctx.run_ui(Default::default(), |ui| {
+				images.begin_pass(ui.ctx().cumulative_pass_nr(), true);
+				images.show_gif_embed(ui, embed, None, egui::vec2(320.0, 320.0), false);
+			})
+		};
+		frame(&mut images, &embed).drop_without_applying_deltas();
+		let requests = images.take_requests();
+		let poster_key = format!("media:ia:64x32:{poster}");
+		assert_eq!(requests, std::slice::from_ref(&poster_key));
+		let first = ColorImage::filled([2, 1], egui::Color32::RED);
+		images.accept(&ctx, poster_key.clone(), Some(first.clone()));
+		let texture = images.texture_id(&poster_key).unwrap();
+		images.accept_animation(
+			poster_key,
+			vec![
+				(Duration::from_secs(1), Arc::new(first)),
+				(
+					Duration::from_secs(1),
+					Arc::new(ColorImage::filled([2, 1], egui::Color32::BLUE)),
+				),
+			],
+		);
+		embed.video = Some(model::EmbedMedia {
+			url: Some(clip.into()),
+			width: 64,
+			height: 32,
+			..Default::default()
+		});
+		let output = frame(&mut images, &embed);
+		let painted = output.shapes.iter().any(|shape| {
+			matches!(&shape.shape,
+			egui::Shape::Rect(rect) if rect.fill_texture_id() == texture)
+		});
+		output.drop_without_applying_deltas();
+		assert!(
+			painted,
+			"animated poster's opening texture must remain while clip loads"
+		);
+		assert_eq!(images.take_requests(), [format!("media:ia:64x32:{clip}")]);
+		assert!(!images.has_active_animations());
 	}
 
 	#[test]

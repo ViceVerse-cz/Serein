@@ -630,7 +630,7 @@ mod tests {
 		);
 		for name in [
 			"x".repeat(129),
-			"é".repeat(65),
+			"é".repeat(129),
 			"game\n".into(),
 			"\0".into(),
 			" ".into(),
@@ -639,11 +639,11 @@ mod tests {
 			activity.name = name;
 			assert_eq!(pending.update(&[activity]), Err(Failure::Protocol));
 		}
-		pending.update(&[game(&"é".repeat(64))]).unwrap();
+		pending.update(&[game(&"é".repeat(128))]).unwrap();
 		assert!(pending.packet(now + Duration::from_secs(14)).is_none());
 		assert!(pending.packet(now + Duration::from_secs(15)).is_some());
 		assert!(pending.deadline().is_none());
-		let mut changed = game(&"é".repeat(64));
+		let mut changed = game(&"é".repeat(128));
 		changed.details = Some("Next match".into());
 		pending.update(std::slice::from_ref(&changed)).unwrap();
 		changed.state = Some("x".repeat(129));

@@ -1,4 +1,4 @@
-//! Polls retain a presence marker for unsupported future layouts.
+//! Unfamiliar layouts retain validated read-only previews. Invalid previews keep a marker.
 use model::polls::{Answer, Media, Poll};
 use serde::{Deserialize, Deserializer};
 
@@ -43,7 +43,7 @@ impl<'de> Deserialize<'de> for PollDto {
 		let poll = serde_json::from_str::<Wire>(raw.get())
 			.ok()
 			.and_then(|wire| {
-				if wire.layout_type != 1 || wire.answers.len() > model::polls::MAX_ANSWERS {
+				if wire.answers.len() > model::polls::MAX_ANSWERS {
 					return None;
 				}
 				if wire.results.as_ref().is_some_and(|r| {
@@ -58,6 +58,7 @@ impl<'de> Deserialize<'de> for PollDto {
 					return None;
 				}
 				let poll = Poll {
+					layout: wire.layout_type,
 					question: wire.question.text,
 					answers: wire
 						.answers

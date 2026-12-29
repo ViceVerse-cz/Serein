@@ -267,7 +267,10 @@ impl Surface {
 		}
 		let covered = self.cover.is_some();
 		tile(&mut runs, block, covered);
-		let pointer = ui.input(|input| input.pointer.hover_pos());
+		// The part of a block scrolled under the header must not set the header's cursor.
+		let pointer = ui
+			.input(|input| input.pointer.hover_pos())
+			.filter(|_| ui.rect_contains_pointer(ui.clip_rect()));
 		let over_click = pointer.is_some_and(|pos| {
 			self.holes
 				.iter()
@@ -1567,6 +1570,39 @@ mod tests {
 			"only selection popup memory is reset"
 		);
 		Popup::close_all(&ctx);
+	}
+
+	#[test]
+	fn a_block_sets_the_cursor_only_where_it_is_visible() {
+		let ctx = egui::Context::default();
+		install(&ctx);
+		// The media starts under the header, like a row scrolled past the top of the timeline.
+		let header = Rect::from_min_size(Pos2::ZERO, egui::vec2(200.0, 40.0));
+		let media = Rect::from_min_size(egui::pos2(0.0, 10.0), egui::vec2(100.0, 80.0));
+		let cursor_at = |pos: Pos2| {
+			let mut icon = CursorIcon::Default;
+			for events in [vec![], vec![Event::PointerMoved(pos)], vec![]] {
+				let output = ctx.run_ui(input(events), |ui| {
+					ui.interact(header, Id::unique("header"), egui::Sense::hover())
+						.on_hover_cursor(CursorIcon::Help);
+					ui.scope(|ui| {
+						ui.set_clip_rect(ui.clip_rect().with_min_y(header.bottom()));
+						let mut surface = Surface::new(ui, "clipped-media");
+						let response =
+							ui.interact(media, Id::unique("media"), egui::Sense::click());
+						surface.keep(&response);
+						surface.cover(media.with_max_x(200.0));
+						surface.finish(ui);
+					});
+				});
+				icon = output.platform_output.cursor_icon;
+				output.drop_without_applying_deltas();
+			}
+			icon
+		};
+		assert_eq!(cursor_at(egui::pos2(50.0, 60.0)), CursorIcon::PointingHand);
+		assert_eq!(cursor_at(egui::pos2(50.0, 25.0)), CursorIcon::Help);
+		assert_eq!(cursor_at(egui::pos2(150.0, 25.0)), CursorIcon::Help);
 	}
 
 	#[test]

@@ -2242,7 +2242,7 @@ Discord client may win the game's connection. Games without IPC integration rema
 Supported: v1 handshake/READY, SET_ACTIVITY, null or omitted clear, PING/PONG, disconnect cleanup,
 name/application ID, activity type, status display type (which of name/state/details the member
 list shows; values other than 0-2 are dropped), details/state, timestamps and registered
-large/small artwork.
+large/small artwork. Text fields are limited to 128 characters, as Discord's are.
 Up to five games and apps are shared at once: connected non-listening RPC clients, newest
 first, then the detected game. Rows with the same application ID or name are merged, keeping the
 newest RPC client over its other windows and over detection. The newest listening RPC activity
@@ -3182,6 +3182,10 @@ Poll content is limited to 8 KiB retained and 128 KiB wire, and one action may b
 
 Typed poll data is currently session-only; the local history database keeps its existing presence
 marker until ordinary history refresh. Forwarded/deleted/private-response polls are read-only.
+
+When an unfamiliar layout has a valid question and answers, Serein displays those fields
+read-only. Voting, ending, refreshing results and viewing voters require layout 1.
+An invalid payload keeps the presence marker and opens via the existing fallback.
 A custom-server-emoji creation picker is not included in this fast slice.
 Extension snapshots retain their existing unsupported poll contract. No live Discord account was
 used to verify normal-account interoperability. Use --demo --demo-polls for an offline preview
@@ -3459,7 +3463,9 @@ redirect-free range reader as attachments. Embeds carry no byte size, so the fir
 `Content-Range` total supplies it, bounded by the existing 1 GiB preview limit; later ranges must
 report the same total. A server that ignores ranges plays only a file within one 256 KiB chunk.
 GIF videos (`gifv`) keep their looping preview, and hosted players (YouTube and similar) or proxied
-paths without a video extension keep the browser link. Idle stages decode a first-frame poster as
+paths without a video extension keep the browser link. A file-looking URL rejected by the existing Discord media
+proxy admission also keeps the browser link instead of an unusable inline player. A poster-less
+card only requests frames of an admitted proxy or an existing allowed GIF-provider clip. Idle stages decode a first-frame poster as
 attachments do. Embed videos have no Download action; their "Open original…" replaces the card's
 "Open video…" link and opens the same target, the embed's link or else the video's own URL, through
 the link confirmation. Range support on Discord's external media proxy is unverified: checks
@@ -3515,8 +3521,8 @@ Documented: Discord generates embeds for direct links to audio files, of type `a
 `audio` field is an Embed Audio Structure (`url`, `proxy_url`, `content_type`, `description`); its
 media proxy passes audio files through unmodified. Unverified: no live message with an audio
 link was recorded, so the actual payload is untested here. Serein reads an `audio` embed whose
-`audio.proxy_url` names a file with an audio extension and plays that proxied file itself; the
-card then draws the thumbnail as its image with the same player a SoundCloud track gets, and the
+`audio.proxy_url` names a file with an audio extension on the same admitted Discord media-proxy
+paths and plays that proxied file itself; the card then draws the thumbnail as its image with the same player a SoundCloud track gets, and the
 "Video preview" line is not shown. The file is read over HTTPS from Discord's media proxy like an
 attachment, except that an embed carries no size: the first range request reports the length,
 and a file past the link limit is refused. No third-party host is contacted. `--demo-soundcloud` also
