@@ -157,6 +157,9 @@ impl Runtime {
 		if options != self.options || (self.was_audible && !audible) {
 			self.sounds.stop();
 			self.ptt_sounds.stop();
+			if options.unread_badge != self.options.unread_badge {
+				self.badge_check = None;
+			}
 			self.options = options;
 		}
 		self.was_audible = audible;
@@ -185,7 +188,11 @@ impl Runtime {
 		// Counts otherwise only change while frames run: a throttled frame schedules one
 		// follow-up recount, and then the window can sleep until the next mute expiry.
 		let since = self.badge_check.map(|time| time.elapsed());
-		if since.is_none_or(|since| since >= Duration::from_secs(1)) || !badges || !live {
+		// Clear a hidden/disabled badge immediately, but keep the one-second recount for the
+		// window title and normal updates instead of walking every channel on each frame.
+		let clear = (!badges && self.badge.is_some_and(|pings| pings != 0))
+			|| (!live && (self.badge.is_some_and(|pings| pings != 0) || self.unread != 0));
+		if since.is_none_or(|since| since >= Duration::from_secs(1)) || clear {
 			self.badge_check = Some(Instant::now());
 			let unread = if live { unread_total(state) } else { 0 };
 			if self.unread != unread {
@@ -318,11 +325,16 @@ fn unread_total(state: &State) -> u32 {
 			if total >= MAX {
 				return None;
 			}
-			Some(
-				total
-					.saturating_add(state.unread_count(channel.id))
-					.min(MAX),
-			)
+			let count = state.unread_count(channel.id);
+			// Snapshots carry the service mention count, not total unread state. A channel the
+			// sidebar still marks unread (for example after startup or a partial ACK) must not
+			// disappear from the activity indicators just because its count is zero.
+			let count = if count == 0 && state.channel_unread(channel) == Some(true) {
+				1
+			} else {
+				count
+			};
+			Some(total.saturating_add(count).min(MAX))
 		})
 		.unwrap_or(MAX)
 }
@@ -460,6 +472,31 @@ mod tests {
 			1,
 			"a muted conversation still counts as unread activity"
 		);
+	}
+
+	#[test]
+	fn unread_total_keeps_startup_unread_channels_visible() {
+		use client_core::{Envelope, Event, read_state};
+		let mut state = test_support::demo_state();
+		state.channels.retain(|channel| channel.id == Id(21));
+		state
+			.channels
+			.iter_mut()
+			.find(|channel| channel.id == Id(21))
+			.unwrap()
+			.last_message = Some(Id(1_000_000));
+		state.read_state.reset();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::ReadState(read_state::Event::Snapshot {
+				entries: Some(vec![(Id(21), Some(Id(900_000)), 0)]),
+				version: Some(1),
+				partial: false,
+			}),
+		});
+		assert_eq!(state.unread_count(Id(21)), 0);
+		assert_eq!(state.unread(Id(21)), Some(true));
+		assert_eq!(unread_total(&state), 1);
 	}
 
 	/// Feeds real direct and server messages through delivery with one ping per DM: a DM

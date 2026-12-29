@@ -403,7 +403,8 @@ recolor for the panel; unpackaged or pixmap-only trays tint the fallback pixmap
 from the desktop color-scheme preference (`SystemTheme`). With **Enable Unread
 Message Badge** on, the tray menu shows the unread message count, including ordinary
 guild messages and muted conversations, and the tray icon shows a red dot when that
-count is nonzero. Plasma and other hosts that draw StatusNotifier overlays show
+count is nonzero. A channel that is known unread contributes at least one when its exact
+message count is unavailable. Plasma and other hosts that draw StatusNotifier overlays show
 the dot over the themed icon. On GNOME, AppIndicator uses a separate attention
 icon with the dot; a custom AppIndicator icon can override it. The dot clears
 when the count reaches zero or the badge setting is turned off. The native window
