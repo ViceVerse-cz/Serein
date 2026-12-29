@@ -1,4 +1,6 @@
 //! Credential persistence and temporary owner-operated login/verification surfaces.
+#[cfg(target_os = "windows")]
+pub mod alt_codes;
 #[cfg(target_os = "macos")]
 pub mod app_menu;
 pub mod audio;
