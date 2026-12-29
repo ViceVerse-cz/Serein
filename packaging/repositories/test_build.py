@@ -9,6 +9,7 @@ import unittest
 
 from build import input_packages, validate
 from verify_downloads import verify
+from verify_flatpak_bundles import select_bundles
 
 
 class RepositoryInputs(unittest.TestCase):
@@ -56,6 +57,7 @@ class RepositoryInputs(unittest.TestCase):
                 "serein-v1.0.0-Linux-ubuntu-24.04-serein_1.0.0_arm64.deb",
                 "serein-v1.0.0-Linux-fedora-44-serein-1.0.0.x86_64.rpm",
                 "serein-v1.0.0-Linux-x86_64.flatpak",
+                "serein-v1.0.0-Linux-aarch64.flatpak",
                 "SHA256SUMS.txt",
             ]
             for name in names:
@@ -67,6 +69,26 @@ class RepositoryInputs(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "1–100 packages"):
                 input_packages(root, "deb", "ubuntu-26.04", "armhf")
             self.assertEqual(len(input_packages(root, "deb")), 3)
+
+    def test_flatpak_bundles_require_one_per_architecture(self):
+        def bundles(names):
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                for name in names:
+                    (root / name).write_bytes(b"synthetic flatpak bundle")
+                return [path.name for path in select_bundles(root)]
+
+        pair = ["serein-v1.0.0-Linux-x86_64.flatpak",
+                "serein-v1.0.0-Linux-aarch64.flatpak"]
+        self.assertEqual(bundles(pair), pair)
+        for rejected in (
+            pair[:1],  # missing aarch64
+            pair[1:],  # missing x86_64
+            pair + ["serein-v9.9.9-Linux-x86_64.flatpak"],  # duplicate architecture
+            pair + ["serein-v1.0.0-Linux-riscv64.flatpak"],  # unexpected architecture
+        ):
+            with self.subTest(names=rejected), self.assertRaises(ValueError):
+                bundles(rejected)
 
     def test_rejects_unsafe_paths_keys_and_urls(self):
         good = dict(distribution="ubuntu-26.04", architecture="amd64",

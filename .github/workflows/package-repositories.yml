@@ -186,18 +186,18 @@ jobs:
           Path("site/flatpak/serein.flatpakref").write_text(reference)
           PY
           cp packaging/linux/hicolor/256x256/apps/serein.png site/icons/serein.png
-          # Both manual and release runs must publish the verified release bundle.
-          set -- packages/*Linux-*.flatpak
-          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
-            echo "Expected exactly one release Flatpak bundle; refusing to publish a broken install link." >&2
-            exit 1
-          fi
+          # Both manual and release runs must publish the verified release bundles:
+          # exactly one x86_64 and one aarch64 bundle (packaging/repositories/tests).
+          python3 packaging/repositories/verify_flatpak_bundles.py packages
           sudo apt-get update
           sudo apt-get install -y flatpak ostree
           ostree --repo=site/flatpak/repo init --mode=archive-z2
-          flatpak build-import-bundle site/flatpak/repo "$1"
+          for bundle in packages/*-Linux-x86_64.flatpak packages/*-Linux-aarch64.flatpak; do
+            flatpak build-import-bundle site/flatpak/repo "$bundle"
+          done
           flatpak build-update-repo --generate-static-deltas site/flatpak/repo
           flatpak repo --metadata=app/cz.viceverse.serein/x86_64/master site/flatpak/repo > /dev/null
+          flatpak repo --metadata=app/cz.viceverse.serein/aarch64/master site/flatpak/repo > /dev/null
           # Ensure GitHub Pages serves all files and directories without Jekyll processing
           touch site/.nojekyll
           # Webroot landing page
