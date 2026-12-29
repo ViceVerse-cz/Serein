@@ -1,6 +1,8 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 #[cfg(feature = "demo")]
 mod access_marks_demo;
+#[cfg(target_os = "windows")]
+mod alt_codes;
 mod app_settings;
 mod audio;
 mod avatars;
@@ -576,7 +578,13 @@ fn main() -> eframe::Result {
 	#[cfg(target_os = "linux")]
 	let icon =
 		include_bytes!("../../../packaging/linux/hicolor/256x256/apps/serein.png").as_slice();
+	#[cfg(target_os = "windows")]
+	let alt_codes = platform::alt_codes::AltCodes::default();
+	#[cfg(target_os = "windows")]
+	let alt_codes_hook = alt_codes.clone();
 	let options = eframe::NativeOptions {
+		#[cfg(target_os = "windows")]
+		event_loop_builder: Some(Box::new(move |builder| alt_codes_hook.install(builder))),
 		viewport: {
 			let builder = egui::ViewportBuilder::default()
 				// The custom Linux title bar needs alpha for its rounded corners.
@@ -653,6 +661,12 @@ fn main() -> eframe::Result {
 				move || wake.request_repaint(),
 			);
 			desktop.instance = instance;
+			#[cfg(target_os = "windows")]
+			{
+				let wake = cc.egui_ctx.clone();
+				alt_codes.attach(&desktop.window, move || wake.request_repaint());
+				desktop.alt_codes = alt_codes;
+			}
 			if let Some(geometry) = window_geometry {
 				app_settings::restore_window_geometry(&desktop.window, geometry);
 				desktop.maximize_after_show =
@@ -1245,6 +1259,8 @@ struct Desktop {
 	app_menu: Option<(platform::app_menu::AppMenu, ui::i18n::Language)>,
 	/// Show requests from later launches and macOS Dock reopens.
 	instance: platform::single_instance::Instance,
+	#[cfg(target_os = "windows")]
+	alt_codes: platform::alt_codes::AltCodes,
 	/// `--demo-reply`: keeps two synthetic typists active on the selected fixture channel.
 	#[cfg(feature = "demo")]
 	demo_typing: bool,
@@ -3098,6 +3114,8 @@ impl Desktop {
 			#[cfg(target_os = "macos")]
 			app_menu,
 			instance: Default::default(),
+			#[cfg(target_os = "windows")]
+			alt_codes: Default::default(),
 			hotkeys,
 			ptt_release: None,
 			ptt_chords: (true, Vec::new()),
@@ -6954,6 +6972,13 @@ impl eframe::App for Desktop {
 		#[cfg(feature = "demo")]
 		if self.state.demo {
 			demo_press::inject(ctx, raw_input);
+		}
+		#[cfg(target_os = "windows")]
+		{
+			let typed = self.alt_codes.take();
+			if raw_input.focused {
+				alt_codes::insert(&mut raw_input.events, typed);
+			}
 		}
 		let mut restart = false;
 		if raw_input.focused && !self.fixture_only && !self.state.demo {
