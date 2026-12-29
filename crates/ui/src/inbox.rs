@@ -1,9 +1,5 @@
 //! Session-only unread and mention navigation using the existing read-state ledger.
-use crate::{
-	design,
-	i18n::{translate, translate_count},
-	icons,
-};
+use crate::{design, i18n::translate, icons};
 use client_core::{
 	Command, MAX_NAV, State,
 	notifications::{INBOX_PAGE_SIZE, InboxFilter, InboxPage, InboxRow},
@@ -301,18 +297,7 @@ impl InboxUi {
 											|| translate("direct-messages"),
 											|guild| guild.name.clone(),
 										);
-									let label = if row.mention_count > 0 {
-										format!(
-											"{name} · {scope} · {}",
-											translate_count(
-												"inbox-mention-count",
-												row.mention_count as usize,
-												&[]
-											)
-										)
-									} else {
-										format!("{name} · {scope}")
-									};
+									let label = format!("{name} · {scope}");
 									ui.push_id(row.channel.0, |ui| {
 										let card_width = ui.available_width();
 										egui::Frame::new()
@@ -343,8 +328,19 @@ impl InboxUi {
 															colors.text_strong,
 														);
 													}
+													let badge_width =
+														(row.mention_count > 0).then(|| {
+															crate::notifications::count_badge_width(
+																row.mention_count,
+															)
+														});
+													let gap = ui.spacing().item_spacing.x;
+													let actions = 56.0
+														+ gap * 2.0
+														+ badge_width
+															.map_or(0.0, |width| width + gap);
 													let context_width =
-														(ui.available_width() - 72.0).max(20.0);
+														(ui.available_width() - actions).max(20.0);
 													ui.vertical(|ui| {
 														ui.set_width(context_width);
 														ui.add(
@@ -388,6 +384,14 @@ impl InboxUi {
 															"inbox-open-conversation"
 														})
 													);
+													if let Some(width) = badge_width {
+														mention_badge(
+															ui,
+															row.mention_count,
+															width,
+															&jump,
+														);
+													}
 													if icons::button(
 														ui,
 														icons::Icon::ArrowRight,
@@ -427,16 +431,6 @@ impl InboxUi {
 												ui.separator();
 												let previews =
 													state.inbox_previews(self.filter, row.channel);
-												if row.mention_count > 0 {
-													ui.colored_label(
-														colors.accent,
-														translate_count(
-															"inbox-mention-count",
-															row.mention_count as usize,
-															&[],
-														),
-													);
-												}
 												if previews.is_empty() {
 													ui.weak(translate("inbox-preview-unavailable"));
 												}
@@ -524,6 +518,19 @@ fn skip_card(ui: &mut egui::Ui, height: f32) {
 	ui.add_space(height);
 }
 
+fn mention_badge(ui: &mut egui::Ui, count: u32, width: f32, jump: &str) {
+	let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 18.0), egui::Sense::hover());
+	crate::notifications::badge(
+		ui,
+		rect.center(),
+		count,
+		design::palette(ui).raised.to_opaque(),
+	);
+	let label = format!("{count} · {jump}");
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), &label));
+	response.on_hover_text(label);
+}
+
 fn message_preview(
 	ui: &mut egui::Ui,
 	state: &State,
@@ -539,31 +546,51 @@ fn message_preview(
 			design::role_name_color(role.primary, colors.chat, colors.text_strong)
 		});
 	let time = crate::local_time::discord_timestamp(seconds, b't').unwrap_or_default();
-	let body = |ui: &mut egui::Ui| {
-		if crate::embeds::has_spoilers(message) {
-			ui.weak(translate("attachments-spoiler-label"));
-			return;
-		}
+	let body = |ui: &mut egui::Ui, first_row_indent: f32, first_row_min_height: f32| {
+		let spoiler = crate::embeds::has_spoilers(message);
 		let mut job = egui::text::LayoutJob::default();
-		let source = crate::mentions::MentionSource {
-			state,
-			channel: message.channel,
+		let emojis = if spoiler {
+			Vec::new()
+		} else {
+			let source = crate::mentions::MentionSource {
+				state,
+				channel: message.channel,
+			};
+			crate::markdown::Formatted::parse(&message.content).append_chat_preview(
+				&mut job,
+				ui,
+				&message.mentions,
+				Some(&source),
+				crate::mentions::known_roles(state, message.channel),
+				&state.channels,
+			)
 		};
-		let emojis = crate::markdown::Formatted::parse(&message.content).append_chat_preview(
-			&mut job,
-			ui,
-			&message.mentions,
-			Some(&source),
-			crate::mentions::known_roles(state, message.channel),
-			&state.channels,
-		);
 		if job.text.is_empty() {
-			ui.weak(translate("inbox-preview-unavailable"));
-			return;
+			let label = translate(if spoiler {
+				"attachments-spoiler-label"
+			} else {
+				"inbox-preview-unavailable"
+			});
+			if first_row_indent == 0.0 {
+				ui.weak(label);
+				return;
+			}
+			job.append(
+				&label,
+				0.0,
+				egui::text::TextFormat {
+					font_id: egui::TextStyle::Body.resolve(ui.style()),
+					color: ui.visuals().weak_text_color(),
+					..Default::default()
+				},
+			);
 		}
-		// The existing preview renderer uses inert text and local artwork;
-		// links, media and profile actions are never requested from Inbox.
+		// Inert preview: no link, media or profile actions are loaded from Inbox.
 		job.wrap.max_width = ui.available_width().max(1.0);
+		job.first_row_min_height = first_row_min_height;
+		if let Some(first) = job.sections.first_mut() {
+			first.leading_space += first_row_indent;
+		}
 		let galley = ui.painter().layout_job(job);
 		let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
 		ui.painter().galley(rect.min, galley.clone(), colors.text);
@@ -595,13 +622,63 @@ fn message_preview(
 					ui.label(egui::RichText::new(&time).size(12.0).color(colors.muted));
 				},
 			);
-			if preferences.show_avatars_in_compact {
-				avatar(ui, crate::timeline::COMPACT_AVATAR_SIZE);
+			let row = ui.available_rect_before_wrap();
+			let mut header = ui.new_child(
+				egui::UiBuilder::new()
+					.max_rect(row)
+					.layout(egui::Layout::left_to_right(egui::Align::Min)),
+			);
+			let name_font = egui::FontId::new(15.5, design::semibold_family(ui.ctx()));
+			let mut wrapped_author = false;
+			crate::timeline::compact_header(
+				&mut header,
+				row.width(),
+				name_font.clone(),
+				false,
+				|ui| {
+					if preferences.show_avatars_in_compact {
+						avatar(ui, crate::timeline::COMPACT_AVATAR_SIZE);
+					}
+					let name = egui::text::LayoutJob::simple(
+						author.to_owned(),
+						name_font,
+						author_color,
+						ui.available_width().max(1.0),
+					);
+					let name = ui.painter().layout_job(name);
+					wrapped_author = name.rows.len() > 1;
+					let (rect, response) =
+						ui.allocate_exact_size(name.size(), egui::Sense::hover());
+					ui.painter().galley(rect.min, name, author_color);
+					response.widget_info(|| {
+						egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), author)
+					});
+				},
+			);
+			let used = header.min_rect();
+			let indent = (used.right() - row.left()).max(0.0) + ui.spacing().item_spacing.x;
+			// Match chat's hanging indent. If the name needs more than the first line,
+			// give it room to wrap and start the body below the complete name.
+			let below = wrapped_author || indent >= row.width();
+			let mut contents = row;
+			if below {
+				contents.min.y = used.bottom();
+				contents.max.y = contents.max.y.max(contents.min.y);
 			}
-			ui.horizontal_wrapped(|ui| {
-				ui.label(design::semibold(ui, author, 15.5).color(author_color));
-				body(ui);
-			});
+			let mut preview = ui.new_child(
+				egui::UiBuilder::new()
+					.max_rect(contents)
+					.layout(egui::Layout::top_down(egui::Align::Min)),
+			);
+			// A first word that cannot fit after the indent may leave the first row empty.
+			// Reserve the header height so its following line still starts below the name.
+			let (indent, first_row_min_height) = if below {
+				(0.0, 0.0)
+			} else {
+				(indent, used.height())
+			};
+			body(&mut preview, indent, first_row_min_height);
+			ui.advance_cursor_after_rect(used.union(preview.min_rect()));
 		});
 	} else {
 		ui.horizontal_top(|ui| {
@@ -613,7 +690,7 @@ fn message_preview(
 						ui.label(egui::RichText::new(stamp).size(12.0).color(colors.muted));
 					}
 				});
-				body(ui);
+				body(ui, 0.0, 0.0);
 			});
 		});
 	}
@@ -657,7 +734,8 @@ mod tests {
 						(node.label().is_some_and(|value| value.contains(label))
 							&& node.supports_action(egui::accesskit::Action::Click)
 							&& !node.is_disabled())
-							|| (label == translate("inbox-read-failed")
+							|| ((node.role() == egui::accesskit::Role::Label
+								|| label == translate("inbox-read-failed"))
 								&& node.label().or_else(|| node.value()) == Some(label))
 					})
 					.map(|(id, _)| *id)
@@ -1509,7 +1587,7 @@ mod tests {
 		assert_eq!(state.reply, Some(client_core::Reply::to(reply)));
 	}
 	#[test]
-	fn inbox_accessible_mentions_use_the_localized_noun_and_count() {
+	fn inbox_accessible_mentions_have_a_single_count_on_the_badge() {
 		use crate::i18n::{Language, set_current};
 		set_current(Language::Czech);
 		let ctx = egui::Context::default();
@@ -1547,8 +1625,166 @@ mod tests {
 		);
 		assert_eq!(inbox.filter, InboxFilter::Mentions);
 		let row = state.inbox_page(InboxFilter::Mentions, None).rows[0];
-		let count = translate_count("inbox-mention-count", row.mention_count as usize, &[]);
-		assert!(frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, &count).is_some());
+		let channel = state.channel(row.channel).unwrap();
+		let name = state.conversation_name(channel);
+		let scope = channel
+			.guild
+			.and_then(|guild| state.guild(guild))
+			.map_or_else(|| translate("direct-messages"), |guild| guild.name.clone());
+		let jump = format!("{} · {name} · {scope}", translate("inbox-open-mention"));
+		let badge = format!("{} · {jump}", row.mention_count);
+		assert!(frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, &badge).is_some());
+		let old =
+			crate::i18n::translate_count("inbox-mention-count", row.mention_count as usize, &[]);
+		assert!(frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, &old).is_none());
 		assert!(commands.is_empty());
+	}
+	#[test]
+	fn mention_badge_caps_visual_count_and_exposes_the_exact_number() {
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+			let jump = translate("inbox-open-mention");
+			mention_badge(ui, 103, crate::notifications::count_badge_width(103), &jump);
+		});
+		let label = format!("103 · {}", translate("inbox-open-mention"));
+		let badge_label = out
+			.platform_output
+			.accesskit_update
+			.take()
+			.into_iter()
+			.flat_map(|update| update.nodes)
+			.any(|(_, node)| {
+				node.role() == egui::accesskit::Role::Label
+					&& node.label().or_else(|| node.value()) == Some(label.as_str())
+			});
+		let capped_count = out.shapes.iter().any(
+			|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text == "99+"),
+		);
+		out.drop_without_applying_deltas();
+		assert!(badge_label);
+		assert!(capped_count);
+	}
+
+	#[test]
+	fn preview_rows_wrap_under_the_compact_header_and_keep_long_authors() {
+		let state = test_support::notification_demo_state();
+		let channel = state.selected.unwrap();
+		let mut message = test_support::message(500, channel);
+		message.author.id = Id(800_001);
+		for (compact, avatars, long_name, first_word_falls_below) in [
+			(true, false, false, false),
+			(true, true, false, false),
+			(true, true, true, false),
+			(false, false, true, false),
+			(true, true, false, true),
+		] {
+			let start = if first_word_falls_below {
+				"Multisyllabic"
+			} else {
+				"The message"
+			};
+			message.content = format!(
+				"{start} starts and wraps under the heading to stay readable at narrow widths."
+			);
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			design::apply(&ctx);
+			message.author.name = if long_name {
+				"An extraordinarily long synthetic display name stays fully visible".into()
+			} else if first_word_falls_below {
+				"A wide author header".into()
+			} else {
+				"Robin".into()
+			};
+			let name = &message.author.name;
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(244.0, 400.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					message_preview(
+						ui,
+						&state,
+						&message,
+						ReadingPreferences {
+							compact_messages: compact,
+							show_avatars_in_compact: avatars,
+							..Default::default()
+						},
+					)
+				},
+			);
+			let nodes = output
+				.platform_output
+				.accesskit_update
+				.take()
+				.unwrap()
+				.nodes;
+			let shapes = std::mem::take(&mut output.shapes);
+			output.drop_without_applying_deltas();
+			assert_eq!(
+				nodes.iter().any(|(_, node)| {
+					node.role() == egui::accesskit::Role::Image
+						&& node.label() == Some(name.as_str())
+				}),
+				!compact || avatars
+			);
+			assert!(nodes.iter().any(|(_, node)| {
+				node.role() == egui::accesskit::Role::Label
+					&& node.label().or_else(|| node.value()) == Some(name.as_str())
+			}));
+			let text = |prefix: &str| {
+				shapes
+					.iter()
+					.find_map(|shape| {
+						if let egui::Shape::Text(text) = &shape.shape
+							&& text.galley.job.text.starts_with(prefix)
+						{
+							Some(text)
+						} else {
+							None
+						}
+					})
+					.expect(prefix)
+			};
+			let author = text(name);
+			let body = text(start);
+			assert!(author.visual_bounding_rect().right() <= 245.0);
+			assert!(body.visual_bounding_rect().right() <= 245.0);
+			let first = body
+				.galley
+				.rows
+				.iter()
+				.find(|row| !row.glyphs.is_empty())
+				.unwrap()
+				.rect_without_leading_space()
+				.translate(body.pos.to_vec2());
+			if first_word_falls_below {
+				assert_eq!(author.galley.rows.len(), 1);
+				assert!(first.top() >= author.visual_bounding_rect().bottom());
+			} else if compact && !long_name {
+				let second = body.galley.rows[1]
+					.rect_without_leading_space()
+					.translate(body.pos.to_vec2());
+				assert!(first.left() >= author.visual_bounding_rect().right());
+				assert!(first.top() < author.visual_bounding_rect().bottom());
+				assert!(second.left() <= author.visual_bounding_rect().left());
+			} else {
+				assert!(author.galley.rows.len() > 1);
+				assert!(first.top() >= author.visual_bounding_rect().bottom());
+				if compact {
+					let first_line = author.galley.rows[0].text();
+					assert!(
+						name.strip_prefix(first_line.trim_end())
+							.is_some_and(|rest| rest.starts_with(' '))
+					);
+				}
+			}
+		}
 	}
 }
