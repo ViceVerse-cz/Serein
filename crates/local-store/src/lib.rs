@@ -190,6 +190,9 @@ pub struct AppPreferences {
 	pub grouped_plugins: Vec<String>,
 	/// Plugin composer bar buttons sit next to the attach button instead of GIF and emoji.
 	pub plugin_bar_left: bool,
+	/// Device-local opt-in to Spotify Listen Along and playback controls; older saved
+	/// preferences deserialize with both off. The Spotify bearer is never part of this.
+	pub spotify_listen_along: bool,
 	/// Turn bare clock times (such as `14:30` or `2:30pm`) in outgoing messages into
 	/// Discord timestamp references for the next occurrence. Off unless opted in;
 	/// older saved preferences deserialize with it off.
@@ -267,6 +270,7 @@ impl Default for AppPreferences {
 			network_bypass: Default::default(),
 			grouped_plugins: Vec::new(),
 			plugin_bar_left: false,
+			spotify_listen_along: false,
 			send_time_timestamps: false,
 			text_replace_rules: Vec::new(),
 			text_replace_on_edits: false,

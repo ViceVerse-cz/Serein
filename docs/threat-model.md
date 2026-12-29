@@ -69,3 +69,14 @@ insert into another draft.
 A concurrent writer restoring identical metadata remains outside observable file
 change detection. The dialog offers explicit Copy/Add actions and never sends a
 Discord message automatically. Cancellation can leave remote bytes without a link.
+
+Opt-in Spotify playback control (off by default) makes `api.spotify.com` a third-party
+recipient of the linked account's session bearer and of playback commands and track
+identifiers. The bearer is obtained through Discord's unofficial connection token
+endpoint, kept only in zeroizing session memory (never persisted, never logged, redacted
+from Debug) and sent solely as a sensitive Authorization header to fixed player
+endpoints on that origin. The transport refuses redirects, proxies and automatic
+retries, bounds request and error bodies, honors Retry-After, and surfaces only fixed
+error categories in the UI. Disabling the opt-in stops following and pauses playback only
+while the device still plays the followed track; Invisible or session teardown drops the
+bearer.

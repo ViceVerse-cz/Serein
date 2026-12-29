@@ -1197,6 +1197,7 @@ mod tests {
 							small_image: None,
 							ends_at: None,
 							started_at: None,
+							sync_id: None,
 						}]),
 						clients: Patch::Absent,
 					}]),

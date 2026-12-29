@@ -149,6 +149,13 @@ impl Desktop {
 			self.account_presences.clone(),
 			ctx.clone(),
 		));
+		// A new connection's Spotify worker restarts its notice sequence at 1.
+		self.messaging.spotify_notice_seen = 0;
+		self.messaging.spotify_listening_user = None;
+		self.messaging.spotify_own_playing = None;
+		self.messaging.spotify_own_title = None;
+		self.messaging.spotify_own_artist = None;
+		self.messaging.spotify_busy = false;
 		if let Some(account) = hint {
 			self.queue_cache_for(account, cache::Operation::LoadStartup);
 		}

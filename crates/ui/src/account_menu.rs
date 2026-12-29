@@ -351,6 +351,13 @@ impl MessagingUi {
 							(colors.base, colors.muted),
 						);
 					}
+					let controls = self.spotify_controls();
+					if let Some(action) =
+						profiles::spotify_controls(ui, &controls, Some(user.id), state, activities)
+						&& let Some(request) = action.spotify_request()
+					{
+						self.spotify_request = Some(request);
+					}
 				}
 				ui.add_space(8.0);
 				ui.spacing_mut().item_spacing.y = 2.0;

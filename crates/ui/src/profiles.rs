@@ -343,6 +343,51 @@ pub enum Action {
 	EditStatus,
 	/// The trash can on the account's own status bubble.
 	ClearStatus,
+	/// Start following this friend's Spotify track on the signed-in account's device.
+	ListenAlong {
+		user: Id,
+		sync_id: String,
+		started_at: Option<u64>,
+		ends_at: Option<u64>,
+	},
+	/// Stop following the friend's Spotify track.
+	StopListenAlong,
+	/// Play or pause the signed-in account's own Spotify playback.
+	SpotifyPlayPause {
+		play: bool,
+	},
+	SpotifyNext,
+	SpotifyPrevious,
+}
+
+impl Action {
+	/// The Spotify request this action carries, if it is a playback action.
+	pub(crate) fn spotify_request(self) -> Option<crate::SpotifyRequest> {
+		Some(match self {
+			Action::ListenAlong {
+				user,
+				sync_id,
+				started_at,
+				ends_at,
+			} => crate::SpotifyRequest::ListenAlong {
+				user,
+				sync_id,
+				started_at,
+				ends_at,
+			},
+			Action::StopListenAlong => crate::SpotifyRequest::StopListenAlong,
+			Action::SpotifyPlayPause { play } => {
+				if play {
+					crate::SpotifyRequest::Play
+				} else {
+					crate::SpotifyRequest::Pause
+				}
+			}
+			Action::SpotifyNext => crate::SpotifyRequest::Next,
+			Action::SpotifyPrevious => crate::SpotifyRequest::Previous,
+			_ => return None,
+		})
+	}
 }
 
 /// Shared Rich Presence card for member profiles and the account preview.
@@ -1682,6 +1727,206 @@ pub(crate) fn is_spotify(activity: &model::RichActivity) -> bool {
 	activity.kind == 2 && activity.name.eq_ignore_ascii_case("Spotify")
 }
 
+/// Whether a Spotify announcement's end time has passed; the worker would
+/// reject it, so the card must not offer Listen Along for it.
+fn announcement_ended(activity: &model::RichActivity) -> bool {
+	activity.ends_at.is_some_and(|end| {
+		let now_ms = std::time::SystemTime::now()
+			.duration_since(std::time::UNIX_EPOCH)
+			.map_or(0, |elapsed| {
+				u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+			});
+		end <= now_ms
+	})
+}
+
+/// Whether Spotify actions draw on one profile, and the host-confirmed playback state
+/// they reflect. Refreshed by the view before the card draws.
+#[derive(Clone, Default)]
+pub(crate) struct SpotifyControls {
+	pub(crate) enabled: bool,
+	pub(crate) busy: bool,
+	pub(crate) listening: Option<Id>,
+	pub(crate) own_playing: Option<bool>,
+	pub(crate) own_title: Option<String>,
+	pub(crate) own_artist: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Transport {
+	Play,
+	Pause,
+	Next,
+	Previous,
+}
+
+/// Transport glyphs drawn directly: the bundled atlas has no play, pause or skip cells
+/// and these four shapes stay crisp at button size without growing it.
+fn paint_transport(painter: &egui::Painter, glyph: Transport, rect: Rect, color: Color32) {
+	let c = rect.center();
+	let h = 6.5;
+	let bar = |x: f32| Rect::from_center_size(pos2(x, c.y), vec2(3.0, 13.0));
+	let polygon = |points: [Pos2; 3]| {
+		painter.add(egui::Shape::convex_polygon(
+			points.into_iter().collect(),
+			color,
+			Stroke::NONE,
+		));
+	};
+	match glyph {
+		Transport::Play => polygon([
+			pos2(c.x - 4.5, c.y - h),
+			pos2(c.x - 4.5, c.y + h),
+			pos2(c.x + 6.5, c.y),
+		]),
+		Transport::Pause => {
+			painter.rect_filled(bar(c.x - 4.0), 1.0, color);
+			painter.rect_filled(bar(c.x + 4.0), 1.0, color);
+		}
+		Transport::Next => {
+			polygon([
+				pos2(c.x - 6.5, c.y - h),
+				pos2(c.x - 6.5, c.y + h),
+				pos2(c.x + 3.5, c.y),
+			]);
+			painter.rect_filled(bar(c.x + 6.0), 1.0, color);
+		}
+		Transport::Previous => {
+			polygon([
+				pos2(c.x + 6.5, c.y - h),
+				pos2(c.x + 6.5, c.y + h),
+				pos2(c.x - 3.5, c.y),
+			]);
+			painter.rect_filled(bar(c.x - 6.0), 1.0, color);
+		}
+	}
+}
+
+fn transport_button(ui: &mut egui::Ui, glyph: Transport, label: &str) -> egui::Response {
+	let (rect, response) = ui.allocate_exact_size(vec2(30.0, 30.0), egui::Sense::click());
+	let palette = design::palette(ui);
+	if ui.is_enabled() && (response.hovered() || response.has_focus()) {
+		ui.painter()
+			.circle_filled(rect.center(), 15.0, palette.hover);
+	}
+	let color = if ui.is_enabled() {
+		palette.text
+	} else {
+		palette.muted
+	};
+	paint_transport(ui.painter(), glyph, rect, color);
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+	response.on_hover_text(label)
+}
+
+/// Spotify actions under a profile's activity stack: Listen Along for a friend's
+/// track, transport for the signed-in account's own playback. Draws nothing while
+/// the opt-in is off or neither side has Spotify state to act on.
+pub(crate) fn spotify_controls(
+	ui: &mut egui::Ui,
+	controls: &SpotifyControls,
+	owner: Option<Id>,
+	state: &State,
+	activities: &[model::RichActivity],
+) -> Option<Action> {
+	if !controls.enabled {
+		return None;
+	}
+	let owner = owner?;
+	let mut action = None;
+	if state.user.as_ref().is_some_and(|me| me.id == owner) {
+		if controls.own_playing.is_none() && !activities.iter().any(is_spotify) {
+			return None;
+		}
+		let playing = controls.own_playing.unwrap_or(true);
+		ui.add_space(4.0);
+		ui.add_enabled_ui(!controls.busy, |ui| {
+			ui.horizontal(|ui| {
+				ui.spacing_mut().item_spacing.x = 6.0;
+				if transport_button(
+					ui,
+					Transport::Previous,
+					&crate::i18n::translate("spotify-previous-track"),
+				)
+				.clicked()
+				{
+					action = Some(Action::SpotifyPrevious);
+				}
+				let (glyph, key) = if playing {
+					(Transport::Pause, "spotify-pause")
+				} else {
+					(Transport::Play, "spotify-play")
+				};
+				if transport_button(ui, glyph, &crate::i18n::translate(key)).clicked() {
+					action = Some(Action::SpotifyPlayPause { play: !playing });
+				}
+				if transport_button(
+					ui,
+					Transport::Next,
+					&crate::i18n::translate("spotify-next-track"),
+				)
+				.clicked()
+				{
+					action = Some(Action::SpotifyNext);
+				}
+				if let Some(title) = &controls.own_title {
+					let label = match controls.own_artist.as_deref() {
+						Some(artist) if !artist.is_empty() => format!("{title} · {artist}"),
+						_ => title.clone(),
+					};
+					ui.add(
+						egui::Label::new(
+							RichText::new(&label)
+								.size(12.0)
+								.color(design::palette(ui).muted),
+						)
+						.truncate(),
+					)
+					.on_hover_text(label);
+				}
+			});
+		});
+		return action;
+	}
+	ui.add_space(4.0);
+	if controls.listening == Some(owner) {
+		// Stop stays available even when this profile load shows no Spotify
+		// activity for the followed friend (e.g. a guild row without one).
+		let clicked = ui
+			.add_enabled_ui(!controls.busy, |ui| {
+				design::button(
+					ui,
+					"spotify-stop-listening-along",
+					design::ButtonKind::Outline,
+				)
+			})
+			.inner
+			.clicked();
+		if clicked {
+			action = Some(Action::StopListenAlong);
+		}
+		return action;
+	}
+	let activity = activities.iter().find(|activity| {
+		is_spotify(activity) && activity.sync_id.is_some() && !announcement_ended(activity)
+	})?;
+	let clicked = ui
+		.add_enabled_ui(!controls.busy, |ui| {
+			design::button(ui, "spotify-listen-along", design::ButtonKind::Outline)
+		})
+		.inner
+		.clicked();
+	if clicked {
+		action = Some(Action::ListenAlong {
+			user: owner,
+			sync_id: activity.sync_id.clone().unwrap_or_default(),
+			started_at: activity.started_at,
+			ends_at: activity.ends_at,
+		});
+	}
+	action
+}
+
 fn activity_verb(activity: &model::RichActivity) -> String {
 	crate::i18n::translate_if_key(match activity.kind {
 		0 => "profiles-activity-verb-playing",
@@ -2838,6 +3083,7 @@ pub(crate) fn debug_activity_panel(state: &State) {
 		small_image: None,
 		started_at: None,
 		ends_at: None,
+		sync_id: None,
 	};
 	for activities in [&[][..], std::slice::from_ref(&activity)] {
 		let mut avatars = Avatars::default();
@@ -2853,6 +3099,7 @@ pub(crate) fn debug_activity_panel(state: &State) {
 				None,
 				&mut avatars,
 				&theme,
+				&SpotifyControls::default(),
 			);
 		});
 		let labels: Vec<_> = output
@@ -2926,6 +3173,7 @@ fn full_panel(
 	voice: Option<(&User, &VoiceSpot)>,
 	avatars: &mut Avatars,
 	theme: &Theme,
+	spotify: &SpotifyControls,
 ) -> Option<Action> {
 	let mut action = None;
 	// Text tabs with an underline, sharing one baseline rule, rather than filled pills.
@@ -3086,6 +3334,15 @@ fn full_panel(
 					state.demo,
 					(theme.panel, theme.muted),
 				);
+				if let Some(picked) = spotify_controls(
+					ui,
+					spotify,
+					data.map(|data| data.user.id).or(view.map(|view| view.user)),
+					state,
+					activities,
+				) {
+					action = Some(picked);
+				}
 				if let Some((user, spot)) = voice
 					&& let Some(picked) =
 						voice_card(ui, state, user, spot, avatars, (theme, theme.panel))
@@ -3179,6 +3436,8 @@ pub struct ProfileSession {
 	badges: crate::badges::BadgePanels,
 	/// Anchored server tag info popout opened by clicking a guild tag chip.
 	guild_tag: Option<GuildTagOpen>,
+	/// Spotify control availability for the open card; the view refreshes it each frame.
+	pub(crate) spotify: SpotifyControls,
 }
 
 #[derive(Clone)]
@@ -3977,6 +4236,7 @@ fn card_view(
 	let catalog = data.and_then(|d| d.badge_catalog.as_deref());
 	// A clicked badge: where to anchor the menu and which badge it was.
 	let mut badge_click: Option<(Pos2, Option<u32>)> = None;
+	let card_spotify = session.spotify.clone();
 	let mut card = |ui: &mut egui::Ui, avatars: &mut Avatars| {
 		ui.set_width(width);
 		ui.set_max_width(width);
@@ -4682,6 +4942,16 @@ fn card_view(
 										(theme.chip, theme.muted),
 									);
 								}
+								if !full
+									&& let Some(picked) = spotify_controls(
+										ui,
+										&card_spotify,
+										Some(user.id),
+										state,
+										activities,
+									) {
+									action = Some(picked);
+								}
 								if !full && let Some(spot) = &spot {
 									if !activities.is_empty() {
 										ui.add_space(4.0);
@@ -5073,6 +5343,7 @@ fn card_view(
 											spot.as_ref().map(|spot| (user, spot)),
 											avatars,
 											&panel_theme,
+											&card_spotify,
 										);
 									},
 								);
@@ -5095,6 +5366,7 @@ fn card_view(
 								spot.as_ref().map(|spot| (user, spot)),
 								avatars,
 								&panel_theme,
+								&card_spotify,
 							);
 						}
 					});
