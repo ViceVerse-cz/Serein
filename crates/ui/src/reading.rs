@@ -115,6 +115,7 @@ impl MessagingUi {
 		}
 		if reset {
 			self.set_server_list_hidden(false);
+			self.split_chat_widths = [0; 2];
 			let defaults = ReadingPreferences::default();
 			value.sidebar_width = defaults.sidebar_width;
 			value.show_members = defaults.show_members;
@@ -541,8 +542,9 @@ mod tests {
 			);
 		}
 		assert!(!view.reading_preferences.smooth_scrolling);
-		// Reset layout also brings back a hidden server list.
+		// Reset layout also brings back a hidden server list and the automatic column widths.
 		view.hide_server_list = true;
+		view.split_chat_widths = [480, 400];
 		for _ in 0..2 {
 			for label in ["Reset layout", "Reset accessibility", "Reset chat"] {
 				let found = frame(&mut view, vec![]);
@@ -569,6 +571,7 @@ mod tests {
 			}
 			assert_eq!(view.reading_preferences, ReadingPreferences::default());
 			assert!(!view.hide_server_list);
+			assert_eq!(view.split_chat_widths, [0; 2]);
 			assert!(
 				std::mem::take(&mut view.reading_save_requested),
 				"Even an already-default reset overrides a pending startup load"

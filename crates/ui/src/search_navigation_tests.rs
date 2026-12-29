@@ -1033,3 +1033,151 @@ fn split_thread_search_opens_a_focusable_field() {
 		"closing search brings the split back"
 	);
 }
+
+/// Where the divider between the conversation and the split's chat column is.
+fn split_divider(nodes: &[egui::accesskit::Node]) -> egui::Pos2 {
+	// The sidebar's divider is further left.
+	nodes
+		.iter()
+		.filter(|node| node.role() == egui::accesskit::Role::Splitter)
+		.filter_map(|node| node.bounds())
+		.map(|bounds| {
+			egui::pos2(
+				((bounds.x0 + bounds.x1) / 2.0) as f32,
+				((bounds.y0 + bounds.y1) / 2.0) as f32,
+			)
+		})
+		.max_by(|a, b| a.x.total_cmp(&b.x))
+		.expect("the split draws its divider")
+}
+
+#[test]
+fn dragged_split_width_survives_a_restart_and_a_narrow_window() {
+	let (ctx, mut view, mut state) = thread_client(1200.0);
+	let nodes = shell_frame(&ctx, &mut view, &mut state, 1200.0, vec![]);
+	// Press inside the seam, clear of both columns' rows.
+	let from = split_divider(&nodes) + egui::vec2(2.0, 0.0);
+	let to = from - egui::vec2(100.0, 0.0);
+	let button = |pos, pressed| egui::Event::PointerButton {
+		pos,
+		button: egui::PointerButton::Primary,
+		pressed,
+		modifiers: egui::Modifiers::NONE,
+	};
+	for event in [
+		egui::Event::PointerMoved(from),
+		button(from, true),
+		egui::Event::PointerMoved(to),
+		button(to, false),
+	] {
+		shell_frame(&ctx, &mut view, &mut state, 1200.0, vec![event]);
+	}
+	// The divider's place after the client settles at `width`.
+	let mut settle = |ctx: &egui::Context, width: f32| {
+		let mut nodes = Vec::new();
+		for _ in 0..4 {
+			nodes = shell_frame(ctx, &mut view, &mut state, width, vec![]);
+		}
+		split_divider(&nodes).x
+	};
+	let dragged = settle(&ctx, 1200.0);
+	assert!((dragged - to.x).abs() <= 1.0, "the drag moves the divider");
+
+	// egui's own memory is not saved, so a restart begins with an empty context.
+	let ctx = egui::Context::default();
+	ctx.enable_accesskit();
+	let restarted = settle(&ctx, 1200.0);
+	assert!(
+		(restarted - dragged).abs() <= 1.0,
+		"a restart keeps the dragged width: {restarted} instead of {dragged}"
+	);
+
+	let narrow = settle(&ctx, 1100.0);
+	assert!(
+		1100.0 - narrow < 1200.0 - dragged,
+		"the narrow window limits the column"
+	);
+	let widened = settle(&ctx, 1200.0);
+	assert!(
+		(widened - dragged).abs() <= 1.0,
+		"a narrow window only limits the width for a while: {widened} instead of {dragged}"
+	);
+}
+
+#[test]
+fn only_a_real_drag_replaces_the_saved_split_width() {
+	let (ctx, mut view, mut state) = thread_client(1100.0);
+	// Any hold counts as a drag, like keeping the button down for longer than a click.
+	ctx.options_mut(|options| options.input_options.max_click_duration = 0.0);
+	// Wider than this window allows.
+	view.split_chat_widths = [480, 400];
+	let nodes = shell_frame(&ctx, &mut view, &mut state, 1100.0, vec![]);
+	let from = split_divider(&nodes) + egui::vec2(2.0, 0.0);
+	let to = from + egui::vec2(40.0, 0.0);
+	let button = |pos, pressed| egui::Event::PointerButton {
+		pos,
+		button: egui::PointerButton::Primary,
+		pressed,
+		modifiers: egui::Modifiers::NONE,
+	};
+	let mut frame = |view: &mut MessagingUi, events| {
+		shell_frame(&ctx, view, &mut state, 1100.0, events);
+		ctx.dragged_id().is_some()
+	};
+	frame(&mut view, vec![egui::Event::PointerMoved(from)]);
+	frame(&mut view, vec![button(from, true)]);
+	assert!(frame(&mut view, vec![]), "holding starts a drag");
+	frame(&mut view, vec![button(from, false)]);
+	frame(&mut view, vec![]);
+	assert_eq!(
+		view.split_chat_widths,
+		[480, 400],
+		"a press without a move leaves the wider choice alone"
+	);
+
+	frame(&mut view, vec![button(from, true)]);
+	frame(&mut view, vec![egui::Event::PointerMoved(to)]);
+	frame(&mut view, vec![button(to, false)]);
+	let [thread, voice] = view.split_chat_widths;
+	assert!(
+		thread != 0 && thread < 480,
+		"the drag is saved, got {thread}"
+	);
+	assert_eq!(voice, 400, "voice chat keeps its own width");
+
+	// After a hold, a move too short to rule out a click still resizes.
+	let from = to + egui::vec2(2.0, 0.0);
+	let to = from + egui::vec2(4.0, 0.0);
+	frame(&mut view, vec![egui::Event::PointerMoved(from)]);
+	frame(&mut view, vec![button(from, true)]);
+	assert!(frame(&mut view, vec![]), "holding starts a drag");
+	frame(&mut view, vec![egui::Event::PointerMoved(to)]);
+	frame(&mut view, vec![button(to, false)]);
+	let nudged = view.split_chat_widths[0];
+	assert!(
+		nudged < thread,
+		"a short move is saved, got {nudged} after {thread}"
+	);
+
+	// Escape cancels the drag even when the button comes up in the same frame.
+	let from = to + egui::vec2(2.0, 0.0);
+	let to = from + egui::vec2(30.0, 0.0);
+	frame(&mut view, vec![egui::Event::PointerMoved(from)]);
+	frame(&mut view, vec![button(from, true)]);
+	assert!(
+		frame(&mut view, vec![egui::Event::PointerMoved(to)]),
+		"moving starts a drag"
+	);
+	let escape = egui::Event::Key {
+		key: egui::Key::Escape,
+		physical_key: None,
+		pressed: true,
+		repeat: false,
+		modifiers: egui::Modifiers::NONE,
+	};
+	frame(&mut view, vec![escape, button(to, false)]);
+	assert_eq!(
+		view.split_chat_widths[0], nudged,
+		"a cancelled drag keeps the width"
+	);
+}

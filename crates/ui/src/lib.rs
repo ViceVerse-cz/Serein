@@ -406,6 +406,9 @@ pub struct MessagingUi {
 	/// Device preference: dragged height of a direct call, voice-only and with video; 0 fits it
 	/// to the window.
 	pub dm_call_heights: [u16; 2],
+	/// Device preference: dragged width of the column beside a conversation, for a thread or post
+	/// and for a voice channel's chat; 0 fits it to the window.
+	pub split_chat_widths: [u16; 2],
 	/// Device preference: request a conversation's page while the pointer rests on it.
 	pub preload_on_hover: bool,
 	preload: preload::Preload,
