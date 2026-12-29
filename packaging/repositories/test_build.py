@@ -56,6 +56,7 @@ class RepositoryInputs(unittest.TestCase):
                 "serein-v1.0.0-Linux-ubuntu-24.04-serein_1.0.0_arm64.deb",
                 "serein-v1.0.0-Linux-fedora-44-serein-1.0.0.x86_64.rpm",
                 "serein-v1.0.0-Linux-x86_64.flatpak",
+                "serein-v1.0.0-Linux-aarch64.flatpak",
                 "SHA256SUMS.txt",
             ]
             for name in names:

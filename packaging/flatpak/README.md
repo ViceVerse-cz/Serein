@@ -1,6 +1,7 @@
 # Flatpak
 
-Build on native Linux with Python 3.11+, Git, rustup and the repository's pinned
+Build on native Linux (the host architecture becomes the bundle architecture:
+`x86_64` or `aarch64`) with Python 3.11+, Git, rustup and the repository's pinned
 Rust 1.100.1 toolchain installed. GNOME SDK/Platform 51 supplies GTK4/WebKit6 and
 native media/build libraries; the freedesktop LLVM 22 SDK extension supplies the libclang
 that the BoringSSL bindings are generated with (build time only). The toolchain is copied into build-only sources;
@@ -45,13 +46,14 @@ flatpak install --user packaging/flatpak/serein.flatpakref
 Once installed via `.flatpakref`, your desktop environment (GNOME Software, KDE Discover)
 and `flatpak update` will automatically discover and install new releases.
 
-If installation reports `No such ref 'app/cz.viceverse.serein/x86_64/master'`,
-check that the hosted `flatpak/repo/summary` exists. Publishing the `.flatpakref`
-alone is insufficient. The package-repository workflow imports the release's
-checksum-verified Flatpak bundle and requires the app ref before uploading the
-site; missing bundles or refs fail publishing. To repair an incomplete site,
-run the corrected workflow with deployment enabled for a release tag containing
-all native build-matrix assets (including Fedora 45) and the Flatpak bundle.
+If installation reports `No such ref 'app/cz.viceverse.serein/x86_64/master'`
+(or the `aarch64` equivalent), check that the hosted `flatpak/repo/summary`
+exists. Publishing the `.flatpakref` alone is insufficient. The
+package-repository workflow imports the release's checksum-verified x86_64 and
+aarch64 Flatpak bundles and requires both app refs before uploading the site;
+missing bundles or refs fail publishing. To repair an incomplete site, run the
+corrected workflow with deployment enabled for a release tag containing all
+native build-matrix assets (including Fedora 45) and both Flatpak bundles.
 Until it is republished, use the standalone release bundle below.
 
 The in-app **Settings -> Updates** screen automatically detects when Serein is running
