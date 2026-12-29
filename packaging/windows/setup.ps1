@@ -35,7 +35,15 @@ if ($Uninstall) {
     }
     foreach ($scheme in @('discord', 'discordapp')) {
         $protocolKey = "HKCU:\Software\Classes\$scheme"
-        if (Test-Path -LiteralPath $protocolKey) {
+        $commandKey = Join-Path $protocolKey 'shell\open\command'
+        # Only remove the registration while it still points at this installation;
+        # another client may have claimed the scheme since Serein was installed.
+        $expected = '"' + (Join-Path $installDir 'serein.exe') + '" "%1"'
+        $current = $null
+        if (Test-Path -LiteralPath $commandKey) {
+            $current = (Get-ItemProperty -LiteralPath $commandKey -Name '(Default)' -ErrorAction SilentlyContinue).'(Default)'
+        }
+        if ($current -eq $expected -and (Test-Path -LiteralPath $protocolKey)) {
             Remove-Item -LiteralPath $protocolKey -Recurse -Force
         }
     }

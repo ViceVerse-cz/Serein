@@ -8654,9 +8654,15 @@ impl eframe::App for Desktop {
 				ctx.request_repaint_after(due - now);
 			}
 			commands.extend(self.state.take_preload_retries());
-			// Now that this pass has rendered and its paste/attach requests are bound,
-			// apply at most one queued deep link; it renders on the next frame and its
-			// commands run with this pass's. Refresh the upload scope/tray for the
+			// Run this pass's own commands before applying any deep link: a Send created
+			// in this frame stages its files against the currently selected channel, and
+			// `attachment_send_allowed`/`take_source` refuse it once the selection has
+			// moved. Dispatching first keeps that send valid; the link renders next frame.
+			for command in commands {
+				self.command(command);
+			}
+			// Now that this pass has rendered, bound its paste and dispatched its sends,
+			// apply at most one queued deep link. Refresh the upload scope/tray for the
 			// destination so it does not show files staged in the conversation left.
 			{
 				let mut deep_commands = Vec::new();
@@ -8674,10 +8680,9 @@ impl eframe::App for Desktop {
 						self.uploads.sync_tray(&mut self.messaging);
 					}
 				}
-				commands.extend(deep_commands);
-			}
-			for command in commands {
-				self.command(command);
+				for command in deep_commands {
+					self.command(command);
+				}
 			}
 			// A click that adopted a hover preload sends no request of its own.
 			self.load_cached_history();

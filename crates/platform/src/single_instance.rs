@@ -148,7 +148,7 @@ mod win {
 		Win32::{
 			Foundation::{
 				CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GENERIC_WRITE,
-				GetLastError, HANDLE, WAIT_OBJECT_0,
+				GetLastError, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 			},
 			Storage::FileSystem::{
 				CreateFileW, FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE,
@@ -165,7 +165,7 @@ mod win {
 			},
 			UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow},
 		},
-		core::HSTRING,
+		core::{HSTRING, PCWSTR},
 	};
 
 	/// A named auto-reset event in this logon session; it disappears with its last handle.
@@ -301,6 +301,7 @@ mod win {
 						// connected before a client exists and lose the URL. A cancel on
 						// shutdown (Pipe::drop) fails the wait promptly.
 						let mut connect_overlapped = OVERLAPPED::default();
+						connect_overlapped.hEvent = completion_event().unwrap_or_default();
 						// SAFETY: both pointers are valid for the call.
 						let connected = unsafe {
 							ConnectNamedPipe(thread_handle.raw(), Some(&mut connect_overlapped))
@@ -313,13 +314,14 @@ mod win {
 									== windows::Win32::Foundation::ERROR_IO_PENDING
 										.to_hresult() =>
 							{
-								let waited = {
-									// SAFETY: the overlapped structure is live and the handle valid.
-									unsafe {
-										WaitForSingleObject(connect_overlapped.hEvent, INFINITE)
-									}
-								};
-								waited == WAIT_OBJECT_0 && !worker_stopping.load(Ordering::Acquire)
+								// Settles the pending connect (cancelling on shutdown)
+								// before this storage is released.
+								wait_overlapped(
+									thread_handle.raw(),
+									&mut connect_overlapped,
+									&worker_stopping,
+								)
+								.0
 							}
 							Err(_) => false,
 						};
@@ -369,6 +371,65 @@ mod win {
 	const READ_WAIT_MS: u32 = 250;
 	const READ_DEADLINE_MS: u32 = 2000;
 
+	/// A manual-reset, initially non-signalled event for an `OVERLAPPED` completion.
+	/// `OVERLAPPED::default()` zeroes `hEvent`; waiting on that null handle fails at
+	/// once, so every overlapped operation here carries a real event.
+	// SAFETY: CreateEventW with no attributes/name is a plain manual-reset event.
+	fn completion_event() -> Option<HANDLE> {
+		unsafe { CreateEventW(None, true, false, PCWSTR::null()).ok() }
+	}
+
+	/// Waits for one pending overlapped operation to finish (indefinitely, but stopping
+	/// promptly on shutdown), then reports whether it completed successfully and how
+	/// many bytes it transferred.
+	///
+	/// Every return path settles the operation first: on shutdown the exact structure is
+	/// cancelled with `CancelIoEx` and then waited on, so the caller can safely release
+	/// the `OVERLAPPED` and its buffer. `GetOverlappedResult`'s own error is inspected
+	/// for still-pending instead of a separate `GetLastError` call.
+	fn wait_overlapped(
+		handle: HANDLE,
+		overlapped: &mut OVERLAPPED,
+		stopping: &AtomicBool,
+	) -> (bool, u32) {
+		let mut transferred = 0_u32;
+		loop {
+			if stopping.load(Ordering::Acquire) {
+				// SAFETY: `overlapped` is live; cancel this exact operation, then drain
+				// it with a blocking wait before the caller releases its storage.
+				let _ = unsafe { CancelIoEx(handle, Some(overlapped)) };
+				// SAFETY: the structure stays alive until the wait returns.
+				let _ = unsafe {
+					GetOverlappedResult(handle, overlapped, &mut transferred, true)
+				};
+				return (false, transferred);
+			}
+			// SAFETY: the structure and event are live; the wait is bounded.
+			let waited = unsafe { WaitForSingleObject(overlapped.hEvent, READ_WAIT_MS) };
+			if waited == WAIT_OBJECT_0 {
+				// SAFETY: the operation completed; retrieving its result is valid.
+				let result = unsafe {
+					GetOverlappedResult(handle, overlapped, &mut transferred, false)
+				};
+				return (result.is_ok(), transferred);
+			}
+			if waited != WAIT_TIMEOUT {
+				// SAFETY: same as above — settle the operation before returning.
+				let result = unsafe {
+					GetOverlappedResult(handle, overlapped, &mut transferred, false)
+				};
+				if result.is_err()
+					&& result.unwrap_err().code()
+						== windows::Win32::Foundation::ERROR_IO_PENDING.to_hresult()
+				{
+					continue;
+				}
+				return (result.is_ok(), transferred);
+			}
+			// WAIT_TIMEOUT: loop and re-check `stopping`.
+		}
+	}
+
 	/// Reads one newline-terminated URL from the overlapped pipe. The client closes its
 	/// handle after writing, so a read ends at EOF; the byte mode avoids message-boundary
 	/// assumptions. A silent client is dropped after the deadline (PeekNamedPipe polling
@@ -400,11 +461,12 @@ mod win {
 				continue;
 			}
 			let mut overlapped = OVERLAPPED::default();
+			overlapped.hEvent = completion_event().unwrap_or_default();
 			let mut read = 0_u32;
-			// Overlapped read: a pending operation reports ERROR_IO_PENDING, in which case
-			// GetOverlappedResult with a wait retrieves the bytes once they land. The peek
-			// above already showed bytes are available, so the wait cannot block on an idle
-			// client; the deadline is enforced by the peek/elapsed loop.
+			// Overlapped read: a pending operation reports ERROR_IO_PENDING; the peek
+			// above already showed bytes are available, so the wait cannot block on an
+			// idle client, and `wait_overlapped` cancels + drains on shutdown so this
+			// storage is never released while the kernel may still reference it.
 			// SAFETY: `buffer` is valid for the read, and the overlapped structure outlives
 			// the call plus the completion wait below.
 			let started = unsafe {
@@ -421,26 +483,9 @@ mod win {
 					if error.code()
 						== windows::Win32::Foundation::ERROR_IO_PENDING.to_hresult() =>
 				{
-					// Wait in bounded slices so a shutdown cancel is seen promptly instead
-					// of an unbounded GetOverlappedResult wait.
 					// SAFETY: `overlapped` is live and the handle is the server's.
-					let mut done = false;
-					while !done
-						&& !stopping.load(Ordering::Acquire)
-						&& unsafe { WaitForSingleObject(overlapped.hEvent, READ_WAIT_MS) }
-							== WAIT_OBJECT_0
-					{
-						unsafe {
-							done =
-								GetOverlappedResult(handle, &overlapped, &mut read, false).is_ok();
-						}
-						if !done
-							&& unsafe { GetLastError() }
-								!= windows::Win32::Foundation::ERROR_IO_PENDING
-						{
-							break;
-						}
-					}
+					let (done, transferred) = wait_overlapped(handle, &mut overlapped, stopping);
+					read = transferred;
 					done
 				}
 				Err(_) => false,

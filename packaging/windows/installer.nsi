@@ -275,9 +275,16 @@ Section "Uninstall"
   ; Remove Run registry key if startup was configured
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT_NAME}"
 
-  ; Remove URL protocol registration created at install
-  DeleteRegKey HKCU "Software\Classes\discord"
-  DeleteRegKey HKCU "Software\Classes\discordapp"
+  ; Remove URL protocol registration created at install, but only while it still
+  ; points at this installation; another client may have claimed the scheme since.
+  ReadRegStr $0 HKCU "Software\Classes\discord\shell\open\command" ""
+  ${If} $0 == '"$INSTDIR\${APP_EXE}" "%1"'
+    DeleteRegKey HKCU "Software\Classes\discord"
+  ${EndIf}
+  ReadRegStr $0 HKCU "Software\Classes\discordapp\shell\open\command" ""
+  ${If} $0 == '"$INSTDIR\${APP_EXE}" "%1"'
+    DeleteRegKey HKCU "Software\Classes\discordapp"
+  ${EndIf}
 
   ; Remove Uninstall registry keys
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
