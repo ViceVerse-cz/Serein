@@ -6999,7 +6999,7 @@ channels-roles-new = Mới
 channels-roles-choose-all = Chọn tất cả mục phù hợp.
 channels-roles-none = Máy chủ này không có câu hỏi nào cần trả lời.
 channels-roles-tip-title = Chọn kênh của bạn
-channels-roles-tip-body = Tùy chỉnh danh sách kênh để chỉ thấy những gì bạn quan tâm.
+channels-roles-tip-body = Tùy chỉnh danh sách kênh để chỉ hiển thị những kênh bạn cần.
 channels-roles-active = Hoạt động { $ago }
 channels-roles-no-match = Không có kênh nào khớp với tìm kiếm.
 onboarding-step = Câu hỏi { $current } trên { $total }
@@ -7179,7 +7179,14 @@ server-file-image-prepare-error = Không thể chuẩn bị ảnh.
 server-file-manage-denied = Bạn không còn quyền quản lý máy chủ này.
 server-guide-response-invalid = Phản hồi về hướng dẫn máy chủ không hợp lệ.
 server-guide-queue-error = Không thể đưa yêu cầu về hướng dẫn máy chủ vào hàng đợi. Hãy thử lại.
+server-guide-history-full = Tự động hoàn thành nhiệm vụ hướng dẫn đã tạm dừng vì phiên này đạt giới hạn lịch sử an toàn. Hãy kiểm tra tiến độ trong ứng dụng chính thức.
 server-members-ban-partial-error = Discord không thể cấm một số thành viên đã chọn.
+
+channels-roles-discard = Hủy thay đổi
+channels-roles-preview = Vai trò có thể nhận từ câu trả lời đã chọn
+channels-roles-unknown = Không có thông tin vai trò
+channels-roles-default = Kênh mặc định
+channels-roles-cache-full = Lưu hoặc hủy thay đổi ở máy chủ khác để mở các chi tiết này. Mọi bản nháp chưa lưu đều được giữ lại.
 
 # Native Inbox
 inbox-title = Hộp thư đến

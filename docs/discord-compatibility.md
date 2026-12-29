@@ -3991,6 +3991,15 @@ Live-account acceptance of the rewritten timestamps and the
 `client_status` group counts remains unverified; covered by offline synthetic
 transform/derivation tests and the native `--demo` fixture only.
 
+Channels & Roles member customization uses the existing unofficial onboarding read
+and response endpoints. Answer changes stay local until Save, and a successful
+write is followed by a readback before displaying confirmed choices. Missing or
+null responses are not confirmation. For each question, Customize previews the
+roles that the selected answers could grant. Visible default channels are labeled
+without changing channel-list preferences or permissions. Administrative
+onboarding configuration remains out of scope pending bounded payload review and
+maintainer-supervised verification. Synthetic fixtures do not prove live parity.
+
 The native Inbox opens as a popover from the top-right title or conversation header.
 It reads the authenticated account's existing channel read-state and mention badge ledger. It shows bounded pages of up to 50 unread conversations
 or server mention badges, including muted conversations. An observed unread

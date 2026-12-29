@@ -6925,7 +6925,7 @@ channels-roles-new = Yeni
 channels-roles-choose-all = Uygun olanların hepsini seç.
 channels-roles-none = Bu sunucuda yanıtlanacak soru yok.
 channels-roles-tip-title = Kanallarını Seç
-channels-roles-tip-body = Kanal listeni özelleştir, yalnızca ilgilendiğin şeyleri gör.
+channels-roles-tip-body = Yalnızca ihtiyacın olan kanalları göstermek için kanal listeni özelleştir.
 channels-roles-active = Etkinlik: { $ago }
 channels-roles-no-match = Aramanla eşleşen kanal yok.
 onboarding-step = Soru { $current }/{ $total }
@@ -7121,7 +7121,14 @@ server-file-image-prepare-error = Resim hazırlanamadı.
 server-file-manage-denied = Artık bu sunucuyu yönetme izniniz yok.
 server-guide-response-invalid = Sunucu rehberiyle ilgili yanıt geçersizdi.
 server-guide-queue-error = Sunucu rehberi isteği kuyruğa eklenemedi. Tekrar deneyin.
+server-guide-history-full = Bu oturum güvenli geçmiş sınırına ulaştığı için rehber görevlerinin otomatik tamamlanması duraklatıldı. İlerlemenizi resmî istemciden kontrol edin.
 server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.
+
+channels-roles-discard = Değişiklikleri at
+channels-roles-preview = Seçilen yanıtlara göre olası roller
+channels-roles-unknown = Rol bilgisi kullanılamıyor
+channels-roles-default = Varsayılan kanal
+channels-roles-cache-full = Bu ayrıntıları açmak için başka bir sunucudaki değişikliklerinizi kaydedin veya atın. Kaydedilmemiş tüm taslaklar korunur.
 
 # Native Inbox
 inbox-title = Gelen kutusu

@@ -101,6 +101,8 @@ pub struct Flow {
 	/// Opened by the member rather than by a fresh join.
 	pub explicit: bool,
 	submitted_onboarding: bool,
+	// Membership that admitted this write, if Discord supplied it.
+	submission_joined_at: Option<i64>,
 	request: u64,
 }
 #[derive(Default)]
@@ -215,6 +217,7 @@ impl State {
 			outcome: None,
 			explicit,
 			submitted_onboarding: false,
+			submission_joined_at: None,
 			request: self.onboarding.sequence,
 		});
 	}
@@ -230,7 +233,13 @@ impl State {
 			.as_ref()
 			.and_then(|f| self.gate(f.guild).copied());
 		let flow = self.onboarding.flow.as_mut()?;
-		if flow.form.is_some() || flow.loading || flow.error.is_some() || !online {
+		if flow.form.is_some()
+			|| flow.loading
+			|| flow.submitting
+			|| flow.error.is_some()
+			|| flow.outcome.is_some()
+			|| !online
+		{
 			return None;
 		}
 		// An unknown member (a server that hides itself until the rules are accepted) loads both.
@@ -298,6 +307,7 @@ impl State {
 		flow.submitting = true;
 		flow.error = None;
 		flow.submitted_onboarding = submission.onboarding.is_some();
+		flow.submission_joined_at = member.and_then(|member| member.joined_at);
 		Some(Command::Onboarding {
 			guild,
 			request: flow.request,
@@ -317,8 +327,52 @@ impl State {
 	}
 	pub fn onboarding_command_allowed(&self, guild: Id, request: u64) -> bool {
 		self.onboarding.flow.as_ref().is_some_and(|f| {
-			f.guild == guild && f.request == request && (f.loading || f.submitting)
+			f.guild == guild
+				&& f.request == request
+				&& (f.loading || (f.submitting && f.form.is_some()))
 		})
+	}
+	pub(crate) fn forget_server_onboarding(&mut self, guild: Id) {
+		self.server_guide.forget_membership(guild);
+		if self.onboarding.watch == Some(guild) {
+			self.onboarding.watch = None;
+		}
+		self.clear_server_onboarding_metadata(guild);
+	}
+	/// Invalidate all stale forms and metadata, but keep a pending automatic admission watch.
+	pub(crate) fn suspend_server_onboarding(&mut self, guild: Id) {
+		self.server_guide.suspend(guild);
+		let submission = self
+			.onboarding
+			.flow
+			.take_if(|flow| flow.guild == guild && flow.submitting);
+		self.clear_server_onboarding_metadata(guild);
+		if let Some(mut flow) = submission {
+			// Retain only the response target. Its old form can't authorize dispatch
+			// or a retry, but a write already sent can still deliver its outcome.
+			flow.form = None;
+			self.onboarding.flow = Some(flow);
+		}
+	}
+	fn clear_server_onboarding_metadata(&mut self, guild: Id) {
+		self.onboarding.gates.remove(&guild);
+		let channel_ids: BTreeSet<_> = self
+			.channels
+			.iter()
+			.filter(|c| c.guild == Some(guild))
+			.map(|c| c.id)
+			.collect();
+		self.onboarding
+			.resources
+			.retain(|id| !channel_ids.contains(id));
+		if self
+			.onboarding
+			.flow
+			.as_ref()
+			.is_some_and(|flow| flow.guild == guild)
+		{
+			self.onboarding.flow = None;
+		}
 	}
 	pub(crate) fn cancel_onboarding(&mut self) {
 		self.server_guide.cancel();
@@ -338,6 +392,13 @@ impl State {
 	}
 	pub(crate) fn reset_onboarding(&mut self) {
 		self.server_guide.reset();
+		self.reset_onboarding_metadata();
+	}
+	pub(crate) fn reconnect_onboarding(&mut self, guilds: &[model::Guild]) {
+		self.server_guide.reconnect(guilds);
+		self.reset_onboarding_metadata();
+	}
+	fn reset_onboarding_metadata(&mut self) {
 		self.onboarding = Onboarding {
 			sequence: self.onboarding.sequence.wrapping_add(1),
 			..Onboarding::default()
@@ -401,6 +462,31 @@ impl State {
 					self.onboarding.resources.clear();
 				}
 				for update in gates {
+					if let Some(joined_at) = update.member.and_then(|member| member.joined_at) {
+						self.server_guide
+							.observe_membership(update.guild, joined_at);
+						if self.onboarding.flow.as_ref().is_some_and(|flow| {
+							flow.guild == update.guild
+								&& flow
+									.submission_joined_at
+									.is_some_and(|old| old != joined_at)
+						}) {
+							self.onboarding.flow = None;
+						}
+					}
+					// Only explicit feature metadata can definitively disable tasks.
+					if update
+						.features
+						.is_some_and(|f| !f.community || !f.onboarding || !f.guide)
+					{
+						self.server_guide.disable_guide_tasks(update.guild);
+					}
+					if update
+						.features
+						.is_some_and(|f| !f.community || !(f.onboarding || f.prompts))
+					{
+						self.server_guide.forget_member_questions(update.guild);
+					}
 					let gate = self.onboarding.gates.entry(update.guild).or_default();
 					if let Some(features) = update.features {
 						gate.features = features;
@@ -423,6 +509,10 @@ impl State {
 				}
 				if self.onboarding.gates.len() > crate::MAX_NAV {
 					return Err("Onboarding gates exceed capacity");
+				}
+				if snapshot {
+					self.server_guide
+						.reconcile_ready_gates(&self.onboarding.gates);
 				}
 				self.reconcile_onboarding();
 			}

@@ -6963,7 +6963,7 @@ channels-roles-new = 신규
 channels-roles-choose-all = 해당하는 항목을 모두 선택하세요.
 channels-roles-none = 이 서버에는 답할 질문이 없어요.
 channels-roles-tip-title = 채널 선택하기
-channels-roles-tip-body = 관심 있는 것만 보이도록 채널 목록을 맞춤 설정하세요.
+channels-roles-tip-body = 필요한 채널만 표시되도록 채널 목록을 맞춤 설정하세요.
 channels-roles-active = { $ago } 활동
 channels-roles-no-match = 검색과 일치하는 채널이 없어요.
 onboarding-step = 질문 { $current }/{ $total }
@@ -7143,7 +7143,14 @@ server-file-image-prepare-error = 이미지를 준비할 수 없습니다.
 server-file-manage-denied = 더 이상 이 서버를 관리할 권한이 없습니다.
 server-guide-response-invalid = 서버 가이드에 대한 응답이 올바르지 않습니다.
 server-guide-queue-error = 서버 가이드 요청을 대기열에 추가할 수 없습니다. 다시 시도하세요.
+server-guide-history-full = 이 세션의 안전한 기록 한도에 도달하여 가이드 작업 자동 완료가 일시 중지되었습니다. 공식 클라이언트에서 진행 상황을 확인하세요.
 server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.
+
+channels-roles-discard = 변경 사항 취소
+channels-roles-preview = 선택한 답변으로 받을 수 있는 역할
+channels-roles-unknown = 역할 정보를 사용할 수 없음
+channels-roles-default = 기본 채널
+channels-roles-cache-full = 이 세부 정보를 열려면 다른 서버에서 변경 사항을 저장하거나 취소하세요. 저장하지 않은 모든 초안이 유지됩니다.
 
 # Native Inbox
 inbox-title = 받은 편지함

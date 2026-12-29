@@ -7089,7 +7089,7 @@ channels-roles-new = New
 channels-roles-choose-all = Choose all that apply.
 channels-roles-none = This server has no questions to answer.
 channels-roles-tip-title = Choose Your Channels
-channels-roles-tip-body = Customize what's on your channel list, so you see just the stuff you care about.
+channels-roles-tip-body = Customize your channel list to show only the channels you need.
 channels-roles-active = Active { $ago }
 channels-roles-no-match = No channels match your search.
 onboarding-step = Question { $current } of { $total }
@@ -7313,7 +7313,14 @@ server-file-image-prepare-error = Could not prepare the image
 server-file-manage-denied = You can no longer manage this server
 server-guide-response-invalid = Server guide response was invalid
 server-guide-queue-error = Server guide was not queued; try again
+server-guide-history-full = Automatic guide completion is paused because this session has reached its safe history limit. Check your progress in the official client.
 server-members-ban-partial-error = Discord could not ban some of these members
+
+channels-roles-discard = Discard
+channels-roles-preview = Possible roles from selected answers
+channels-roles-unknown = Role information unavailable
+channels-roles-default = Default channel
+channels-roles-cache-full = Save or discard your changes in another server to open these details. All unsaved drafts are preserved.
 
 # Native Inbox
 inbox-title = Inbox

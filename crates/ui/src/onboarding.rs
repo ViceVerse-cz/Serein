@@ -108,7 +108,7 @@ impl OnboardingUi {
 		open: &mut Option<Id>,
 		commands: &mut Vec<Command>,
 	) -> Option<Id> {
-		let Some(guild) = state.onboarding.flow.as_ref().map(|flow| flow.guild) else {
+		let Some(flow) = state.onboarding.flow.as_ref() else {
 			// Finished or put off: the server's channels take over.
 			if let Some((guild, _)) = std::mem::take(self).key
 				&& *open == Some(guild)
@@ -118,6 +118,7 @@ impl OnboardingUi {
 			}
 			return None;
 		};
+		let guild = flow.guild;
 		let visible = state.guild(guild).is_some();
 		if self.key != Some((guild, state.generation)) {
 			*self = Self {
@@ -127,6 +128,13 @@ impl OnboardingUi {
 			if visible {
 				*open = Some(guild);
 			}
+		} else if self.seeded && flow.form.is_none() {
+			// A suspended submission can finish after its form was invalidated.
+			// Any fresh form needs its own answers, especially positional rules fields.
+			*self = Self {
+				key: self.key,
+				..Self::default()
+			};
 		}
 		(!visible || *open == Some(guild)).then_some(guild)
 	}
@@ -783,6 +791,75 @@ mod tests {
 	}
 
 	#[test]
+	fn a_reloaded_admission_form_does_not_reuse_invalidated_answers() {
+		let mut state = State {
+			demo: true,
+			..State::default()
+		};
+		let guild = Id(10);
+		state.open_onboarding(guild);
+		let mut page = Page {
+			ctx: egui::Context::default(),
+			ui: OnboardingUi {
+				key: Some((guild, state.generation)),
+				seeded: true,
+				step: 2,
+				chosen: vec![Id(11)],
+				answers: vec![Answer::Text("Answer for an old form".into())],
+			},
+			avatars: Avatars::default(),
+		};
+		let mut open = Some(guild);
+		assert_eq!(
+			page.ui.sync(&mut state, &mut open, &mut Vec::new()),
+			Some(guild)
+		);
+		let Some(Command::Onboarding { request, .. }) = state.load_onboarding() else {
+			panic!("expected a fresh form load");
+		};
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::Onboarding(Event::Loaded {
+				guild,
+				request,
+				result: Ok(Box::new(Form {
+					onboarding: None,
+					verification: Some(Verification {
+						version: None,
+						description: None,
+						fields: vec![Field {
+							kind: FieldKind::TextInput,
+							wire_kind: "TEXT_INPUT".into(),
+							label: "A different question".into(),
+							description: None,
+							placeholder: None,
+							rules: Vec::new(),
+							choices: Vec::new(),
+							required: true,
+						}],
+					}),
+				})),
+			}),
+		});
+		page.frame(&mut state, Vec::new());
+		let form = state
+			.onboarding
+			.flow
+			.as_ref()
+			.unwrap()
+			.form
+			.as_ref()
+			.unwrap();
+		assert_eq!(page.ui.step, 0);
+		assert!(page.ui.chosen.is_empty());
+		assert_eq!(
+			page.ui.submission(form).verification,
+			Some(vec![Answer::Text(String::new())])
+		);
+		assert!(!page.ui.complete(form));
+	}
+
+	#[test]
 	fn steps_hold_required_questions_and_finish_with_the_rules_accepted() {
 		let option = |id: u64, title: &str| PromptOption {
 			id: Id(id),
@@ -813,6 +890,8 @@ mod tests {
 					options: vec![option(11, "Tea"), option(12, "Coffee")],
 				}],
 				responses: Vec::new(),
+				responses_known: true,
+				default_channels: vec![],
 			}),
 			verification: Some(Verification {
 				version: None,

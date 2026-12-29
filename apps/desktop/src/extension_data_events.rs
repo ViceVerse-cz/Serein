@@ -178,7 +178,11 @@ impl Changes {
 					(false, true, true)
 				}
 				Owner { guild, .. } if in_guild(*guild) => (false, true, false),
-				UnavailableGuild(guild) if in_guild(*guild) => (true, true, true),
+				UnavailableGuild(guild) | TemporarilyUnavailableGuild(guild)
+					if in_guild(*guild) =>
+				{
+					(true, true, true)
+				}
 				Channel {
 					channel: target, ..
 				} if channel.is_some_and(|channel| {

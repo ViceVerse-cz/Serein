@@ -7011,7 +7011,7 @@ channels-roles-new = Nuovo
 channels-roles-choose-all = Scegli tutte le risposte adatte.
 channels-roles-none = Questo server non ha domande a cui rispondere.
 channels-roles-tip-title = Scegli i tuoi canali
-channels-roles-tip-body = Personalizza l'elenco dei canali per vedere solo ciò che ti interessa.
+channels-roles-tip-body = Personalizza l’elenco dei canali per mostrare solo quelli che ti servono.
 channels-roles-active = Attivo { $ago }
 channels-roles-no-match = Nessun canale corrisponde alla ricerca.
 onboarding-step = Domanda { $current } di { $total }
@@ -7207,7 +7207,14 @@ server-file-image-prepare-error = Impossibile preparare l’immagine.
 server-file-manage-denied = Non puoi più gestire questo server.
 server-guide-response-invalid = La risposta relativa alla guida del server non era valida.
 server-guide-queue-error = Impossibile mettere in coda la richiesta relativa alla guida del server. Riprova.
+server-guide-history-full = Il completamento automatico delle attività della guida è sospeso perché questa sessione ha raggiunto il limite di cronologia sicuro. Controlla i tuoi progressi nel client ufficiale.
 server-members-ban-partial-error = Discord non ha potuto bannare alcuni dei membri selezionati.
+
+channels-roles-discard = Annulla modifiche
+channels-roles-preview = Possibili ruoli in base alle risposte selezionate
+channels-roles-unknown = Informazioni sui ruoli non disponibili
+channels-roles-default = Canale predefinito
+channels-roles-cache-full = Salva o annulla le modifiche in un altro server per aprire questi dettagli. Tutte le bozze non salvate vengono conservate.
 
 # Native Inbox
 inbox-title = Posta in arrivo

@@ -7089,7 +7089,7 @@ channels-roles-new = Новое
 channels-roles-choose-all = Выберите всё подходящее.
 channels-roles-none = На этом сервере нет вопросов.
 channels-roles-tip-title = Выберите свои каналы
-channels-roles-tip-body = Настройте список каналов, чтобы видеть только то, что вам интересно.
+channels-roles-tip-body = Настройте список каналов, чтобы видеть только нужные вам каналы.
 channels-roles-active = Активность: { $ago }
 channels-roles-no-match = Подходящих каналов не найдено.
 onboarding-step = Вопрос { $current } из { $total }
@@ -7293,7 +7293,14 @@ server-file-image-prepare-error = Не удалось подготовить и�
 server-file-manage-denied = У вас больше нет прав на управление этим сервером.
 server-guide-response-invalid = Получен некорректный ответ на запрос о путеводителе по серверу.
 server-guide-queue-error = Не удалось поставить в очередь запрос о путеводителе по серверу. Попробуйте ещё раз.
+server-guide-history-full = Автоматическое завершение заданий руководства приостановлено: в этом сеансе достигнут безопасный лимит истории. Проверьте свой прогресс в официальном клиенте.
 server-members-ban-partial-error = Не удалось забанить некоторых из выбранных участников в Discord.
+
+channels-roles-discard = Отменить изменения
+channels-roles-preview = Возможные роли по выбранным ответам
+channels-roles-unknown = Информация о ролях недоступна
+channels-roles-default = Канал по умолчанию
+channels-roles-cache-full = Сохраните или отмените изменения на другом сервере, чтобы открыть эти сведения. Все несохранённые черновики сохраняются.
 
 # Native Inbox
 inbox-title = Входящие

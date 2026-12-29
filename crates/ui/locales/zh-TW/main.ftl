@@ -6951,7 +6951,7 @@ channels-roles-new = 新
 channels-roles-choose-all = 選擇所有符合的項目。
 channels-roles-none = 此伺服器沒有需要回答的問題。
 channels-roles-tip-title = 選擇你的頻道
-channels-roles-tip-body = 自訂頻道清單，只看你在意的內容。
+channels-roles-tip-body = 自訂頻道清單，只顯示你需要的頻道。
 channels-roles-active = { $ago }活躍
 channels-roles-no-match = 沒有符合搜尋的頻道。
 onboarding-step = 第 { $current } 題，共 { $total } 題
@@ -7131,7 +7131,14 @@ server-file-image-prepare-error = 無法準備圖片。
 server-file-manage-denied = 你已無權管理此伺服器。
 server-guide-response-invalid = 伺服器指南的回應無效。
 server-guide-queue-error = 無法將伺服器指南請求加入佇列。請再試一次。
+server-guide-history-full = 本次工作階段已達安全歷史記錄上限，指南任務的自動完成已暫停。請在官方用戶端查看進度。
 server-members-ban-partial-error = Discord 未能封鎖部分選取的成員。
+
+channels-roles-discard = 捨棄變更
+channels-roles-preview = 所選答案可能授予的身分組
+channels-roles-unknown = 無法取得身分組資訊
+channels-roles-default = 預設頻道
+channels-roles-cache-full = 請在其他伺服器中儲存或捨棄變更，以開啟這些詳細資料。所有未儲存的草稿都會保留。
 
 # Native Inbox
 inbox-title = 收件匣

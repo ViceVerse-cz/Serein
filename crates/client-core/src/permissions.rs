@@ -62,6 +62,8 @@ pub enum Event {
 		overwrites: Patch<Vec<p::Overwrite>>,
 	},
 	UnavailableGuild(Id),
+	/// The gateway reports an outage, not a membership departure.
+	TemporarilyUnavailableGuild(Id),
 }
 impl Event {
 	pub fn bytes(&self) -> usize {
@@ -207,14 +209,18 @@ impl Permissions {
 			| Event::RoleRemoved { guild, .. }
 			| Event::Member { guild, .. }
 			| Event::Owner { guild, .. }
-			| Event::UnavailableGuild(guild) => [*guild].into(),
+			| Event::UnavailableGuild(guild)
+			| Event::TemporarilyUnavailableGuild(guild) => [*guild].into(),
 			Event::Members(members) => members.iter().map(|(guild, _, _)| *guild).collect(),
 			Event::Channel { .. } => BTreeSet::new(),
 		};
 		let mut channel_ids = BTreeSet::new();
 		if matches!(
 			&event,
-			Event::Snapshot(_) | Event::RoleRemoved { .. } | Event::UnavailableGuild(_)
+			Event::Snapshot(_)
+				| Event::RoleRemoved { .. }
+				| Event::UnavailableGuild(_)
+				| Event::TemporarilyUnavailableGuild(_)
 		) {
 			channel_ids.extend(
 				self.channels
@@ -387,7 +393,7 @@ impl Permissions {
 					}
 				}
 			}
-			Event::UnavailableGuild(guild) => {
+			Event::UnavailableGuild(guild) | Event::TemporarilyUnavailableGuild(guild) => {
 				next.guilds.remove(&guild);
 				next.channels.retain(|_, channel| channel.guild != guild);
 			}
@@ -470,7 +476,7 @@ impl State {
 			.get(&guild)
 			.and_then(|guild| guild.roles.as_deref())
 	}
-	fn own_roles_in_guild(&self, guild: Id, user: Id) -> Option<&[Id]> {
+	pub(crate) fn own_roles_in_guild(&self, guild: Id, user: Id) -> Option<&[Id]> {
 		self.user.as_ref().filter(|own| own.id == user)?;
 		Some(&self.permissions.guilds.get(&guild)?.member.as_ref()?.roles)
 	}

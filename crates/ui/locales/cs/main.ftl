@@ -7062,7 +7062,7 @@ channels-roles-new = Nové
 channels-roles-choose-all = Vyber vše, co se hodí.
 channels-roles-none = Tento server nemá žádné otázky k zodpovězení.
 channels-roles-tip-title = Vyber si své kanály
-channels-roles-tip-body = Uprav si seznam kanálů tak, aby v něm bylo jen to, co tě zajímá.
+channels-roles-tip-body = Přizpůsob si seznam kanálů tak, aby zobrazoval jen ty, které potřebuješ.
 channels-roles-active = Aktivita { $ago }
 channels-roles-no-match = Hledání neodpovídá žádný kanál.
 onboarding-step = Otázka { $current } z { $total }
@@ -7262,7 +7262,14 @@ server-file-image-prepare-error = Obrázek se nepodařilo připravit.
 server-file-manage-denied = Tento server už nemůžete spravovat.
 server-guide-response-invalid = Odpověď týkající se průvodce serverem byla neplatná.
 server-guide-queue-error = Požadavek týkající se průvodce serverem se nepodařilo zařadit do fronty. Zkuste to znovu.
+server-guide-history-full = Automatické dokončování úkolů průvodce je pozastaveno, protože tato relace dosáhla bezpečného limitu historie. Zkontrolujte svůj postup v oficiálním klientovi.
 server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.
+
+channels-roles-discard = Zahodit
+channels-roles-preview = Možné role podle zvolených odpovědí
+channels-roles-unknown = Informace o rolích nejsou dostupné
+channels-roles-default = Výchozí kanál
+channels-roles-cache-full = Pro zobrazení těchto podrobností uložte nebo zahoďte změny na jiném serveru. Všechny neuložené návrhy zůstanou zachovány.
 
 # Native Inbox
 inbox-title = Doručená pošta

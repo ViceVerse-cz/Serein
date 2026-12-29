@@ -705,6 +705,27 @@ mod channel_tests {
 		);
 	}
 }
+/// Documented GUILD_DELETE: only explicit true is a temporary outage.
+#[derive(Deserialize)]
+pub struct GuildDeleteDto {
+	pub id: Id,
+	#[serde(default, deserialize_with = "lossy::lenient_bool_flat")]
+	pub unavailable: Patch<bool>,
+}
+#[cfg(test)]
+#[test]
+fn guild_delete_distinguishes_outage_from_departure() {
+	for (payload, expected) in [
+		(br#"{"id":"2","unavailable":true}"#.as_slice(), true),
+		(br#"{"id":"2","unavailable":false}"#, false),
+		(br#"{"id":"2"}"#, false),
+		(br#"{"id":"2","unavailable":"true"}"#, false),
+	] {
+		let delete: GuildDeleteDto = decode(payload).unwrap();
+		assert_eq!(delete.id, Id(2));
+		assert_eq!(matches!(delete.unavailable, Patch::Value(true)), expected);
+	}
+}
 #[derive(Deserialize)]
 pub struct GuildDto {
 	#[serde(default)]

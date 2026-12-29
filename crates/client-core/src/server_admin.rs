@@ -82,7 +82,8 @@ impl View {
 			| Event::RoleRemoved { guild, .. }
 			| Event::Member { guild, .. }
 			| Event::Owner { guild, .. }
-			| Event::UnavailableGuild(guild) => *guild == active,
+			| Event::UnavailableGuild(guild)
+			| Event::TemporarilyUnavailableGuild(guild) => *guild == active,
 			Event::Members(members) => members.iter().any(|(guild, ..)| *guild == active),
 			Event::Channel { guild, .. } => {
 				guild.is_none_or(|guild| guild == active)

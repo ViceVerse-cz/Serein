@@ -6923,7 +6923,7 @@ channels-roles-new = 新着
 channels-roles-choose-all = 当てはまるものをすべて選んでください。
 channels-roles-none = このサーバーには回答する質問がありません。
 channels-roles-tip-title = チャンネルを選ぼう
-channels-roles-tip-body = チャンネルリストをカスタマイズして、興味のあるものだけを表示しましょう。
+channels-roles-tip-body = チャンネルリストをカスタマイズして、必要なチャンネルだけを表示しましょう。
 channels-roles-active = { $ago }にアクティブ
 channels-roles-no-match = 検索に一致するチャンネルはありません。
 onboarding-step = 質問 { $current }／{ $total }
@@ -7103,7 +7103,14 @@ server-file-image-prepare-error = 画像を準備できませんでした。
 server-file-manage-denied = このサーバーを管理する権限がなくなりました。
 server-guide-response-invalid = サーバーガイドに関する応答が無効でした。
 server-guide-queue-error = サーバーガイドに関するリクエストをキューに追加できませんでした。もう一度お試しください。
+server-guide-history-full = このセッションの安全な履歴上限に達したため、ガイドのタスクの自動完了を一時停止しました。公式クライアントで進捗を確認してください。
 server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。
+
+channels-roles-discard = 変更を破棄
+channels-roles-preview = 選択した回答で付与される可能性のあるロール
+channels-roles-unknown = ロール情報を取得できません
+channels-roles-default = デフォルトチャンネル
+channels-roles-cache-full = この詳細を開くには、別のサーバーで変更を保存するか破棄してください。未保存の下書きはすべて保持されます。
 
 # Native Inbox
 inbox-title = 受信トレイ
