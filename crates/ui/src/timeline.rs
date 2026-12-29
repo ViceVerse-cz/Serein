@@ -4119,7 +4119,7 @@ impl TimelineView {
 									// author's message, whether their rows fold or are hidden.
 									let blocked =
 										state.timeline.get(reply).is_some_and(|original| {
-											state.user_blocked(original.author.id) == Some(true)
+											!message_visible(state, original, true, false)
 										});
 									if blocked {
 										// While the original only folds, clicking still jumps to
@@ -5529,13 +5529,17 @@ impl TimelineView {
 														.and_then(|channel| channel.message_count)
 												})
 											});
-										// A blocked author's latest reply stays out of the card
+										// A latest reply with a blocked participant stays out of the card
 										// while the tweak hides their messages.
 										let loaded =
 											preview.as_ref().and_then(|preview| preview.last);
 										let last = loaded.filter(|reply| {
-											!self.hidden_blocked
-												|| state.user_blocked(reply.author.id) != Some(true)
+											message_visible(
+												state,
+												reply,
+												self.hidden_blocked,
+												false,
+											)
 										});
 										// The hidden reply's own ID is no fallback for the
 										// card's activity time either.
@@ -7190,6 +7194,14 @@ mod tests {
 		assert_eq!(ids(&state, true), vec![Id(3)]);
 		assert_eq!(state.timeline.display_iter().count(), 3);
 		assert_eq!(state.user_blocked(Id(4)), Some(false));
+		let mut reply = text_message(5);
+		reply.author.id = Id(4);
+		reply.kind = 69;
+		reply.extra_content.hub = Some(Box::new(model::HubEvent::Listener(Id(2))));
+		assert!(!message_visible(&state, &reply, true, false));
+		assert!(message_visible(&state, &reply, false, false));
+		reply.extra_content.hub = Some(Box::new(model::HubEvent::Listener(Id(3))));
+		assert!(message_visible(&state, &reply, true, false));
 	}
 
 	#[test]
