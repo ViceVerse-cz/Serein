@@ -165,6 +165,9 @@ impl ReadState {
 	pub fn forget(&mut self, channel: Id) {
 		self.entries.remove(&channel);
 		self.activity.forget(channel);
+		if let Some(ack) = self.inbox_ack.as_mut() {
+			ack.targets.retain(|(id, _)| *id != channel);
+		}
 		if self.status(channel).is_some() {
 			self.status = None;
 		}
@@ -1532,6 +1535,47 @@ mod navigation_tests {
 			})
 			.unwrap();
 		state
+	}
+	#[test]
+	fn forgotten_channels_retire_only_their_inbox_failure_targets() {
+		use crate::notifications::InboxFilter;
+		let mut state = with_unread_dms(3);
+		let rows = state
+			.inbox_page(InboxFilter::Unread, None)
+			.rows
+			.into_iter()
+			.filter(|row| row.channel != Id(3))
+			.collect::<Vec<_>>();
+		let scope = state.inbox_scope().unwrap();
+		let Command::MarkAllRead { request, channels } = state
+			.prepare_inbox_page_read(scope, InboxFilter::Unread, &rows)
+			.unwrap()
+		else {
+			panic!("inbox bulk")
+		};
+		assert_eq!(channels.len(), 2);
+		state
+			.apply_read_state(Event::AllAck {
+				request,
+				acked: 0,
+				result: Err(Failure::Ambiguous),
+			})
+			.unwrap();
+		assert!(state.inbox_read_failed());
+		apply(&mut state, CoreEvent::Unavailable(Id(3)));
+		assert_eq!(
+			state.read_state.inbox_ack.as_ref().unwrap().targets,
+			channels
+		);
+		apply(&mut state, CoreEvent::Unavailable(channels[0].0));
+		assert!(state.channel(channels[0].0).is_none());
+		assert_eq!(
+			state.read_state.inbox_ack.as_ref().unwrap().targets,
+			vec![channels[1]]
+		);
+		assert!(state.inbox_read_failed());
+		apply(&mut state, CoreEvent::Unavailable(channels[1].0));
+		assert!(!state.inbox_read_failed());
 	}
 	#[test]
 	fn successful_non_inbox_reads_reconcile_only_confirmed_failure_targets() {

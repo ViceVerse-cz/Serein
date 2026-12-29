@@ -7226,7 +7226,12 @@ impl MessagingUi {
 						channel,
 						&mut commands,
 						(&mut self.scroll, &mut staged, &mut self.avatars),
-						(&mut self.channel_menu, view, &mut self.profile),
+						(
+							&mut self.channel_menu,
+							view,
+							&mut self.profile,
+							self.inbox.is_open(),
+						),
 					);
 					if let Some(index) = remove {
 						self.remove_attachment_index = Some((

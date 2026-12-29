@@ -149,10 +149,11 @@ impl ForumUi {
 			&mut Staged<'_>,
 			&mut crate::avatars::Avatars,
 		),
-		(menu, view, profile): (
+		(menu, view, profile, inbox_open): (
 			&mut crate::channel_menu::ChannelMenu,
 			crate::shortcuts::ShortcutView<'_>,
 			&mut crate::profiles::ProfileSession,
+			bool,
 		),
 	) {
 		let switched = self.forum != Some(forum);
@@ -174,9 +175,10 @@ impl ForumUi {
 		{
 			self.draft = None;
 		}
-		// An open menu takes Escape first, and so does a field whose menu key was pressed in the
-		// same frame.
+		// Inbox uses an explicitly open popup rather than egui popup memory.
+		// Let it and existing menus take Escape before discarding the post.
 		if self.draft.is_some()
+			&& !inbox_open
 			&& !egui::Popup::is_any_open(ui.ctx())
 			&& ![title_id(), body_id()]
 				.into_iter()
@@ -2490,6 +2492,93 @@ fn ago(id: Id, now: time::OffsetDateTime) -> String {
 #[cfg(test)]
 mod tests {
 	#[test]
+	fn inbox_escape_preserves_the_actual_forum_composer_and_staged_files() {
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let mut state = test_support::forum_overview_demo_state();
+		state.auth = client_core::auth::AuthState::Authenticated;
+		state.gateway_connected = true;
+		let mut view = crate::MessagingUi::default();
+		let mut frame = |view: &mut crate::MessagingUi, events: Vec<egui::Event>| {
+			let out = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(1024.0, 720.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					let _ = view.show(ui, &mut state);
+				},
+			);
+			let node = out
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.and_then(|update| {
+					update
+						.nodes
+						.iter()
+						.find(|(_, node)| {
+							node.label() == Some(crate::i18n::translate("inbox-title").as_str())
+								&& node.supports_action(egui::accesskit::Action::Click)
+						})
+						.map(|(id, _)| *id)
+				});
+			out.drop_without_applying_deltas();
+			node
+		};
+		frame(&mut view, vec![]);
+		view.forum.start_draft("Unsent title".into());
+		view.forum.draft.as_mut().unwrap().body = "Unsent body".into();
+		view.attachment_files = vec![("synthetic.png".into(), 2048)];
+		view.attachment_keys = vec![77];
+		let opener = frame(&mut view, vec![]).expect("Inbox header");
+		frame(
+			&mut view,
+			vec![egui::Event::AccessKitActionRequest(
+				egui::accesskit::ActionRequest {
+					action: egui::accesskit::Action::Click,
+					target_tree: egui::accesskit::TreeId::ROOT,
+					target_node: opener,
+					data: None,
+				},
+			)],
+		);
+		assert!(view.inbox.is_open());
+		frame(&mut view, vec![]);
+		let escape = || egui::Event::Key {
+			key: egui::Key::Escape,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::NONE,
+		};
+		frame(&mut view, vec![escape()]);
+		let draft = view
+			.forum
+			.draft
+			.as_ref()
+			.expect("Inbox Escape must not discard the forum draft");
+		assert_eq!(
+			(&*draft.title, &*draft.body),
+			("Unsent title", "Unsent body")
+		);
+		assert!(!view.remove_attachment_requested);
+		assert_eq!(view.attachment_files, vec![("synthetic.png".into(), 2048)]);
+		assert!(!view.inbox.is_open());
+		ctx.input_mut(|input| input.keys_down.clear());
+		frame(&mut view, vec![]);
+		frame(&mut view, vec![escape()]);
+		assert!(
+			view.forum.draft.is_none(),
+			"ordinary forum Escape still discards the draft"
+		);
+		assert!(view.remove_attachment_requested);
+	}
+	#[test]
 	fn forum_preview_loads_only_custom_emoji_that_fit() {
 		for (width, clip_right, visible) in [
 			(340.0, 340.0, true),
@@ -2839,6 +2928,7 @@ mod tests {
 							&mut crate::channel_menu::ChannelMenu::default(),
 							crate::shortcuts::ShortcutView::new(&Default::default(), true),
 							&mut crate::profiles::ProfileSession::default(),
+							false,
 						),
 					);
 				},
@@ -2947,6 +3037,7 @@ mod tests {
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
 						&mut crate::profiles::ProfileSession::default(),
+						false,
 					),
 				)
 			});
@@ -2970,6 +3061,7 @@ mod tests {
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
 						&mut crate::profiles::ProfileSession::default(),
+						false,
 					),
 				)
 			});
@@ -2991,6 +3083,7 @@ mod tests {
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
 						&mut crate::profiles::ProfileSession::default(),
+						false,
 					),
 				)
 			});
@@ -3048,6 +3141,7 @@ mod tests {
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
 						&mut crate::profiles::ProfileSession::default(),
+						false,
 					),
 				)
 			});
@@ -3090,6 +3184,7 @@ mod tests {
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
 						&mut crate::profiles::ProfileSession::default(),
+						false,
 					),
 				)
 			});
@@ -3119,6 +3214,7 @@ mod tests {
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
 						&mut crate::profiles::ProfileSession::default(),
+						false,
 					),
 				)
 			});
@@ -3167,6 +3263,7 @@ mod tests {
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
 						&mut crate::profiles::ProfileSession::default(),
+						false,
 					),
 				)
 			});
