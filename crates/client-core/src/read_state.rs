@@ -155,12 +155,16 @@ impl ReadState {
 	}
 	/// Drops pending work; an interrupted bulk acknowledgement resumes once reads can start again.
 	pub fn cancel(&mut self) {
+		self.cancel_pending();
+		self.inbox_ack = None;
+	}
+	/// Cancel a read without ending the Inbox's account/session scope.
+	fn cancel_pending(&mut self) {
 		self.activity.clear_notifications();
 		if let Some(Pending::All { scope, .. }) = self.pending.take() {
 			self.continue_all = scope;
 		}
 		self.status = None;
-		self.inbox_ack = None;
 	}
 	pub fn forget(&mut self, channel: Id) {
 		self.entries.remove(&channel);
@@ -190,7 +194,7 @@ impl ReadState {
 			None => false,
 		};
 		if cancel {
-			self.cancel();
+			self.cancel_pending();
 		}
 	}
 }
@@ -1535,6 +1539,109 @@ mod navigation_tests {
 			})
 			.unwrap();
 		state
+	}
+	#[test]
+	fn forgetting_pending_reads_preserves_unrelated_inbox_failure() {
+		use crate::notifications::InboxFilter;
+		for bulk in [false, true] {
+			let mut state = with_unread_dms(3);
+			let scope = state.inbox_scope().unwrap();
+			let Command::MarkRead {
+				channel,
+				message,
+				request,
+				..
+			} = state
+				.prepare_mark_inbox_read(scope, InboxFilter::Unread, Id(1))
+				.unwrap()
+			else {
+				panic!("Inbox read")
+			};
+			state
+				.apply_read_state(Event::Result {
+					channel,
+					message,
+					request,
+					result: Err(Failure::Ambiguous),
+				})
+				.unwrap();
+			assert!(state.inbox_read_failed());
+			let stale = if bulk {
+				// Restrict the ordinary bulk request to two unrelated channels.
+				let Command::MarkAllRead { request, .. } = state.begin_bulk_ack(
+					None,
+					vec![
+						(Id(2), state.read_state.entries[&Id(2)].1, Id(500)),
+						(Id(3), state.read_state.entries[&Id(3)].1, Id(500)),
+					],
+					false,
+				) else {
+					panic!("bulk read")
+				};
+				apply(&mut state, CoreEvent::Unavailable(Id(2)));
+				assert!(
+					state.read_state.busy(),
+					"remaining bulk item keeps request active"
+				);
+				assert!(state.inbox_read_failed());
+				apply(&mut state, CoreEvent::Unavailable(Id(3)));
+				Event::AllAck {
+					request,
+					acked: 2,
+					result: Ok(()),
+				}
+			} else {
+				let Command::MarkRead {
+					channel,
+					message,
+					request,
+					..
+				} = state.prepare_mark_channel_read(Id(2)).unwrap()
+				else {
+					panic!("ordinary read")
+				};
+				apply(&mut state, CoreEvent::Unavailable(Id(2)));
+				Event::Result {
+					channel,
+					message,
+					request,
+					result: Ok(()),
+				}
+			};
+			assert!(!state.read_state.busy());
+			assert!(
+				state.inbox_read_failed(),
+				"cancelling unrelated work must preserve the Inbox failure"
+			);
+			assert_eq!(
+				state.read_state.inbox_ack.as_ref().unwrap().targets,
+				vec![(Id(1), Id(500))]
+			);
+			state.apply_read_state(stale).unwrap();
+			assert!(state.inbox_read_failed());
+			state
+				.apply_read_state(Event::Ack {
+					channel: Id(1),
+					message: Some(Id(500)),
+					manual: false,
+					mention_count: None,
+					version: None,
+				})
+				.unwrap();
+			assert!(!state.inbox_read_failed());
+			// Real disconnect still clears the stored request and any remaining targets.
+			// Navigating away avoids the selected, fully visible timeline's
+			// read suppression when a synthetic new latest ID is observed.
+			state.selected = None;
+			state.observe_last_message(Id(1), Id(501));
+			assert!(
+				state
+					.prepare_mark_inbox_read(scope, InboxFilter::Unread, Id(1))
+					.is_some()
+			);
+			apply(&mut state, CoreEvent::Disconnected);
+			assert!(state.read_state.inbox_ack.is_none());
+		}
 	}
 	#[test]
 	fn forgotten_channels_retire_only_their_inbox_failure_targets() {
