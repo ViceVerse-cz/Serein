@@ -1,0 +1,106 @@
+name: Packaging scripts
+on:
+  # Fast offline suites for the packaging scripts. ci.yml already runs the
+  # linux package regression and the macOS signing stub on its full matrix;
+  # linux-packages.yml builds the real packages on push/release. This workflow
+  # covers the suites nothing else runs (appimage, aur, repositories setup,
+  # windows installer) so a packaging-only PR gets a quick signal instead of
+  # the full Rust suite. Draft PRs skip, like the other workflows.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "packaging/**"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/packaging.yml"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/linux-packages.yml"
+      - ".github/workflows/package-repositories.yml"
+  workflow_dispatch:
+concurrency:
+  group: packaging-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  python:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install offline test tools
+        run: sudo apt-get update && sudo apt-get install -y dpkg-dev libarchive-tools desktop-file-utils
+      - parallel:
+          - name: Linux package regression
+            run: PYTHONDONTWRITEBYTECODE=1 python3 packaging/linux/test_package.py
+          - name: Linux installation tree regression
+            run: PYTHONDONTWRITEBYTECODE=1 python3 packaging/linux/test_package.py --format dir
+          - name: AppImage build checks
+            run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s packaging/appimage -p 'test_*.py'
+          - name: Flatpak build checks
+            run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s packaging/flatpak -p 'test_*.py'
+          - name: AUR recipe derivation checks
+            run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s packaging/aur -p 'test_*.py'
+          - name: Repository build and setup checks
+            run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s packaging/repositories -p 'test_*.py'
+          - name: Mac signing regression (offline)
+            run: bash packaging/macos/test_sign_release.sh
+  windows-installer:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install NSIS
+        run: choco install nsis --yes --no-progress
+      # test_installer.py refuses non-Windows hosts and installs nothing; the
+      # compiler line below is the offline NSIS syntax/package check. Swap it
+      # for a full test_installer.py run on a disposable Windows user.
+      - name: Installer script parses and packages a synthetic payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue)?.Source
+          if (-not $makensis) { $makensis = 'C:\Program Files (x86)\NSIS\makensis.exe' }
+          if (-not (Test-Path $makensis)) { throw 'NSIS compiler not found' }
+          $payload = Join-Path $env:RUNNER_TEMP 'payload'; $output = Join-Path $env:RUNNER_TEMP 'output'
+          New-Item -ItemType Directory -Force $payload, $output | Out-Null
+          Set-Content -Path (Join-Path $payload 'serein.exe') -Value 'synthetic' -NoNewline
+          Set-Content -Path (Join-Path $payload 'LICENSE-MIT') -Value 'Synthetic installer fixture' -NoNewline
+          foreach ($name in 'install-notifications.ps1','setup.ps1') { Set-Content -Path (Join-Path $payload $name) -Value "throw 'must not run'" }
+          & $makensis -V2 -NOCD '-DVERSION=0.0.0-offline' "-DDIST_DIR=$payload" "-DOUTPUT_DIR=$output" 'packaging/windows/installer.nsi'
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed: $LASTEXITCODE" }
+          if (-not (Test-Path (Join-Path $output 'serein-0.0.0-offline-setup.exe'))) { throw 'installer output missing' }
+      - name: Parse Windows PowerShell scripts
+        shell: pwsh
+        run: |
+          Get-ChildItem packaging/windows/*.ps1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count) { $errors | ForEach-Object { Write-Error $_ }; throw "Invalid PowerShell: $($_.FullName)" }
+          }
+  macos-icon:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile icon assets without building the app
+        run: |
+          bash packaging/macos/compile-icon.sh "$RUNNER_TEMP/serein-icon"
+          test -s "$RUNNER_TEMP/serein-icon/Serein.icns"
+          test -s "$RUNNER_TEMP/serein-icon/Assets.car"
+  nix-evaluation:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - name: Evaluate package without building it
+        run: nix eval --no-write-lock-file --raw .#serein.drvPath

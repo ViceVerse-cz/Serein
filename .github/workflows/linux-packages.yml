@@ -28,7 +28,8 @@ jobs:
   native:
     # Skipped only for workflow_dispatch with only=appimage; push and
     # workflow_call (release) have no such input and always run it.
-    if: inputs.only != 'appimage'
+    # Draft PRs skip, like the other workflows.
+    if: inputs.only != 'appimage' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +130,7 @@ jobs:
           retention-days: 14
 
   appimage:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
       fail-fast: false
       matrix:
@@ -187,7 +189,7 @@ jobs:
 
   flatpak:
     # Same gate as native: AppImage-only iteration skips Flatpak.
-    if: inputs.only != 'appimage'
+    if: inputs.only != 'appimage' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     strategy:
       fail-fast: false
       matrix:
