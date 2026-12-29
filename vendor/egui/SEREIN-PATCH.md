@@ -261,8 +261,8 @@ cannot fade the line on hover/drag through the visuals without fading its icons 
 collapsed panel's grab handle shows only the interactive stroke, only while hovered or
 dragged. Unset panels keep the stock strokes. Serein
 (`crates/ui/src/design.rs::resize_line_edge`, wired in `lib.rs` and `interface_ui.rs`) paints
-no idle separator on its navigation splitter and shows white at 10% opacity in dark mode or
-black at 10% in light mode at its right edge while hovered or dragged, in every theme.
+no idle separator on its navigation splitter and shows a 3-point line inside its right edge,
+white at 25% opacity in dark mode or black at 25% in light mode, while hovered or dragged, in every theme.
 
 Patch 0040: Windows enumerates OpenGL even when DirectX 12 wins adapter selection.
 The hidden WGL window can receive synchronous input language messages. Its thread now
