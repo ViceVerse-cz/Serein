@@ -9,8 +9,16 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 
-/// Far more than anyone types between two frames.
-const MAX_PENDING_BYTES: usize = 256;
+/// Far more characters than anyone types between two frames.
+const MAX_PENDING: usize = 64;
+
+/// A character an Alt code typed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Typed {
+	pub character: char,
+	/// How often Alt was released after the release that typed this character.
+	pub releases_since: usize,
+}
 
 /// Collects the Alt code characters of one window until its next frame takes them.
 #[derive(Clone, Default)]
@@ -20,7 +28,7 @@ pub struct AltCodes(Rc<RefCell<Input>>);
 struct Input {
 	target: Option<Target>,
 	decoder: Decoder,
-	text: String,
+	typed: Vec<Typed>,
 }
 
 struct Target {
@@ -51,9 +59,9 @@ impl AltCodes {
 		});
 	}
 
-	/// The text typed since the last call.
-	pub fn take(&self) -> String {
-		std::mem::take(&mut self.0.borrow_mut().text)
+	/// The characters typed since the last call, oldest first.
+	pub fn take(&self) -> Vec<Typed> {
+		std::mem::take(&mut self.0.borrow_mut().typed)
 	}
 }
 
@@ -73,8 +81,11 @@ impl Input {
 		else {
 			return false;
 		};
-		if self.text.len() < MAX_PENDING_BYTES {
-			self.text.push(character);
+		if self.typed.len() < MAX_PENDING {
+			self.typed.push(Typed {
+				character,
+				releases_since: 0,
+			});
 		}
 		(target.wake)();
 		true
@@ -117,8 +128,9 @@ fn from_alt_release(lparam: isize) -> bool {
 
 #[cfg(test)]
 mod tests {
-	use super::Decoder;
-	use windows::Win32::UI::WindowsAndMessaging::{WM_CHAR, WM_KEYUP, WM_SYSCHAR};
+	use super::{Decoder, Input, Target, Typed};
+	use windows::Win32::Foundation::{LPARAM, WPARAM};
+	use windows::Win32::UI::WindowsAndMessaging::{MSG, WM_CHAR, WM_KEYUP, WM_SYSCHAR};
 
 	// `lParam` of the key message each character came from. Windows 11 was seen to send
 	// `ALT_RELEASE` and `A_PRESS`; the other two add the documented extended and Alt bits.
@@ -149,6 +161,35 @@ mod tests {
 			]),
 			"\u{2014}\u{B0}\u{1F600}"
 		);
+	}
+
+	#[test]
+	fn characters_count_the_alt_releases_after_them() {
+		let mut input = Input {
+			target: Some(Target {
+				hwnd: 0,
+				wake: Box::new(|| {}),
+			}),
+			..Default::default()
+		};
+		for (message, wparam) in [
+			(WM_KEYUP, 0x12),
+			(WM_CHAR, 0x2014),
+			(WM_KEYUP, 0x12),
+			(WM_CHAR, 0xB0),
+		] {
+			input.take_message(&MSG {
+				message,
+				wParam: WPARAM(wparam),
+				lParam: LPARAM(ALT_RELEASE),
+				..Default::default()
+			});
+		}
+		let typed = |character, releases_since| Typed {
+			character,
+			releases_since,
+		};
+		assert_eq!(input.typed, [typed('\u{2014}', 1), typed('\u{B0}', 0)]);
 	}
 
 	#[test]

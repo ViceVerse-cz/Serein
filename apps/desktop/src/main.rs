@@ -1,6 +1,8 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 #[cfg(feature = "demo")]
 mod access_marks_demo;
+#[cfg(target_os = "windows")]
+mod alt_codes;
 mod app_settings;
 mod audio;
 mod avatars;
@@ -6974,8 +6976,8 @@ impl eframe::App for Desktop {
 		#[cfg(target_os = "windows")]
 		{
 			let typed = self.alt_codes.take();
-			if raw_input.focused && !typed.is_empty() {
-				raw_input.events.push(egui::Event::Text(typed));
+			if raw_input.focused {
+				alt_codes::insert(&mut raw_input.events, typed);
 			}
 		}
 		let mut restart = false;
