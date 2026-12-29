@@ -102,14 +102,29 @@ fn chat_column(
 	let handle = panel_id.with("__resize");
 	let ctx = ui.ctx();
 	if ctx.dragged_id() == Some(handle) {
+		// egui forgets where the press began by the time it reports the release.
+		if let Some(origin) = ctx.input(|input| input.pointer.press_origin()) {
+			ctx.data_mut(|data| data.insert_temp(handle, origin.x));
+		}
 		return saved;
 	}
-	// Holding the divider still, or Escape, ends a drag that chose no width.
-	if ctx.drag_stopped_id() == Some(handle)
-		&& !ctx.input(|input| {
-			input.pointer.any_released() && !input.pointer.could_any_button_be_click()
-		}) {
-		return saved;
+	if ctx.drag_stopped_id() == Some(handle) {
+		let origin = ctx.data_mut(|data| data.remove_temp::<f32>(handle));
+		let released = ctx.input(|input| {
+			if input.pointer.any_released() {
+				input.pointer.interact_pos()
+			} else {
+				None
+			}
+		});
+		// The panel jumps to the pointer wherever the divider was grabbed, so only the pointer's
+		// own movement counts. Holding still, or Escape, chooses no width.
+		let moved = origin
+			.zip(released)
+			.is_some_and(|(origin, released)| (released.x - origin).abs() >= 0.5);
+		if !moved {
+			return saved;
+		}
 	}
 	// Assistive technologies resize without a drag, so compare instead of waiting for one.
 	if (width - shown).abs() > 0.5 {
