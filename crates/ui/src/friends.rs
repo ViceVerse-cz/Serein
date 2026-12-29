@@ -570,7 +570,7 @@ impl MessagingUi {
 					let key = if current_friend_activity(state)
 						&& !state.startup_warnings.presence
 						&& state.direct_presence_complete()
-						&& (state.demo || state.restricted_users_known())
+						&& state.friend_activity_relationships_known()
 					{
 						"friends-no-activity"
 					} else {
@@ -1522,6 +1522,68 @@ mod tests {
 			assert_eq!(shown(&unavailable), show_panel && !connected);
 			assert_eq!(shown(&streaming), show_panel && connected);
 			assert!(commands.is_empty());
+		}
+	}
+
+	#[test]
+	fn active_now_distinguishes_an_unavailable_relationship_snapshot_from_no_activity() {
+		let language = crate::i18n::Language::English;
+		for known in [false, true] {
+			let mut state = test_support::friends_demo_state();
+			state.demo = false;
+			let entries = if known {
+				state.direct_presences.clear();
+				state.voice.roster.clear();
+				Vec::new()
+			} else {
+				(0..=client_core::user_actions::MAX_RELATIONSHIPS)
+					.map(|id| (Id(10_000 + id as u64), false))
+					.collect()
+			};
+			apply(
+				&mut state,
+				Event::UserAction(Relationship::Relationships(Some(entries))),
+			);
+			assert!(state.friends_known() && state.restricted_users_known());
+			assert!(state.direct_presence_complete() && !state.startup_warnings.presence);
+			assert_eq!(state.user_blocked(Id(1001)), known.then_some(false));
+
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			design::apply(&ctx);
+			let mut view = MessagingUi {
+				language,
+				..Default::default()
+			};
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						vec2(950.0, 640.0),
+					)),
+					..Default::default()
+				},
+				|ui| view.friends_page(ui, &mut state, &mut Vec::new()),
+			);
+			let nodes = output
+				.platform_output
+				.accesskit_update
+				.take()
+				.unwrap()
+				.nodes;
+			output.drop_without_applying_deltas();
+			let key = if known {
+				"friends-no-activity"
+			} else {
+				"friends-activity-unavailable"
+			};
+			let expected = language.text(key);
+			assert!(
+				nodes.iter().any(|(_, node)| {
+					node.label().or_else(|| node.value()) == Some(expected.as_str())
+				}),
+				"missing {key} with known={known}"
+			);
 		}
 	}
 

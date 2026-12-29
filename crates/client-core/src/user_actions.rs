@@ -792,6 +792,10 @@ impl State {
 			.map(|(user, _)| user)
 			.filter(|user| self.user_blocked(user.id) == Some(false))
 	}
+	/// Whether both committed relationship snapshots are available for the activity empty state.
+	pub fn friend_activity_relationships_known(&self) -> bool {
+		self.demo || (self.user_actions.known && self.restricted_users_known())
+	}
 	/// Activity can reveal retained service data, so optimistic relationship changes do not grant it.
 	pub fn friend_for_activity(&self, user: Id) -> Option<&model::User> {
 		self.friend(user)
