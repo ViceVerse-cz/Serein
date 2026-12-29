@@ -6,6 +6,8 @@ use crate::{
 };
 use client_core::{Command, State};
 use egui::{Color32, RichText, vec2};
+use model::{Id, RichActivity, User};
+use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Friends {
@@ -89,6 +91,144 @@ impl Friends {
 		true
 	}
 }
+const ACTIVITY_WIDTH: f32 = 290.0;
+const MIN_FRIEND_LIST_WIDTH: f32 = 430.0;
+const ACTIVITY_ROW: f32 = 72.0;
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+enum VoiceActivity {
+	Call,
+	Streaming,
+}
+
+struct ActiveFriend<'a> {
+	user: &'a User,
+	activity: Option<&'a RichActivity>,
+	voice: Option<VoiceActivity>,
+}
+
+fn current_friend_activity(state: &State) -> bool {
+	state.gateway_connected
+		&& !state.cached_startup
+		&& state.user.is_some()
+		&& state.friends_known()
+		&& (state.demo || state.auth == client_core::auth::AuthState::Authenticated)
+}
+
+/// Build one row per visible friend from the two bounded, already-received snapshots.
+fn active_friends<'a>(
+	state: &'a State,
+	voice: &BTreeMap<Id, VoiceActivity>,
+) -> Vec<ActiveFriend<'a>> {
+	if !current_friend_activity(state) {
+		return Vec::new();
+	}
+	let mut rows = BTreeMap::new();
+	for presence in &state.direct_presences {
+		if matches!(presence.status.as_deref(), Some("online" | "idle" | "dnd"))
+			&& let Some(activity) = presence.activities.first()
+			&& let Some(user) = state.friend_for_activity(presence.user)
+		{
+			rows.insert(
+				user.id,
+				ActiveFriend {
+					user,
+					activity: Some(activity),
+					voice: None,
+				},
+			);
+		}
+	}
+	for (&id, &voice) in voice {
+		if let Some(user) = state.friend_for_activity(id) {
+			rows.entry(id)
+				.or_insert(ActiveFriend {
+					user,
+					activity: None,
+					voice: None,
+				})
+				.voice = Some(voice);
+		}
+	}
+	let mut rows: Vec<_> = rows.into_values().collect();
+	rows.sort_unstable_by(|a, b| {
+		state
+			.user_display_name(a.user)
+			.cmp(state.user_display_name(b.user))
+			.then(a.user.id.cmp(&b.user.id))
+	});
+	rows
+}
+
+fn voice_activity(state: &State) -> BTreeMap<Id, VoiceActivity> {
+	if !state.gateway_connected {
+		return BTreeMap::new();
+	}
+	let mut voice = BTreeMap::new();
+	for person in profiles::visible_voice_participants(state) {
+		let activity = voice.entry(person.user).or_insert(VoiceActivity::Call);
+		if person.streaming {
+			*activity = VoiceActivity::Streaming;
+		}
+	}
+	voice
+}
+
+fn active_friend_card(
+	ui: &mut egui::Ui,
+	state: &State,
+	row: &ActiveFriend<'_>,
+	height: f32,
+	language: crate::i18n::Language,
+) {
+	let colors = design::palette(ui);
+	let (rect, _) =
+		ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
+	ui.painter().rect_filled(rect, 8, colors.raised);
+	let mut card = ui.new_child(
+		egui::UiBuilder::new()
+			.max_rect(rect.shrink(10.0))
+			.layout(egui::Layout::top_down(egui::Align::Min)),
+	);
+	card.set_clip_rect(rect.intersect(ui.clip_rect()));
+	card.horizontal_top(|ui| {
+		let name = state.user_display_name(row.user);
+		let (avatar, _) = ui.allocate_exact_size(vec2(32.0, 32.0), egui::Sense::hover());
+		design::paint_avatar(ui, name, 32.0, avatar);
+		ui.vertical(|ui| {
+			ui.spacing_mut().item_spacing.y = 1.0;
+			let text = |ui: &mut egui::Ui, label: RichText, tooltip: &str| {
+				ui.add(egui::Label::new(label).truncate().selectable(false))
+					.on_hover_text(tooltip);
+			};
+			text(
+				ui,
+				design::semibold(ui, name, 14.0).color(colors.text_strong),
+				name,
+			);
+			if let Some(activity) = row.activity {
+				let summary = profiles::activity_summary(activity);
+				text(
+					ui,
+					RichText::new(&summary).size(13.0).color(colors.muted),
+					&summary,
+				);
+			}
+			if let Some(voice) = row.voice {
+				let label = language.text(match voice {
+					VoiceActivity::Call => "in-a-call",
+					VoiceActivity::Streaming => "voice-live-badge-streaming",
+				});
+				text(
+					ui,
+					RichText::new(&label).size(13.0).color(colors.muted),
+					&label,
+				);
+			}
+		});
+	});
+}
+
 impl MessagingUi {
 	#[cfg(feature = "demo")]
 	pub fn prepare_friends_sample(&mut self) {
@@ -403,6 +543,60 @@ impl MessagingUi {
 			commands.push(command);
 		}
 	}
+	fn active_now_panel(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &State,
+		voice: &BTreeMap<Id, VoiceActivity>,
+	) {
+		let colors = design::palette(ui);
+		let language = self.language;
+		let rows = active_friends(state, voice);
+		egui::Panel::right("friends-active-now")
+			.resizable(false)
+			.exact_size(ACTIVITY_WIDTH)
+			.frame(egui::Frame::new().inner_margin(egui::Margin::same(16)))
+			.show(ui, |ui| {
+				section_label(
+					ui,
+					design::semibold(ui, language.text("friends-active-now"), 19.0)
+						.color(colors.text_strong),
+				);
+				ui.add_space(12.0);
+				if rows.is_empty() {
+					let key = if current_friend_activity(state)
+						&& !state.startup_warnings.presence
+						&& state.direct_presence_complete()
+						&& (state.demo || state.restricted_users_known())
+					{
+						"friends-no-activity"
+					} else {
+						"friends-activity-unavailable"
+					};
+					ui.add(
+						egui::Label::new(RichText::new(language.text(key)).color(colors.muted))
+							.wrap(),
+					);
+					return;
+				}
+				let row_height =
+					ACTIVITY_ROW.max(3.0 * ui.text_style_height(&egui::TextStyle::Body) + 24.0);
+				self.scroll
+					.attach(
+						ui,
+						"friends-active-now-scroll",
+						egui::ScrollArea::vertical(),
+					)
+					.show_rows(ui, row_height, rows.len(), |ui, range| {
+						for row in &rows[range] {
+							ui.push_id(row.user.id.0, |ui| {
+								active_friend_card(ui, state, row, row_height, language);
+							});
+						}
+					});
+			});
+	}
+
 	/// Draws the Friends page: its tabs with the incoming request count on Pending, the selected
 	/// list and its actions.
 	pub(super) fn friends_page(
@@ -506,7 +700,12 @@ impl MessagingUi {
 			self.friend_requests_page(ui, state, commands);
 			return;
 		}
-		let voice_users = profiles::voice_users(state);
+		let show_activity = matches!(self.friends.tab, Tab::Online | Tab::All)
+			&& ui.available_width() >= ACTIVITY_WIDTH + MIN_FRIEND_LIST_WIDTH;
+		let voice = voice_activity(state);
+		if show_activity {
+			self.active_now_panel(ui, state, &voice);
+		}
 		let mut selected = None;
 		egui::Frame::new()
 			.inner_margin(egui::Margin::symmetric(24, 16))
@@ -733,7 +932,7 @@ impl MessagingUi {
 									ui.spacing_mut().item_spacing.x = 4.0;
 									profiles::voice_badge(
 										ui,
-										restricted.is_none() && voice_users.contains(&user.id),
+										restricted.is_none() && voice.contains_key(&user.id),
 										true,
 									);
 									if let Some(activity) = activities.first() {
@@ -1065,6 +1264,176 @@ mod tests {
 			generation: state.generation,
 			event,
 		});
+	}
+
+	#[test]
+	fn activity_groups_each_friend_and_rechecks_visibility() {
+		let mut state = test_support::friends_demo_state();
+		let voice = voice_activity(&state);
+		assert_eq!(voice.get(&Id(1002)), Some(&VoiceActivity::Streaming));
+		let rows = active_friends(&state, &voice);
+		let casey = rows.iter().find(|row| row.user.id == Id(1002)).unwrap();
+		assert_eq!(casey.voice, Some(VoiceActivity::Streaming));
+		assert!(casey.activity.is_some());
+		assert_eq!(rows.iter().filter(|row| row.user.id == Id(1002)).count(), 1);
+		assert!(rows.iter().any(|row| row.user.id == Id(1004)
+			&& row.activity.is_none()
+			&& row.voice == Some(VoiceActivity::Call)));
+		assert!(!rows.iter().any(|row| row.user.id == Id(1005)));
+
+		use model::permissions as p;
+		let allowed = test_support::permission_snapshot(&state);
+		let mut denied = test_support::permission_snapshot(&state);
+		denied
+			.channels
+			.iter_mut()
+			.find(|channel| channel.id == Id(25))
+			.unwrap()
+			.overwrites = Some(vec![p::Overwrite {
+			id: Id(10),
+			kind: 0,
+			allow: 0,
+			deny: p::VIEW_CHANNEL,
+		}]);
+		state.permissions.replace(denied).unwrap();
+		assert!(state.channel(Id(25)).is_some() && !state.can_view(Id(25)));
+		assert!(!voice_activity(&state).contains_key(&Id(1002)));
+		state.permissions.replace(allowed).unwrap();
+
+		let nonfriend = Id(2);
+		assert!(state.friend(nonfriend).is_none());
+		let demo_activity = state.presence_for(Id(1001)).unwrap().activities.clone();
+		apply(
+			&mut state,
+			Event::DirectPresence(vec![client_core::presence::Update {
+				user: nonfriend,
+				avatar: Patch::Absent,
+				status: Patch::Value("online".into()),
+				custom_status: Patch::Absent,
+				activities: Patch::Value(demo_activity),
+				clients: Patch::Absent,
+			}]),
+		);
+		assert!(!state.presence_for(nonfriend).unwrap().activities.is_empty());
+		assert!(
+			!active_friends(&state, &voice_activity(&state))
+				.iter()
+				.any(|row| row.user.id == nonfriend)
+		);
+
+		let ignored = state.friend(Id(1002)).unwrap().clone();
+		apply(
+			&mut state,
+			Event::UserAction(Relationship::Restriction {
+				user: ignored.id,
+				ignored: Some(true),
+				profile: Some((ignored, "casey.synthetic".into())),
+			}),
+		);
+		assert!(
+			!active_friends(&state, &voice_activity(&state))
+				.iter()
+				.any(|row| row.user.id == Id(1002))
+		);
+
+		let Command::UserAction {
+			action, request, ..
+		} = state.set_user_ignored(Id(1002), false).unwrap()
+		else {
+			panic!("expected an unignore request");
+		};
+		assert_eq!(state.user_ignored(Id(1002)), Some(false));
+		assert!(state.friend_for_activity(Id(1002)).is_none());
+		apply(
+			&mut state,
+			Event::UserAction(Relationship::Written {
+				action,
+				request,
+				result: Err(client_core::auth::Failure::Network),
+			}),
+		);
+		assert!(state.friend_for_activity(Id(1002)).is_none());
+
+		apply(
+			&mut state,
+			Event::DirectPresence(vec![client_core::presence::Update {
+				user: Id(1001),
+				avatar: Patch::Absent,
+				status: Patch::Value("offline".into()),
+				custom_status: Patch::Absent,
+				activities: Patch::Absent,
+				clients: Patch::Absent,
+			}]),
+		);
+		assert!(
+			!active_friends(&state, &voice_activity(&state))
+				.iter()
+				.any(|row| row.user.id == Id(1001))
+		);
+		state.cached_startup = true;
+		assert!(active_friends(&state, &voice_activity(&state)).is_empty());
+		state.cached_startup = false;
+		apply(&mut state, Event::Disconnected);
+		assert!(active_friends(&state, &voice_activity(&state)).is_empty());
+	}
+
+	#[test]
+	fn friends_page_exposes_activity_only_in_wide_overviews() {
+		let language = crate::i18n::Language::English;
+		let title = language.text("friends-active-now");
+		let unavailable = language.text("friends-activity-unavailable");
+		let streaming = language.text("voice-live-badge-streaming");
+		for (width, tab, connected, show_panel) in [
+			(950.0, Tab::Online, true, true),
+			(950.0, Tab::All, false, true),
+			(580.0, Tab::Online, true, false),
+			(950.0, Tab::Pending, true, false),
+		] {
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			design::apply(&ctx);
+			ctx.all_styles_mut(|style| {
+				style
+					.text_styles
+					.get_mut(&egui::TextStyle::Body)
+					.unwrap()
+					.size = 24.0;
+			});
+			let mut view = MessagingUi::default();
+			view.language = language;
+			view.friends.tab = tab;
+			let mut state = test_support::friends_demo_state();
+			if !connected {
+				apply(&mut state, Event::Disconnected);
+			}
+			let mut commands = Vec::new();
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						vec2(width, 640.0),
+					)),
+					..Default::default()
+				},
+				|ui| view.friends_page(ui, &mut state, &mut commands),
+			);
+			let nodes = output
+				.platform_output
+				.accesskit_update
+				.take()
+				.unwrap()
+				.nodes;
+			output.drop_without_applying_deltas();
+			let shown = |text: &str| {
+				nodes
+					.iter()
+					.any(|(_, node)| node.label().or_else(|| node.value()) == Some(text))
+			};
+			assert_eq!(shown(&title), show_panel);
+			assert_eq!(shown(&unavailable), show_panel && !connected);
+			assert_eq!(shown(&streaming), show_panel && connected);
+			assert!(commands.is_empty());
+		}
 	}
 
 	// Keep the pre-cache selection algorithm as a behavioral oracle.

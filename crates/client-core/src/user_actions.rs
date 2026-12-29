@@ -792,6 +792,11 @@ impl State {
 			.map(|(user, _)| user)
 			.filter(|user| self.user_blocked(user.id) == Some(false))
 	}
+	/// Activity can reveal retained service data, so optimistic relationship changes do not grant it.
+	pub fn friend_for_activity(&self, user: Id) -> Option<&model::User> {
+		self.friend(user)
+			.filter(|_| self.service_author_excluded(user) == Some(false))
+	}
 	/// Rebuilds the friend map from a snapshot; `None` leaves friends unknown.
 	fn replace_friends(
 		&mut self,
