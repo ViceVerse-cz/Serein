@@ -257,17 +257,18 @@ impl CropDialog {
 		let painter = ui.painter_at(rect);
 		painter.rect_filled(rect, 0, colors.base);
 		painter.image(self.texture.id(), rect, self.framing.uv(), Color32::WHITE);
-		// A ring from the circle out to the corners dims what the avatar's circle hides.
+		// A ring from the circle out to the corners dims what the avatar's circle hides. egui draws
+		// a circle's stroke outside its radius.
 		let radius = edge * 0.5;
 		let ring = radius * (std::f32::consts::SQRT_2 - 1.0) + 1.0;
 		painter.circle_stroke(
 			rect.center(),
-			radius + ring * 0.5,
+			radius,
 			Stroke::new(ring, Color32::from_black_alpha(150)),
 		);
 		painter.circle_stroke(
 			rect.center(),
-			radius - 1.0,
+			radius - 2.0,
 			Stroke::new(2.0, Color32::WHITE),
 		);
 		if response.has_focus() {
