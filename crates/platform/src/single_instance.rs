@@ -399,25 +399,21 @@ mod win {
 				// it with a blocking wait before the caller releases its storage.
 				let _ = unsafe { CancelIoEx(handle, Some(overlapped)) };
 				// SAFETY: the structure stays alive until the wait returns.
-				let _ = unsafe {
-					GetOverlappedResult(handle, overlapped, &mut transferred, true)
-				};
+				let _ = unsafe { GetOverlappedResult(handle, overlapped, &mut transferred, true) };
 				return (false, transferred);
 			}
 			// SAFETY: the structure and event are live; the wait is bounded.
 			let waited = unsafe { WaitForSingleObject(overlapped.hEvent, READ_WAIT_MS) };
 			if waited == WAIT_OBJECT_0 {
 				// SAFETY: the operation completed; retrieving its result is valid.
-				let result = unsafe {
-					GetOverlappedResult(handle, overlapped, &mut transferred, false)
-				};
+				let result =
+					unsafe { GetOverlappedResult(handle, overlapped, &mut transferred, false) };
 				return (result.is_ok(), transferred);
 			}
 			if waited != WAIT_TIMEOUT {
 				// SAFETY: same as above — settle the operation before returning.
-				let result = unsafe {
-					GetOverlappedResult(handle, overlapped, &mut transferred, false)
-				};
+				let result =
+					unsafe { GetOverlappedResult(handle, overlapped, &mut transferred, false) };
 				if result.is_err()
 					&& result.unwrap_err().code()
 						== windows::Win32::Foundation::ERROR_IO_PENDING.to_hresult()
