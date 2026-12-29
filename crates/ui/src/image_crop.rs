@@ -458,11 +458,12 @@ mod tests {
 		click(&ctx, &mut view, &mut state, screen, "Change");
 		let first = view.take_profile_picture_request().unwrap();
 		view.frame_profile_picture(&ctx, first, Ok(Some(source())));
-		// A click on the picture is enough for the arrow keys to move it.
+		// A click on the picture is enough for the arrow keys to move it, even at once: Down has
+		// nowhere to move this one, and must not hand the next key to the zoom slider below.
 		click(&ctx, &mut view, &mut state, screen, "picture");
-		let events = vec![press(Key::ArrowRight)];
-		frame(&ctx, &mut view, &mut state, screen, vec![]);
-		frame(&ctx, &mut view, &mut state, screen, events);
+		for key in [Key::ArrowDown, Key::ArrowRight] {
+			frame(&ctx, &mut view, &mut state, screen, vec![press(key)]);
+		}
 		// The smallest window at 150% zoom. The wheel zooms the picture without scrolling the
 		// dialog, and Apply can still be clicked.
 		let short = vec2(400.0, 347.0);
