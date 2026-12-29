@@ -1842,7 +1842,7 @@ pub fn soundcloud_demo_state() -> State {
 		thumbnail: Some(EmbedMedia {
 			url: Some("https://cdn.example.com/synthetic/mix-cover.jpg".into()),
 			proxy_url: Some(
-				"https://images-ext-1.discordapp.net/external/syntheticmixhash/https/cdn.example.com/synthetic/mix-cover.jpg".into(),
+				"https://images-ext-1.discordapp.net/external/synthetic-mix-hash/https/cdn.example.com/synthetic/mix-cover.jpg".into(),
 			),
 			width: 640,
 			height: 640,
@@ -1851,7 +1851,7 @@ pub fn soundcloud_demo_state() -> State {
 		audio: Some(EmbedMedia {
 			url: Some("https://cdn.example.com/synthetic/synthetic-mix.mp3".into()),
 			proxy_url: Some(
-				"https://media.discordapp.net/external/syntheticmixhash/https/cdn.example.com/synthetic/synthetic-mix.mp3".into(),
+				"https://media.discordapp.net/external/synthetic-mix-hash/https/cdn.example.com/synthetic/synthetic-mix.mp3".into(),
 			),
 			..Default::default()
 		}),
