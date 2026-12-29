@@ -309,7 +309,21 @@ impl CropDialog {
 
 /// Lets a focused widget use the arrow keys instead of moving focus with them.
 fn keep_arrow_keys(ui: &egui::Ui, id: egui::Id) {
+	let pressed = ui.input(|i| {
+		[
+			egui::Key::ArrowUp,
+			egui::Key::ArrowDown,
+			egui::Key::ArrowLeft,
+			egui::Key::ArrowRight,
+		]
+		.into_iter()
+		.any(|key| i.key_pressed(key))
+	});
 	ui.memory_mut(|memory| {
+		// The filter below works from the frame after focus arrives, so stop an earlier move here.
+		if pressed && memory.has_focus(id) {
+			memory.move_focus(egui::FocusDirection::None);
+		}
 		memory.set_focus_lock_filter(
 			id,
 			egui::EventFilter {
