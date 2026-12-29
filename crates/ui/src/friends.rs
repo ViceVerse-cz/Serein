@@ -1399,8 +1399,10 @@ mod tests {
 					.unwrap()
 					.size = 24.0;
 			});
-			let mut view = MessagingUi::default();
-			view.language = language;
+			let mut view = MessagingUi {
+				language,
+				..Default::default()
+			};
 			view.friends.tab = tab;
 			let mut state = test_support::friends_demo_state();
 			if !connected {
