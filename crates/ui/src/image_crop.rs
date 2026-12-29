@@ -5,6 +5,14 @@ use egui::{Pos2, Rect, Vec2, vec2};
 /// Zoom range of the framing: 1 shows the largest square that fits the picture.
 const MAX_ZOOM: f32 = 2.0;
 
+/// A chosen picture waiting to be framed. The encoded bytes are bounded by the picker.
+pub struct CropSource {
+	pub bytes: std::sync::Arc<[u8]>,
+	/// Full size in pixels; `preview` may be smaller.
+	pub size: [u32; 2],
+	pub preview: egui::ColorImage,
+}
+
 /// A square region of a picture, in its own pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Crop {
