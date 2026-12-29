@@ -2140,9 +2140,10 @@ Join/spectate actions and progress timers remain unsupported.
 
 The Friends overview can show Active Now alongside its Online and All lists on
 wide windows. It groups each eligible friend’s primary received activity and
-any membership or streaming status already known from a visible call. Plain
-online status alone does not create a card. The panel adds no presence
-subscriptions, call queries, artwork requests, or stream previews. Cached
+any membership or streaming status already known from a visible server voice
+channel. A private call or plain online status does not create a card. The
+panel adds no presence subscriptions, call queries, artwork requests, or stream
+previews. Cached
 startup data is excluded. Native synthetic fixtures cover the panel; live
 activity coverage remains unverified.
 

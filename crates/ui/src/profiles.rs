@@ -17,13 +17,13 @@ pub(crate) fn voice_users(state: &State) -> std::collections::BTreeSet<Id> {
 		return Default::default();
 	}
 	visible_voice_participants(state)
-		.map(|participant| participant.user)
+		.map(|(_, participant)| participant.user)
 		.collect()
 }
 
 pub(crate) fn visible_voice_participants(
 	state: &State,
-) -> impl Iterator<Item = &client_core::voice::Participant> {
+) -> impl Iterator<Item = (Option<Id>, &client_core::voice::Participant)> {
 	state
 		.voice
 		.roster
@@ -33,13 +33,14 @@ pub(crate) fn visible_voice_participants(
 				&& state.guilds.iter().any(|guild| guild.id == entry.guild)
 				&& state.can_view(entry.channel)
 		})
-		.map(|entry| &entry.participant)
+		.map(|entry| (Some(entry.guild), &entry.participant))
 		.chain(
 			state
 				.voice
 				.dm_call_participants()
 				.filter(|(channel, _)| state.gateway_connected && state.can_view(*channel))
-				.flat_map(|(_, participants)| participants),
+				.flat_map(|(_, participants)| participants)
+				.map(|participant| (None, participant)),
 		)
 		.chain(
 			state
@@ -49,7 +50,8 @@ pub(crate) fn visible_voice_participants(
 				.filter(|call| {
 					state.gateway_connected && call.guild.is_none() && state.can_view(call.channel)
 				})
-				.flat_map(|call| &call.participants),
+				.flat_map(|call| &call.participants)
+				.map(|participant| (None, participant)),
 		)
 }
 

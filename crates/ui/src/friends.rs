@@ -7,7 +7,7 @@ use crate::{
 use client_core::{Command, State};
 use egui::{Color32, RichText, vec2};
 use model::{Id, RichActivity, User};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
 pub(super) struct Friends {
@@ -160,18 +160,21 @@ fn active_friends<'a>(
 	rows
 }
 
-fn voice_activity(state: &State) -> BTreeMap<Id, VoiceActivity> {
-	if !state.gateway_connected {
-		return BTreeMap::new();
-	}
-	let mut voice = BTreeMap::new();
-	for person in profiles::visible_voice_participants(state) {
-		let activity = voice.entry(person.user).or_insert(VoiceActivity::Call);
-		if person.streaming {
-			*activity = VoiceActivity::Streaming;
+fn friend_voice(state: &State, show_activity: bool) -> (BTreeSet<Id>, BTreeMap<Id, VoiceActivity>) {
+	let mut users = BTreeSet::new();
+	let mut activity = BTreeMap::new();
+	if state.gateway_connected {
+		for (guild, person) in profiles::visible_voice_participants(state) {
+			users.insert(person.user);
+			if show_activity && guild.is_some() {
+				let status = activity.entry(person.user).or_insert(VoiceActivity::Call);
+				if person.streaming {
+					*status = VoiceActivity::Streaming;
+				}
+			}
 		}
 	}
-	voice
+	(users, activity)
 }
 
 fn active_friend_card(
@@ -702,7 +705,7 @@ impl MessagingUi {
 		}
 		let show_activity = matches!(self.friends.tab, Tab::Online | Tab::All)
 			&& ui.available_width() >= ACTIVITY_WIDTH + MIN_FRIEND_LIST_WIDTH;
-		let voice = voice_activity(state);
+		let (voice_users, voice) = friend_voice(state, show_activity);
 		if show_activity {
 			self.active_now_panel(ui, state, &voice);
 		}
@@ -932,7 +935,7 @@ impl MessagingUi {
 									ui.spacing_mut().item_spacing.x = 4.0;
 									profiles::voice_badge(
 										ui,
-										restricted.is_none() && voice.contains_key(&user.id),
+										restricted.is_none() && voice_users.contains(&user.id),
 										true,
 									);
 									if let Some(activity) = activities.first() {
@@ -1269,7 +1272,7 @@ mod tests {
 	#[test]
 	fn activity_groups_each_friend_and_rechecks_visibility() {
 		let mut state = test_support::friends_demo_state();
-		let voice = voice_activity(&state);
+		let voice = friend_voice(&state, true).1;
 		assert_eq!(voice.get(&Id(1002)), Some(&VoiceActivity::Streaming));
 		let rows = active_friends(&state, &voice);
 		let casey = rows.iter().find(|row| row.user.id == Id(1002)).unwrap();
@@ -1297,7 +1300,7 @@ mod tests {
 		}]);
 		state.permissions.replace(denied).unwrap();
 		assert!(state.channel(Id(25)).is_some() && !state.can_view(Id(25)));
-		assert!(!voice_activity(&state).contains_key(&Id(1002)));
+		assert!(!friend_voice(&state, true).1.contains_key(&Id(1002)));
 		state.permissions.replace(allowed).unwrap();
 
 		let nonfriend = Id(2);
@@ -1316,7 +1319,7 @@ mod tests {
 		);
 		assert!(!state.presence_for(nonfriend).unwrap().activities.is_empty());
 		assert!(
-			!active_friends(&state, &voice_activity(&state))
+			!active_friends(&state, &friend_voice(&state, true).1)
 				.iter()
 				.any(|row| row.user.id == nonfriend)
 		);
@@ -1331,7 +1334,7 @@ mod tests {
 			}),
 		);
 		assert!(
-			!active_friends(&state, &voice_activity(&state))
+			!active_friends(&state, &friend_voice(&state, true).1)
 				.iter()
 				.any(|row| row.user.id == Id(1002))
 		);
@@ -1366,15 +1369,99 @@ mod tests {
 			}]),
 		);
 		assert!(
-			!active_friends(&state, &voice_activity(&state))
+			!active_friends(&state, &friend_voice(&state, true).1)
 				.iter()
 				.any(|row| row.user.id == Id(1001))
 		);
 		state.cached_startup = true;
-		assert!(active_friends(&state, &voice_activity(&state)).is_empty());
+		assert!(active_friends(&state, &friend_voice(&state, true).1).is_empty());
 		state.cached_startup = false;
 		apply(&mut state, Event::Disconnected);
-		assert!(active_friends(&state, &voice_activity(&state)).is_empty());
+		assert!(active_friends(&state, &friend_voice(&state, true).1).is_empty());
+	}
+
+	#[test]
+	fn active_now_refreshes_while_the_online_list_stays_cached() {
+		let mut state = test_support::friends_demo_state();
+		let user = Id(1001);
+		let mut friends = Friends::default();
+		assert!(friends.sync_list(&state));
+		let epoch = state.direct_presence_epoch();
+		let mut activity = state.presence_for(user).unwrap().activities[0].clone();
+		activity.name = "Synthetic replacement game".into();
+		let replace = |state: &mut State, activities| {
+			apply(
+				state,
+				Event::DirectPresence(vec![client_core::presence::Update {
+					user,
+					avatar: Patch::Absent,
+					status: Patch::Absent,
+					custom_status: Patch::Absent,
+					activities: Patch::Value(activities),
+					clients: Patch::Absent,
+				}]),
+			)
+		};
+
+		replace(&mut state, vec![activity.clone()]);
+		assert_eq!(state.direct_presence_epoch(), epoch);
+		assert!(!friends.sync_list(&state));
+		assert_eq!(
+			active_friends(&state, &friend_voice(&state, true).1)
+				.into_iter()
+				.find(|row| row.user.id == user)
+				.and_then(|row| row.activity),
+			Some(&activity),
+		);
+
+		replace(&mut state, Vec::new());
+		assert_eq!(state.direct_presence_epoch(), epoch);
+		assert!(!friends.sync_list(&state));
+		assert!(
+			!active_friends(&state, &friend_voice(&state, true).1)
+				.iter()
+				.any(|row| row.user.id == user)
+		);
+	}
+
+	#[test]
+	fn private_voice_keeps_the_existing_badge_without_an_activity_card() {
+		let mut state = test_support::friends_demo_state();
+		let channel = Id(22);
+		let friend = state.channel(channel).unwrap().recipients[0].clone();
+		let user = friend.id;
+		apply(
+			&mut state,
+			Event::UserAction(Relationship::Friend {
+				user,
+				friend: true,
+				profile: Some((friend, "existing.synthetic".into())),
+			}),
+		);
+		assert!(state.friend_for_activity(user).is_some());
+		let mut participant = state.voice.roster[0].participant;
+		participant.user = user;
+		state.apply_voice(client_core::voice::Event::Call {
+			channel,
+			ringing: None,
+			participants: Some(vec![participant]),
+			unavailable: false,
+		});
+		assert!(
+			state
+				.voice
+				.dm_participants(channel)
+				.iter()
+				.any(|p| p.user == user)
+		);
+		let (badges, activity) = friend_voice(&state, true);
+		assert!(badges.contains(&user));
+		assert!(!activity.contains_key(&user));
+		assert!(
+			!active_friends(&state, &activity)
+				.iter()
+				.any(|row| row.user.id == user)
+		);
 	}
 
 	#[test]
