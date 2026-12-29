@@ -10,6 +10,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "packaging/**"
+      - "flake.nix"
+      - "flake.lock"
       - ".github/workflows/packaging.yml"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
