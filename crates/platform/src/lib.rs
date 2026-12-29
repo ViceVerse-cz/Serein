@@ -635,6 +635,10 @@ impl LoginView {
 	pub fn crashed(&self) -> bool {
 		false
 	}
+	pub fn failure_detail(&self) -> Option<&'static str> {
+		self.expired()
+			.then_some("Login window timed out before sign-in finished")
+	}
 	pub fn resize(&self, parent: &winit::window::Window) {
 		let _ = self.view.set_bounds(bounds(parent));
 	}

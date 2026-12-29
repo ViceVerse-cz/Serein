@@ -20,6 +20,8 @@ struct Handoff {
 	opened: Instant,
 	closed: Cell<bool>,
 	crashed: Cell<bool>,
+	termination: Cell<Option<&'static str>>,
+	window_closed: Cell<bool>,
 	pending: Cell<bool>,
 	querying: Cell<bool>,
 	delivered: Cell<bool>,
@@ -62,6 +64,42 @@ impl Handoff {
 		self.pending.set(false);
 		self.token.borrow_mut().take();
 	}
+
+	fn terminated(&self, reason: webkit6::WebProcessTerminationReason) {
+		if self.closed.get() {
+			return;
+		}
+		match reason {
+			webkit6::WebProcessTerminationReason::Crashed => {
+				self.crashed.set(true);
+				self.termination.set(Some("WebKit web process crashed"));
+			}
+			webkit6::WebProcessTerminationReason::ExceededMemoryLimit => {
+				self.crashed.set(true);
+				self.termination
+					.set(Some("WebKit web process exceeded its memory limit"));
+			}
+			webkit6::WebProcessTerminationReason::TerminatedByApi => {}
+			_ => {
+				self.crashed.set(true);
+				self.termination
+					.set(Some("WebKit web process ended unexpectedly"));
+			}
+		}
+		self.close();
+	}
+
+	fn failure_detail(&self) -> Option<&'static str> {
+		self.termination.get().or_else(|| {
+			if self.window_closed.get() {
+				Some("Login window closed before sign-in finished")
+			} else if self.opened.elapsed() > LIFETIME {
+				Some("Login window timed out before sign-in finished")
+			} else {
+				None
+			}
+		})
+	}
 }
 
 pub struct LoginView {
@@ -82,13 +120,15 @@ impl LoginView {
 		parent: Arc<winit::window::Window>,
 		wake: impl Fn() + Send + Sync + 'static,
 	) -> Result<Self, Failure> {
+		// WebKit caches its application ID on first use; set it before loading or creating
+		// any WebKit objects so Flatpak 1.16+ accepts the sandboxed web process name.
+		crate::ensure_gtk_application_id();
 		crate::webkit_linux::load().map_err(|error| {
 			eprintln!("Linux login: WebKitGTK 6.0 is unavailable: {error}");
 			Failure::ProtocolAt(client_core::auth::WEBKIT_MISSING)
 		})?;
 		gtk4::init().map_err(|_| Failure::ProtocolAt("Linux login window unavailable"))?;
 		crate::ensure_webkit_locale().map_err(Failure::ProtocolAt)?;
-		crate::ensure_gtk_application_id();
 		let mut random = [0_u8; 32];
 		getrandom::fill(&mut random).map_err(|_| Failure::Protocol)?;
 		let capability = random
@@ -113,6 +153,8 @@ impl LoginView {
 			opened,
 			closed: Cell::new(false),
 			crashed: Cell::new(false),
+			termination: Cell::new(None),
+			window_closed: Cell::new(false),
 			pending: Cell::new(false),
 			querying: Cell::new(false),
 			delivered: Cell::new(false),
@@ -289,6 +331,7 @@ impl LoginView {
 		let notify = wake.clone();
 		window.connect_close_request(move |_| {
 			if let Some(state) = weak_state.upgrade() {
+				state.window_closed.set(true);
 				state.close();
 			}
 			close_cancel.cancel();
@@ -301,10 +344,9 @@ impl LoginView {
 		});
 		let weak_state = Rc::downgrade(&state);
 		let notify = wake.clone();
-		view.connect_web_process_terminated(move |_, _| {
+		view.connect_web_process_terminated(move |_, reason| {
 			if let Some(state) = weak_state.upgrade() {
-				state.crashed.set(true);
-				state.close();
+				state.terminated(reason);
 			}
 			notify();
 		});
@@ -340,6 +382,11 @@ impl LoginView {
 	/// The WebKit web process ended on its own (crash or kill) rather than by timeout or close.
 	pub fn crashed(&self) -> bool {
 		self.state.crashed.get()
+	}
+
+	/// Redacted reason for the sign-in report when the window ends without a token.
+	pub fn failure_detail(&self) -> Option<&'static str> {
+		self.state.failure_detail()
 	}
 
 	pub fn resize(&self, _parent: &winit::window::Window) {}
@@ -442,6 +489,22 @@ fn discord_api_uri(value: &str) -> bool {
 mod tests {
 	use super::*;
 
+	fn handoff(opened: Instant) -> Handoff {
+		Handoff {
+			opened,
+			closed: Cell::new(false),
+			crashed: Cell::new(false),
+			termination: Cell::new(None),
+			window_closed: Cell::new(false),
+			pending: Cell::new(false),
+			querying: Cell::new(false),
+			delivered: Cell::new(false),
+			last_query: Cell::new(opened),
+			token: RefCell::new(None),
+			capability: "a".repeat(64) + ":",
+		}
+	}
+
 	#[test]
 	fn discord_api_uri_requires_the_exact_https_api_origin() {
 		for uri in [
@@ -466,17 +529,7 @@ mod tests {
 	#[test]
 	fn handoff_is_scoped_bounded_single_use_and_closed_before_late_results() {
 		let opened = Instant::now();
-		let mut state = Handoff {
-			opened,
-			closed: Cell::new(false),
-			crashed: Cell::new(false),
-			pending: Cell::new(false),
-			querying: Cell::new(false),
-			delivered: Cell::new(false),
-			last_query: Cell::new(opened),
-			token: RefCell::new(None),
-			capability: "a".repeat(64) + ":",
-		};
+		let mut state = handoff(opened);
 		let valid = state.capability.clone() + &"T".repeat(2048);
 		assert_eq!(valid.len(), 2113);
 		assert!(!state.accept("https://evil.test/", &valid));
@@ -511,5 +564,33 @@ mod tests {
 		assert!(state.token.borrow().is_none());
 		assert!(!state.pending.get());
 		assert!(!state.accept("https://discord.com/login", &valid));
+	}
+
+	#[test]
+	fn web_process_termination_reports_a_redacted_cause_and_ignores_closing_teardown() {
+		let opened = Instant::now();
+		let state = handoff(opened);
+		state.terminated(webkit6::WebProcessTerminationReason::ExceededMemoryLimit);
+		assert!(state.crashed.get());
+		assert_eq!(
+			state.failure_detail(),
+			Some("WebKit web process exceeded its memory limit")
+		);
+
+		let closed = handoff(opened);
+		closed.window_closed.set(true);
+		closed.close();
+		closed.terminated(webkit6::WebProcessTerminationReason::TerminatedByApi);
+		assert!(!closed.crashed.get());
+		assert_eq!(
+			closed.failure_detail(),
+			Some("Login window closed before sign-in finished")
+		);
+
+		let timed_out = handoff(opened - LIFETIME - Duration::from_secs(1));
+		assert_eq!(
+			timed_out.failure_detail(),
+			Some("Login window timed out before sign-in finished")
+		);
 	}
 }
