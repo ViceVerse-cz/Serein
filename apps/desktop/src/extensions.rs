@@ -118,8 +118,8 @@ fn replace_with_too_large(result: &mut extensions::FetchResult) {
 	result.error = Some(extensions::FetchError::TooLarge);
 }
 
-/// Runs the plugin. A response within its byte limit can still cost more fuel or memory to
-/// decode than one run has. That is the site's doing, so the plugin is told `too_large` instead
+/// Runs the plugin. A response within its byte limit can still cost more fuel, memory or call
+/// stack (deep nesting) to decode than one run has. That is the site's doing, so the plugin is told `too_large` instead
 /// of failing and being disabled. The failed run had no effect.
 fn invoke_with_response(
 	package: &extensions::Package,
@@ -128,7 +128,7 @@ fn invoke_with_response(
 	let outcome = extensions::invoke(package, invocation);
 	if matches!(
 		outcome,
-		Err(extensions::Error::Fuel | extensions::Error::Memory)
+		Err(extensions::Error::Fuel | extensions::Error::Memory | extensions::Error::Stack)
 	) && let Some(result) = &mut invocation.fetch_result
 		&& result.error.is_none()
 	{

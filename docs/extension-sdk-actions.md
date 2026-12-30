@@ -1255,7 +1255,7 @@ absent, longer than 256 bytes or containing control characters), or an `error`:
 | --- | --- |
 | `unavailable` | The name lookup failed (as it does for a name that does not exist), the connection or exchange failed, or the status was outside 100-599. Also the result while **Settings > Network** uses anything but a direct connection, and always in the offline `--demo` app, which makes no requests. |
 | `timed_out` | No complete response within 20 seconds. |
-| `too_large` | The response exceeded 192 KiB, cost more fuel or memory to decode than one run has, or did not fit the 256 KiB invocation beside the original input and freshly loaded storage. If the input, storage and error answer together no longer fit, for example because the run delivering an earlier response saved more before this one arrived, the response is dropped and the action does not run again for it. |
+| `too_large` | The response exceeded 192 KiB, cost more fuel, memory or call stack to decode than one run has, or did not fit the 256 KiB invocation beside the original input and freshly loaded storage. If the input, storage and error answer together no longer fit, for example because the run delivering an earlier response saved more before this one arrived, the response is dropped and the action does not run again for it. |
 | `not_text` | The response was compressed or not UTF-8. |
 | `blocked` | An undeclared or non-public destination, a lookup that succeeded but returned no addresses or more than 16, an invalid redirect, a `307`/`308` `POST` redirect to another host, or more than 4 redirects. |
 | `cancelled` | 8 requests, or 4 of this plugin's, were already running or waiting. When 16 such answers already wait for delivery, further requests get no result. |

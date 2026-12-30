@@ -1159,6 +1159,12 @@ impl ExtensionUi {
 						== new.cover_image.as_ref().map(Arc::as_ptr))
 		});
 		self.entries = entries;
+		// A plugin that failed or was turned off must not open a result that still waits.
+		self.held.retain(|(panel, _)| {
+			self.entries
+				.iter()
+				.any(|entry| entry.enabled && entry.manifest.id == panel.id)
+		});
 		self.composer_status.retain(|id, _| {
 			self.entries
 				.iter()
@@ -5685,6 +5691,11 @@ mod tests {
 		assert!(shop.result.is_none());
 		shop.release_held(false, &state);
 		assert_eq!(shown(&shop).as_deref(), Some("First"));
+		// A result still waiting goes when its plugin is no longer enabled.
+		shop.present_response(id(), run("3"), again.clone(), output("Third"), None, &state);
+		assert_eq!(shop.held.len(), 1);
+		shop.set_entries(Vec::new());
+		assert!(shop.held.is_empty());
 		// On a settings page, the page's late answer and a newer click's answer both show.
 		let page = |action: &str| Invocation {
 			action: action.into(),
