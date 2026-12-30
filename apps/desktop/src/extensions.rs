@@ -37,7 +37,7 @@ const MAX_ACCOUNTS: usize = 8;
 const MAX_QUEUE: usize = 4;
 
 /// Marks a run whose web responses could not be delivered: the original input and the stored
-/// data no longer fit beside even a `too_large` result. Either the requesting run saved too much,
+/// data no longer fit beside even an error answer. Either the requesting run saved too much,
 /// and then neither its data nor its requests are kept, or the data grew before a response
 /// arrived. The plugin stays enabled; the bridge shows `extensions-ui-web-response-did-not-fit`.
 pub(crate) const RESPONSE_DID_NOT_FIT: &str = "web response did not fit";
