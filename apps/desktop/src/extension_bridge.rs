@@ -952,6 +952,15 @@ impl Bridge {
 							.extensions
 							.notify(ui::design::Level::Warning, message);
 					}
+					if let Some((id, invocation, _)) = pending
+						.as_ref()
+						.and_then(|pending| pending.invocation.as_ref())
+					{
+						let run = RunKey::new(invocation, from_settings);
+						if !self.fetches.owes(id, &run) {
+							messaging.extensions.settle_click(id, &run);
+						}
+					}
 				}
 				Err(error) => {
 					if let Some((id, invocation, context)) = pending
@@ -1723,6 +1732,10 @@ impl Bridge {
 						} else {
 							"extensions-ui-result-discarded-access"
 						}));
+				}
+				let run = RunKey::new(&invocation, from_settings);
+				if !self.fetches.owes(&done.id, &run) {
+					messaging.extensions.settle_click(&done.id, &run);
 				}
 				continue;
 			}

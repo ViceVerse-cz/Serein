@@ -1279,7 +1279,7 @@ window or settings page that was waiting says so. Access changes are broad: a
 permission change, a channel or thread created, changed or removed in any server, or
 a brief disconnect discards every plugin's outstanding requests, and the app shows a
 notice when no window was waiting. A result that arrives while another plugin window
-or Settings is open waits, at most four at once, and opens when they close; a
+or Settings is open waits and opens when they close; past four, the oldest is lost; a
 settings page shows only its latest run. The second run also needs the
 original input plus freshly loaded storage to fit in 256 KiB beside the result.
 When the first run's input and the storage in place after it, newly saved or already

@@ -144,11 +144,12 @@ impl<C: Send + 'static> Fetcher<C> {
 	) -> usize {
 		let mut admitted = 0;
 		for request in requests {
-			// One slow plugin cannot take every slot.
+			// One slow plugin cannot take every slot. Cancelled requests that have not stopped yet
+			// only count toward `held`, so a replaced run does not refuse the one replacing it.
 			let mine = self
 				.plugins
 				.get(id)
-				.map_or(0, |groups| groups.values().map(|group| group.running).sum())
+				.map_or(0, |groups| groups.values().map(|group| group.owed).sum())
 				+ self
 					.ready
 					.iter()
@@ -681,6 +682,27 @@ mod tests {
 		assert_eq!(delivered[0].result.error, Some(FetchError::Blocked));
 		assert_eq!(fetcher.held, 0);
 		assert!(fetcher.plugins.is_empty());
+		// A cancelled run leaves the plugin's whole share to the run replacing it at once.
+		fetcher.start(
+			"other",
+			&run(),
+			&[],
+			urls(extensions::MAX_FETCHES),
+			|| (),
+			wake.clone(),
+		);
+		fetcher.cancel("other");
+		fetcher.start(
+			"other",
+			&run(),
+			&[],
+			urls(extensions::MAX_FETCHES),
+			|| (),
+			wake.clone(),
+		);
+		assert!(fetcher.ready.is_empty());
+		let delivered = drain(&mut fetcher, &runtime, &woken);
+		assert_eq!(delivered.len(), extensions::MAX_FETCHES);
 		// Cancelling one settings page load leaves the same action's newer load alone.
 		let page = |load| Group {
 			action: "page".into(),

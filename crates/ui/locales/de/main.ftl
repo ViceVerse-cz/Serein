@@ -1164,7 +1164,7 @@ extensions-ui-web-requests-busy = Zu viele Webanfragen warten. Versuchen Sie es 
 # Context: web requests
 extensions-ui-chosen-message-deleted = Ergebnis verworfen, weil die Nachricht gelöscht wurde.
 # Context: web requests
-extensions-ui-web-result-ready = { $name } hat ein Ergebnis. Es wird geöffnet, sobald du die anderen Fenster schließt.
+extensions-ui-web-result-ready = { $name } hat ein Ergebnis. Es wird geöffnet, sobald die anderen Fenster geschlossen sind.
 
 ## crates/ui/src/fonts.rs
 # Context: show

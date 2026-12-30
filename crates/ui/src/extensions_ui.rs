@@ -2015,13 +2015,18 @@ impl ExtensionUi {
 			self.present_output(id, invocation, context, output, state);
 			return;
 		}
+		// A later answer of a run already waiting takes its place without telling the user again.
+		let told = self
+			.held
+			.iter()
+			.any(|(panel, told)| *told && panel.id == id && panel.key == key);
 		self.held
 			.retain(|(panel, _)| panel.id != id || panel.key != key);
 		if self.held.len() >= MAX_HELD_RESULTS {
 			self.held.pop_front();
 		}
 		self.held
-			.push_back((result_panel(id, invocation, context, output, key), false));
+			.push_back((result_panel(id, invocation, context, output, key), told));
 	}
 	/// Opens the oldest waiting result once no other plugin window or app Settings is open;
 	/// until then, says once that it waits.
@@ -5639,8 +5644,17 @@ mod tests {
 			None,
 			&state,
 		);
-		shop.present_response(id(), run("2"), context, output("Second"), None, &state);
+		shop.present_response(
+			id(),
+			run("2"),
+			context.clone(),
+			output("Second"),
+			None,
+			&state,
+		);
 		shop.release_held(false, &state);
+		// Another answer of the waiting run replaces it without a second notice.
+		shop.present_response(id(), run("1"), context, output("First"), None, &state);
 		shop.release_held(false, &state);
 		assert_eq!(shown(&shop).as_deref(), Some("Second"));
 		assert_eq!(shop.notices.len(), 1);
