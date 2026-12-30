@@ -19,9 +19,10 @@ release. Catalog review and hashes do not eliminate host/runtime vulnerabilities
 or protect against a compromised catalog maintainer. Local extension data is
 unencrypted; same-user filesystem tampering is outside the Wasm sandbox.
 The Preview `network` capability is the one way a plugin can send granted data to a
-non-Discord host without a confirmation each time: the host sends HTTPS requests only to the exact hosts the manifest
-lists and the consent dialog shows, never to Discord. Every resolved address must be
-public and is pinned, each redirect is checked again, and no cookies or Discord
+non-Discord host without a confirmation each time: the host sends HTTPS requests only
+to the exact hosts the manifest lists and the consent dialog shows. A manifest cannot
+list the [Discord domains named in the SDK docs](extension-sdk-actions.md#web-requests-preview).
+Every resolved address must be public and is pinned, each redirect is checked again, and no cookies or Discord
 credentials are attached. Requests are refused unless Settings > Network uses a direct
 connection, so a chosen proxy is never skipped. A declared host still receives whatever
 the plugin sends it, including granted drafts and messages, and the user's IP address;

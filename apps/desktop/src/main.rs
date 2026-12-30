@@ -6364,11 +6364,14 @@ impl Desktop {
 			}
 			if event.generation == self.state.generation {
 				match &event.event {
-					Event::Delete { channel, id } => self
-						.extensions
-						.messages_deleted(*channel, std::slice::from_ref(id)),
+					Event::Delete { channel, id } => self.extensions.messages_deleted(
+						&mut self.messaging,
+						*channel,
+						std::slice::from_ref(id),
+					),
 					Event::DeleteBulk { channel, ids } => {
-						self.extensions.messages_deleted(*channel, ids)
+						self.extensions
+							.messages_deleted(&mut self.messaging, *channel, ids)
 					}
 					_ => {}
 				}
@@ -6409,7 +6412,8 @@ impl Desktop {
 			if let Some(&(channel, _)) = deleted_replies.first() {
 				full_window = true;
 				let ids: Vec<_> = deleted_replies.into_iter().map(|(_, id)| id).collect();
-				self.extensions.messages_deleted(channel, &ids);
+				self.extensions
+					.messages_deleted(&mut self.messaging, channel, &ids);
 				self.messaging.messages_deleted(ctx, channel, &ids);
 				self.delete_cached_ids(channel, ids);
 			}

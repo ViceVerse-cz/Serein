@@ -809,6 +809,9 @@ pub struct ExtensionUi {
 	/// Web responses' results waiting for other windows to close, oldest first, each marked
 	/// once the user was told.
 	held: std::collections::VecDeque<(ResultPanel, bool)>,
+	/// The run whose window last closed because the conversation or draft changed; the user was
+	/// told then, so its late web responses are dropped without another notice.
+	told: Option<(String, RunKey)>,
 	details: Option<String>,
 	error: Option<String>,
 	composer_status: BTreeMap<String, String>,
@@ -1975,6 +1978,12 @@ impl ExtensionUi {
 				&& view.page.as_deref() == Some(key.action.as_str())
 		})
 	}
+	/// Whether run `key` came from the last click in plugin `id`'s result window.
+	pub fn clicked(&self, id: &str, key: &RunKey) -> bool {
+		self.result
+			.as_ref()
+			.is_some_and(|result| result.id == id && result.clicked.as_ref() == Some(key))
+	}
 	/// Forgets the click in plugin `id`'s result window that started run `key`, now finished.
 	pub fn settle_click(&mut self, id: &str, key: &RunKey) {
 		if let Some(result) = self.result.as_mut().filter(|result| result.id == id)
@@ -2045,7 +2054,29 @@ impl ExtensionUi {
 		}
 		self.held.push_back((panel, told));
 	}
-	/// Opens the oldest waiting result once no other plugin window or app Settings is open;
+	/// Whether the user was already told that run `key` lost its result; asking forgets it.
+	pub fn take_told(&mut self, id: &str, key: &RunKey) -> bool {
+		self.told
+			.take_if(|(plugin, run)| plugin == id && run == key)
+			.is_some()
+	}
+	/// Drops the results still waiting for a window that `stop` selects by plugin, run and the
+	/// input that produced them, without its storage and app data. Returns the dropped runs.
+	pub fn drop_held(
+		&mut self,
+		stop: impl Fn(&str, &RunKey, &Invocation) -> bool,
+	) -> Vec<(String, RunKey)> {
+		let mut dropped = Vec::new();
+		self.held.retain(|(panel, _)| {
+			let drop = stop(&panel.id, &panel.key, &panel.invocation);
+			if drop {
+				dropped.push((panel.id.clone(), panel.key.clone()));
+			}
+			!drop
+		});
+		dropped
+	}
+	/// Opens the oldest waiting result once no other plugin window or settings screen is open;
 	/// until then, says once that it waits.
 	pub(crate) fn release_held(&mut self, app_settings: bool, state: &State) {
 		if self.held.is_empty() {
@@ -2092,7 +2123,16 @@ impl ExtensionUi {
 		state: &State,
 	) {
 		let key = RunKey::new(&invocation, self.settings_load(&id));
-		self.show_panel(result_panel(id, invocation, context, output, key), state);
+		// A click made while this run still worked keeps its claim on the window.
+		let newer = self
+			.result
+			.as_ref()
+			.filter(|result| result.id == id)
+			.and_then(|result| result.clicked.clone())
+			.filter(|newer| *newer != key);
+		let mut panel = result_panel(id, invocation, context, output, key);
+		panel.clicked = newer;
+		self.show_panel(panel, state);
 	}
 	fn show_panel(&mut self, panel: ResultPanel, state: &State) {
 		if !panel.context.is_current(state) {
@@ -4308,6 +4348,7 @@ impl ExtensionUi {
 				design::Level::Warning,
 				crate::i18n::translate("extensions-ui-result-discarded"),
 			);
+			self.told = Some((result.id, result.clicked.unwrap_or(result.key)));
 			return None;
 		}
 		let mut applied = false;
@@ -5691,8 +5732,23 @@ mod tests {
 		assert!(shop.result.is_none());
 		shop.release_held(false, &state);
 		assert_eq!(shown(&shop).as_deref(), Some("First"));
-		// A result still waiting goes when its plugin is no longer enabled.
-		shop.present_response(id(), run("3"), again.clone(), output("Third"), None, &state);
+		// A result still waiting goes when the same thing runs again, or when its plugin is no
+		// longer enabled.
+		for message in ["3", "4"] {
+			shop.present_response(
+				id(),
+				run(message),
+				again.clone(),
+				output("Late"),
+				None,
+				&state,
+			);
+		}
+		let third = RunKey::new(&run("3"), None);
+		assert_eq!(
+			shop.drop_held(|_, key, _| *key == third),
+			[(id(), third.clone())]
+		);
 		assert_eq!(shop.held.len(), 1);
 		shop.set_entries(Vec::new());
 		assert!(shop.held.is_empty());
@@ -5719,6 +5775,9 @@ mod tests {
 			&state,
 		);
 		assert_eq!(shown(&shop).as_deref(), Some("Page"));
+		// So does the click's answer after a slower earlier button finished.
+		shop.present_output(id(), page("slow"), again.clone(), output("Slow"), &state);
+		assert_eq!(shown(&shop).as_deref(), Some("Slow"));
 		// A second answer of the click's run that only saved something does not blank the first.
 		for output in [output("Click"), Output::default()] {
 			shop.present_response(id(), page("click"), again.clone(), output, Some(5), &state);

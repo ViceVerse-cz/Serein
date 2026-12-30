@@ -291,7 +291,7 @@ impl<C: Send + 'static> Fetcher<C> {
 		let running = self.plugins.iter().flat_map(|(id, groups)| {
 			groups
 				.iter()
-				.filter(|(_, running)| running.access_bound)
+				.filter(|(_, running)| running.owed > 0 && running.access_bound)
 				.map(move |(group, _)| (id.clone(), group.clone()))
 		});
 		let ready = self

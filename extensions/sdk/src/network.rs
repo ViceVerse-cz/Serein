@@ -6,6 +6,7 @@
 //! changes and the input held app data or a chosen message, when the
 //! chosen message is deleted (an edit does not discard it), when the settings page that asked
 //! is left, when the same action runs again, or when too many answers are already waiting.
+//! The site may still have received the request.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
