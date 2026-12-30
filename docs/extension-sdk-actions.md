@@ -1272,26 +1272,36 @@ Large JSON is costly to decode: dense JSON can use up a run's 10,000,000 fuel fr
 40 KiB, long before the byte limit, and then arrives as `too_large`. Ask the service for
 only the fields you need.
 
-Every request gets exactly one result unless, before it is delivered, the plugin
-is disabled, replaced or removed, the account or the user's access changes, the
-conversation or draft the action ran on changes, the chosen message is deleted (in
-any channel; an edit does not count), the
-user leaves the settings page that asked, the user runs the same action again (for a
-message or an interface row, on the same one), or 16 immediate `cancelled` answers are
-already waiting. Then the result is discarded and the action does not run; a result
-window or settings page that was waiting says so, and otherwise the app shows a notice. Access changes are broad: a
-permission change, a channel or thread created, changed or removed in any server, or
-a brief disconnect. They discard only requests whose input held app data, query
-results, account settings, server folders or a chosen message; requests made from just the draft, form values or
-storage continue. A result that arrives while another plugin window
-or Settings is open waits and opens when they close; past four, the oldest is lost; a
-settings page shows only its latest run. A response's panel replaces the one shown
-(an empty result leaves an earlier answer in place),
-including text typed into it, so avoid inputs in a waiting panel. The second run also needs the
-original input plus freshly loaded storage to fit in 256 KiB beside the result.
-When the first run's input and the storage in place after it, newly saved or already
-there, would leave no room for even an error answer, its whole result is discarded:
-nothing is shown or saved and no request starts. The plugin stays enabled.
+Every request gets exactly one result unless, before it is delivered:
+
+- the plugin is disabled, replaced or removed;
+- the account changes, or access changes while the input held app data, query results,
+  account settings, server folders, a chosen message or a menu target;
+- the conversation or draft the action ran on changes;
+- the chosen message is deleted, in any channel (an edit does not count);
+- the user leaves the settings page that asked;
+- the user runs the same action again (for a message or an interface row, on the same one);
+- 16 immediate `cancelled` answers are already waiting.
+
+Then the result is discarded and the action does not run for it. When access, the
+conversation or draft changed, or the chosen message was deleted, a waiting result window
+or settings page says so, and otherwise the app shows a notice. Leaving the settings page
+or running the action again discards the earlier results without a notice.
+
+An access change is a permission change, a channel or thread created, changed or removed in
+any server, or a brief disconnect. Requests made from just the draft, form values or
+storage continue.
+
+A response's panel replaces the one shown, including text typed into it, so avoid inputs in
+a waiting panel; an empty result leaves an earlier answer in place. Closing a waiting
+window does not cancel its requests: the result opens in a new window when it arrives. A
+result that arrives while another plugin window or Settings is open waits and opens when
+they close; past four, the oldest is lost. A settings page shows only its latest run.
+
+The second run also needs the original input plus freshly loaded storage to fit in 256 KiB
+beside the result. When the first run's input and the storage in place after it, newly
+saved or already there, would leave no room for even an error answer, its whole result is
+discarded: nothing is shown or saved and no request starts. The plugin stays enabled.
 
 ```rust
 use serein_extension_sdk::{FetchRequest, NetworkInvocation, NetworkOutput, Output, serde_json};
