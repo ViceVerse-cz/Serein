@@ -5556,27 +5556,7 @@ impl MessagingUi {
 		}
 		// While a watched share is enlarged, the red action stops watching, as in Discord.
 		let hang_up = {
-			let (rect, response) =
-				row.allocate_exact_size(egui::vec2(HANG_UP, CONTROL_HEIGHT), egui::Sense::click());
 			let enabled = watched.is_some() || !state.demo;
-			let fill = if !enabled {
-				colors.danger.gamma_multiply(0.45)
-			} else if response.hovered() || response.has_focus() {
-				colors.danger.gamma_multiply(0.85)
-			} else {
-				colors.danger
-			};
-			row.painter().rect_filled(rect, 12, fill);
-			crate::icons::paint(
-				row.painter(),
-				if watched.is_some() {
-					crate::icons::Icon::Close
-				} else {
-					crate::icons::Icon::HangUp
-				},
-				egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(22.0)),
-				egui::Color32::WHITE,
-			);
 			let label = if watched.is_some() {
 				crate::i18n::translate("voice-stop-watching")
 			} else {
@@ -5586,7 +5566,17 @@ impl MessagingUi {
 					"voice-call-controls-disconnect"
 				})
 			};
-			response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
+			let response = red_action(
+				&mut row,
+				egui::vec2(HANG_UP, CONTROL_HEIGHT),
+				if watched.is_some() {
+					crate::icons::Icon::Close
+				} else {
+					crate::icons::Icon::HangUp
+				},
+				enabled,
+				&label,
+			);
 			response.on_hover_text(if enabled {
 				label.clone()
 			} else {
@@ -6209,6 +6199,11 @@ impl MessagingUi {
 			Some(guild) => format!("{channel} / {guild}"),
 			None => channel,
 		};
+		// First, so a long name never cuts the time off.
+		let detail = match elapsed_label(call) {
+			Some(elapsed) => format!("{elapsed} · {detail}"),
+			None => detail,
+		};
 		let title = if state.demo && phase != Phase::Failed {
 			"voice-panel-preview"
 		} else if phase == Phase::Failed {
@@ -6269,20 +6264,20 @@ impl MessagingUi {
 					}
 					ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 						ui.spacing_mut().item_spacing.x = 2.0;
-						let leave = ui
-							.add_enabled_ui(!state.demo, |ui| {
-								crate::icons::button(
-									ui,
-									crate::icons::Icon::HangUp,
-									32.0,
-									&crate::i18n::translate_if_key(if phase == Phase::Failed {
-										"voice-voice-card-section-dismiss-call"
-									} else {
-										"voice-voice-card-section-disconnect"
-									}),
-								)
-							})
-							.inner;
+						let label = crate::i18n::translate(if phase == Phase::Failed {
+							"voice-voice-card-section-dismiss-call"
+						} else {
+							"voice-voice-card-section-disconnect"
+						});
+						// The only hang-up button that stays on screen, so it stands out.
+						let leave = red_action(
+							ui,
+							egui::Vec2::splat(40.0),
+							crate::icons::Icon::HangUp,
+							!state.demo,
+							&label,
+						)
+						.on_hover_text(&label);
 						if leave.clicked()
 							&& let Some(command) = state.leave_call()
 						{
@@ -7049,6 +7044,41 @@ fn fullscreen_control(ui: &mut egui::Ui, color: egui::Color32) -> egui::Response
 		)
 	});
 	response.on_hover_text(crate::i18n::translate("voice-view-fullscreen"))
+}
+
+/// Filled red button that ends something: hangs up a call or stops watching a stream.
+fn red_action(
+	ui: &mut egui::Ui,
+	size: egui::Vec2,
+	icon: crate::icons::Icon,
+	enabled: bool,
+	label: &str,
+) -> egui::Response {
+	let danger = design::palette(ui).danger;
+	let (rect, response) = ui.allocate_exact_size(
+		size,
+		if enabled {
+			egui::Sense::click()
+		} else {
+			egui::Sense::hover()
+		},
+	);
+	let fill = if !enabled {
+		danger.gamma_multiply(0.45)
+	} else if response.hovered() || response.has_focus() {
+		danger.gamma_multiply(0.85)
+	} else {
+		danger
+	};
+	ui.painter().rect_filled(rect, size.y * 0.25, fill);
+	crate::icons::paint(
+		ui.painter(),
+		icon,
+		egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(22.0)),
+		egui::Color32::WHITE,
+	);
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+	response
 }
 
 /// Circular filled action (answer/decline) used by the incoming-call banner.
