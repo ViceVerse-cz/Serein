@@ -349,7 +349,6 @@ impl Bridge {
 			self.connection_interrupted = true;
 		}
 	}
-	/// Permission changes retire copied app data and proposals before any further delivery.
 	/// Notes deleted messages in any channel, so work on one of them is dropped.
 	pub fn messages_deleted(&mut self, channel: model::Id, ids: &[model::Id]) {
 		self.forget_unwatched_deletions();
@@ -407,6 +406,7 @@ impl Bridge {
 			}
 		}
 	}
+	/// Permission changes retire copied app data and proposals before any further delivery.
 	pub fn access_changed(&mut self, messaging: &mut ui::MessagingUi) {
 		self.app_context_changed = true;
 		// A waiting web response holds text or app data copied under the old access.
@@ -420,10 +420,9 @@ impl Bridge {
 				.filter(|(_, pending)| pending.invocation.is_some())
 				.map(|(token, _)| *token),
 		);
-		if owed.iter().any(|id| messaging.extensions.awaits_plugin(id)) {
-			messaging
-				.extensions
-				.report_error(ui::i18n::translate("extensions-ui-result-discarded-access"));
+		if !owed.is_empty() {
+			let waiting = owed.iter().any(|id| messaging.extensions.awaits_plugin(id));
+			report_access_loss(messaging, waiting);
 		}
 		self.message_events.clear();
 		let cancelling = self.pending.values().any(|pending| {
@@ -770,6 +769,10 @@ impl Bridge {
 		// Before anything can start a web request or deliver a response.
 		self.fetches.offline = demo;
 		self.fetches.poll(runtime.handle());
+		// A settings page the user left takes no answer, so its requests give their slots back.
+		self.fetches.cancel_where(|id, (_, load)| {
+			load.is_some() && messaging.extensions.settings_load(id) != *load
+		});
 		if self.host.is_none() {
 			let root = if demo {
 				Some(std::env::temp_dir().join("serein-extension-demo"))
@@ -905,6 +908,14 @@ impl Bridge {
 				Err(error) if error == crate::extensions::RESPONSE_DID_NOT_FIT => {
 					// Only this response is lost; the plugin keeps working.
 					let message = ui::i18n::translate("extensions-ui-web-response-did-not-fit");
+					// Nothing of a discarded first run was kept, so its toggle keeps its old state.
+					if let Some((id, invocation, _)) = pending
+						.as_ref()
+						.and_then(|pending| pending.invocation.as_ref())
+						&& invocation.fetch_result.is_none()
+					{
+						messaging.extensions.revert_composer_toggle(id, invocation);
+					}
 					// A response to an earlier settings page load leaves the current page alone.
 					if pending
 						.as_ref()
@@ -1180,11 +1191,8 @@ impl Bridge {
 				}) => {
 					// A run that began under the old access never sends what it copied.
 					if access_stale && !output.fetches.is_empty() {
-						if messaging.extensions.awaits_plugin(&id) {
-							messaging.extensions.report_error(ui::i18n::translate(
-								"extensions-ui-result-discarded-access",
-							));
-						}
+						let waiting = messaging.extensions.awaits_plugin(&id);
+						report_access_loss(messaging, waiting);
 						continue;
 					}
 					if let Some((requested, mut invocation, context)) =
@@ -2279,7 +2287,9 @@ impl Bridge {
 			&& messaging.extensions.awaits_result(id, &invocation.action);
 		let mut fetching = !fetches.is_empty() || invocation.fetch_result.is_some() && !awaited;
 		let mut dropped = false;
+		// Nobody would see the answers for a settings page the user left, so nothing is sent.
 		if !fetches.is_empty()
+			&& !stale_page
 			&& context.is_current(state)
 			&& let Some(installed) = self.installed.iter().find(|entry| entry.manifest.id == id)
 		{
@@ -2545,12 +2555,21 @@ fn chosen_key(input: &Invocation) -> Option<(String, String)> {
 		.map(|reference| (reference.channel_id.clone(), reference.message_id.clone()))
 }
 
-/// The group a request's waiting window or page counts it in: the asking action, plus the
-/// settings page load, so an earlier load's request never keeps a newer load waiting.
-fn fetch_group(action: &str, settings_load: Option<u64>) -> String {
-	match settings_load {
-		Some(load) => format!("{action}#{load}"),
-		None => action.to_owned(),
+/// The group a request's waiting window or page counts it in.
+fn fetch_group(action: &str, settings_load: Option<u64>) -> crate::plugin_fetch::Group {
+	(action.to_owned(), settings_load)
+}
+
+/// Says that an access change discarded web requests: in the window or page `waiting` for them,
+/// or as a notice when none is open.
+fn report_access_loss(messaging: &mut ui::MessagingUi, waiting: bool) {
+	let message = ui::i18n::translate("extensions-ui-result-discarded-access");
+	if waiting {
+		messaging.extensions.report_error(message);
+	} else {
+		messaging
+			.extensions
+			.notify(ui::design::Level::Warning, message);
 	}
 }
 
@@ -3815,5 +3834,59 @@ mod tests {
 		);
 		assert!(bridge.fetches.is_idle());
 		assert!(bridge.fetch_refs.is_empty());
+	}
+
+	/// A settings page run that finishes after the user opened another page sends nothing and
+	/// leaves the page now loading alone.
+	#[test]
+	fn runs_for_a_left_settings_page_start_no_requests() {
+		let (mut bridge, state, _) = message_events_fixture();
+		let mut messaging = ui::MessagingUi::default();
+		let ctx = egui::Context::default();
+		let id = bridge.installed[0].manifest.id.clone();
+		let page = {
+			let action = &mut bridge.installed[0].manifest.actions[0];
+			action.surface = extensions::Surface::Panel;
+			action.id.clone()
+		};
+		bridge.entries(&mut messaging);
+		messaging.extensions.open_settings(&ctx, &state, &id);
+		let left = messaging.extensions.settings_load(&id);
+		assert!(left.is_some());
+		messaging.extensions.requests.clear();
+		messaging.extensions.open_settings(&ctx, &state, &id);
+		assert_ne!(messaging.extensions.settings_load(&id), left);
+		let mut run = |from_settings| {
+			let mut output = extensions::Output {
+				fetches: vec![extensions::FetchRequest {
+					request_id: "r".into(),
+					method: extensions::FetchMethod::Get,
+					url: "https://example.org/".into(),
+					headers: std::collections::BTreeMap::new(),
+					body: None,
+				}],
+				..Default::default()
+			};
+			let invocation = Invocation {
+				action: page.clone(),
+				..Default::default()
+			};
+			bridge.apply_invoked(
+				&ctx,
+				&state,
+				&mut messaging,
+				&id,
+				&mut output,
+				(invocation, ExtensionContext::panel(&state), from_settings),
+			);
+			(
+				bridge.fetches.is_idle(),
+				messaging.extensions.awaits_result(&id, &page),
+			)
+		};
+		assert_eq!(run(left), (true, true));
+		// The current page's own run does start its requests.
+		let current = left.map(|load| load + 1);
+		assert_eq!(run(current), (false, true));
 	}
 }

@@ -1201,7 +1201,6 @@ extensions-ui-toolbar-search-extensions = Tiện ích tìm kiếm
 extensions-ui-toolbar-search-themes = Tìm kiếm chủ đề
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Đang thực hiện hành động cuối cùng của bạn
-# Context: permissions
 # Context: web requests
 extensions-ui-web-response-did-not-fit = Không thể chuyển phản hồi web: dữ liệu đầu vào của thao tác, dữ liệu đã lưu và phản hồi không còn vừa chung trong 256 KiB.
 # Context: web requests

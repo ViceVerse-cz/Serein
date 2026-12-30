@@ -1272,7 +1272,10 @@ conversation or draft the action ran on changes, the chosen message is deleted (
 any channel; an edit does not count), the
 user leaves the settings page that asked, or 16 immediate `cancelled` answers are
 already waiting. Then the result is discarded and the action does not run; a result
-window or settings page that was waiting says so. The second run also needs the
+window or settings page that was waiting says so. Access changes are broad: a
+permission change, a channel or thread created, changed or removed in any server, or
+a brief disconnect discards every plugin's outstanding requests, and the app shows a
+notice when no window was waiting. The second run also needs the
 original input plus freshly loaded storage to fit in 256 KiB beside the result.
 When the first run's input and the storage in place after it, newly saved or already
 there, would leave no room for even an error answer, its whole result is discarded:

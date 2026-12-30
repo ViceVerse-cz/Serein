@@ -434,8 +434,8 @@ requests run as tasks on the existing runtime; at most 8 are running or waiting
 for delivery (4 per plugin), each holding one copy of the requesting action's
 input (at most 256 KiB) and a response of at most 192 KiB, plus at most 16
 immediate `cancelled` answers with their inputs. Disabling, replacing or removing
-the plugin, changing account or access, or a stale conversation or draft
-discards them. An API key a plugin keeps in its storage is unencrypted local
+the plugin, changing account or access, a stale conversation or draft, deleting
+the chosen message or leaving the settings page that asked discards them. An API key a plugin keeps in its storage is unencrypted local
 plugin data like any other.
 
 A result can propose one bounded host action (at most 8 KiB of serialized effects).

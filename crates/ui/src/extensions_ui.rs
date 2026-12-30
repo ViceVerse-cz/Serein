@@ -1521,7 +1521,7 @@ impl ExtensionUi {
 		}
 	}
 	/// Opens `id`'s settings and loads its first page.
-	pub(crate) fn open_settings(&mut self, ctx: &egui::Context, state: &State, id: &str) {
+	pub fn open_settings(&mut self, ctx: &egui::Context, state: &State, id: &str) {
 		let Some(entry) = self.entries.iter().find(|entry| {
 			entry.manifest.id == id
 				&& entry.manifest.kind == ExtensionKind::Plugin

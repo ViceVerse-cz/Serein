@@ -1171,7 +1171,6 @@ extensions-ui-toolbar-search-extensions = Vyhledat rozšíření
 extensions-ui-toolbar-search-themes = Vyhledat motivy
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Zpracovávám poslední akci
-# Context: permissions
 # Context: web requests
 extensions-ui-web-response-did-not-fit = Webovou odpověď nelze doručit: vstup akce, uložená data a odpověď se už společně nevejdou do 256 KiB.
 # Context: web requests

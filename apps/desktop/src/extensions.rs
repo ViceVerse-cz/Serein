@@ -2041,8 +2041,7 @@ mod tests {
 		assert_eq!(invocation.storage.as_deref(), Some("stored state"));
 	}
 
-	/// A web response that no longer fits once stored data is loaded reaches the plugin as
-	/// `too_large` instead of failing, and disabling, the plugin.
+	/// A run whose saved data leaves no room for the longest error answer starts no requests.
 	#[test]
 	fn requests_need_room_for_their_answers_beside_saved_data() {
 		let invocation = Invocation {
@@ -2106,6 +2105,8 @@ mod tests {
 		));
 	}
 
+	/// A web response that no longer fits once stored data is loaded reaches the plugin as
+	/// `too_large` instead of failing, and disabling, the plugin.
 	#[test]
 	fn oversized_web_responses_arrive_as_too_large() {
 		let mut invocation = Invocation {

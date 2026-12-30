@@ -1151,7 +1151,6 @@ extensions-ui-toolbar-search-extensions = Estensioni di ricerca
 extensions-ui-toolbar-search-themes = Cerca temi
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Sto lavorando alla tua ultima azione
-# Context: permissions
 # Context: web requests
 extensions-ui-web-response-did-not-fit = Impossibile consegnare la risposta web: l'input dell'azione, i dati salvati e la risposta non rientrano più insieme in 256 KiB.
 # Context: web requests

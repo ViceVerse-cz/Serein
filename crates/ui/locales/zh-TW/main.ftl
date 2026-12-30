@@ -1159,7 +1159,6 @@ extensions-ui-toolbar-search-extensions = 搜尋擴充功能
 extensions-ui-toolbar-search-themes = 搜尋主題
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = 正在處理你上次的動作
-# Context: permissions
 # Context: web requests
 extensions-ui-web-response-did-not-fit = 無法傳遞網路回應：動作的輸入、已儲存的資料和回應加在一起已無法容納在 256 KiB 內。
 # Context: web requests

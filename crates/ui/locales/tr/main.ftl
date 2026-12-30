@@ -1152,7 +1152,6 @@ extensions-ui-toolbar-search-extensions = Uzantıları ara
 extensions-ui-toolbar-search-themes = Temaları arayın
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Son eyleminiz üzerinde çalışıyorum
-# Context: permissions
 # Context: web requests
 extensions-ui-web-response-did-not-fit = Web yanıtı iletilemedi: Eylemin girdisi, kayıtlı veriler ve yanıt birlikte artık 256 KiB'a sığmıyor.
 # Context: web requests
