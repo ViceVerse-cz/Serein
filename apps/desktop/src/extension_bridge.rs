@@ -408,15 +408,21 @@ impl Bridge {
 	/// Permission changes retire copied app data and proposals before any further delivery.
 	pub fn access_changed(&mut self, messaging: &mut ui::MessagingUi) {
 		self.app_context_changed = true;
-		// A waiting web response holds text or app data copied under the old access.
-		let owed = self.fetches.cancel_all();
+		// Only requests whose input was copied under the old access are lost; delivery checks
+		// the conversation and draft of the others again.
+		let owed = self.fetches.cancel_access_bound();
 		let pending = &self.pending;
 		self.access_stale
 			.retain(|token| pending.contains_key(token));
 		self.access_stale.extend(
 			self.pending
 				.iter()
-				.filter(|(_, pending)| pending.invocation.is_some())
+				.filter(|(_, pending)| {
+					pending
+						.invocation
+						.as_ref()
+						.is_some_and(|(_, input, _)| access_bound(input))
+				})
 				.map(|(token, _)| *token),
 		);
 		if !owed.is_empty() {
@@ -2360,8 +2366,11 @@ impl Bridge {
 				self.fetches
 					.cancel_where(|plugin, earlier| plugin == id && *earlier == run);
 				self.fetches.start(
-					id,
-					&run,
+					crate::plugin_fetch::Asker {
+						id,
+						group: &run,
+						access_bound: access_bound(&invocation),
+					},
 					&installed.manifest.network_hosts,
 					fetches,
 					|| (invocation.clone(), context.clone(), from_settings),
@@ -2619,6 +2628,21 @@ fn shown_signature(event: &MessageEvent) -> Option<(model::Id, u64)> {
 		model::Id(event.message_id.parse().ok()?),
 		signature.finish(),
 	))
+}
+
+/// Whether `input` holds app data, a message or a menu target copied under the user's current
+/// access, unlike the user's own draft, form values and the plugin's storage.
+fn access_bound(input: &Invocation) -> bool {
+	input.app.is_some()
+		|| input.queries.is_some()
+		|| input.messaging_settings.is_some()
+		|| input.guild_folders.is_some()
+		|| input.selected_message.is_some()
+		|| input.selected_message_ref.is_some()
+		|| input.menu_target.is_some()
+		|| input.message_event.is_some()
+		|| input.app_event.is_some()
+		|| input.action_result.is_some()
 }
 
 /// The (channel, message) IDs of the message a message action ran on.
@@ -3905,6 +3929,60 @@ mod tests {
 		assert!(!messaging.extensions.awaits_result(&id, &run));
 		assert!(bridge.fetches.is_idle());
 		assert!(bridge.fetch_refs.is_empty());
+	}
+
+	/// A thread or channel change elsewhere cancels requests holding copied app data or a chosen
+	/// message, and leaves one that only holds the user's draft alone.
+	#[test]
+	fn access_changes_cancel_only_requests_with_copied_data() {
+		let draft = Invocation {
+			action: "run".into(),
+			composer: Some("draft".into()),
+			..Default::default()
+		};
+		let app = Invocation {
+			app: Some(Box::default()),
+			..draft.clone()
+		};
+		let queries = Invocation {
+			queries: Some(Box::default()),
+			..draft.clone()
+		};
+		let message = Invocation {
+			selected_message: Some("text".into()),
+			..draft.clone()
+		};
+		for (invocation, kept) in [
+			(draft, true),
+			(app, false),
+			(queries, false),
+			(message, false),
+		] {
+			let (mut bridge, state, _) = message_events_fixture();
+			let mut messaging = ui::MessagingUi::default();
+			let id = bridge.installed[0].manifest.id.clone();
+			let mut output = extensions::Output {
+				fetches: vec![extensions::FetchRequest {
+					request_id: "r".into(),
+					method: extensions::FetchMethod::Get,
+					url: "https://example.org/".into(),
+					headers: std::collections::BTreeMap::new(),
+					body: None,
+				}],
+				..Default::default()
+			};
+			bridge.apply_invoked(
+				&egui::Context::default(),
+				&state,
+				&mut messaging,
+				&id,
+				&mut output,
+				(invocation, ExtensionContext::panel(&state), None),
+			);
+			assert!(!bridge.fetches.is_idle());
+			bridge.access_changed(&mut messaging);
+			assert_eq!(bridge.fetches.next().is_some(), kept);
+		}
 	}
 
 	/// A settings page run that finishes after the user opened another page sends nothing and

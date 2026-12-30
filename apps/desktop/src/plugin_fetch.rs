@@ -37,6 +37,15 @@ pub struct Finished<C> {
 	pub group: Group,
 	pub context: C,
 	pub result: FetchResult,
+	access_bound: bool,
+}
+
+/// The run asking for requests.
+pub struct Asker<'a> {
+	pub id: &'a str,
+	pub group: &'a Group,
+	/// Whether the run's input holds data copied under the user's current access.
+	pub access_bound: bool,
 }
 
 struct Sent<C> {
@@ -51,6 +60,8 @@ struct Running {
 	running: usize,
 	/// Requests whose results will be delivered.
 	owed: usize,
+	/// Whether an owed request's input holds data copied under the user's current access.
+	access_bound: bool,
 	cancel: watch::Sender<bool>,
 }
 
@@ -61,6 +72,7 @@ impl Running {
 		self.cancel = watch::channel(false).0;
 		self.generation = generation;
 		self.owed = 0;
+		self.access_bound = false;
 	}
 }
 
@@ -130,18 +142,22 @@ impl<C: Send + 'static> Fetcher<C> {
 		}
 	}
 
-	/// Starts `requests` for plugin `id`; each yields exactly one result from [`Fetcher::next`]
-	/// unless the plugin or `group` is cancelled first. `context` is built once per request. Returns how
+	/// Starts `requests` for `asker`; each yields exactly one result from [`Fetcher::next`]
+	/// unless its plugin or group is cancelled first. `context` is built once per request. Returns how
 	/// many requests will get a result; the rest were dropped because too many answers wait.
 	pub fn start(
 		&mut self,
-		id: &str,
-		group: &Group,
+		asker: Asker,
 		hosts: &[String],
 		requests: Vec<FetchRequest>,
 		mut context: impl FnMut() -> C,
 		wake: impl Fn() + Clone + Send + 'static,
 	) -> usize {
+		let Asker {
+			id,
+			group,
+			access_bound,
+		} = asker;
 		let mut admitted = 0;
 		for request in requests {
 			// One slow plugin cannot take every slot. Cancelled requests that have not stopped yet
@@ -172,6 +188,7 @@ impl<C: Send + 'static> Fetcher<C> {
 						group: group.clone(),
 						context: context(),
 						result: failure(&request.request_id, error),
+						access_bound,
 					};
 					self.ready.push_back((finished, false));
 					admitted += 1;
@@ -184,6 +201,7 @@ impl<C: Send + 'static> Fetcher<C> {
 				group: group.clone(),
 				context: context(),
 				result: failure(&request.request_id, FetchError::Cancelled),
+				access_bound,
 			};
 			self.held += 1;
 			let generations = &mut self.generations;
@@ -198,11 +216,13 @@ impl<C: Send + 'static> Fetcher<C> {
 						generation: *generations,
 						running: 0,
 						owed: 0,
+						access_bound: false,
 						cancel: watch::channel(false).0,
 					}
 				});
 			running.running += 1;
 			running.owed += 1;
+			running.access_bound |= access_bound;
 			let mut cancelled = running.cancel.subscribe();
 			let generation = running.generation;
 			let send = self.send.clone();
@@ -257,9 +277,38 @@ impl<C: Send + 'static> Fetcher<C> {
 
 	/// Stops the requests of every plugin and group `stop` selects and discards their results.
 	pub fn cancel_where(&mut self, stop: impl Fn(&str, &Group) -> bool) {
+		self.stop(|id, group, _| stop(id, group));
+	}
+
+	/// Stops every plugin's requests, as when the account changes.
+	pub fn cancel_all(&mut self) {
+		self.stop(|_, _, _| true);
+	}
+
+	/// Stops the runs whose input holds data copied under access that changed, and returns the
+	/// plugins and groups that were still owed a result.
+	pub fn cancel_access_bound(&mut self) -> Vec<(String, Group)> {
+		let running = self.plugins.iter().flat_map(|(id, groups)| {
+			groups
+				.iter()
+				.filter(|(_, running)| running.access_bound)
+				.map(move |(group, _)| (id.clone(), group.clone()))
+		});
+		let ready = self
+			.ready
+			.iter()
+			.filter(|(finished, _)| finished.access_bound)
+			.map(|(finished, _)| (finished.id.clone(), finished.group.clone()));
+		let owed: std::collections::BTreeSet<_> = running.chain(ready).collect();
+		self.stop(|_, _, access_bound| access_bound);
+		owed.into_iter().collect()
+	}
+
+	/// Stops what `stop` selects by plugin, group and whether it is access bound.
+	fn stop(&mut self, stop: impl Fn(&str, &Group, bool) -> bool) {
 		for (id, groups) in &mut self.plugins {
 			for (group, running) in groups {
-				if running.owed > 0 && stop(id, group) {
+				if running.owed > 0 && stop(id, group, running.access_bound) {
 					self.generations += 1;
 					running.cancel(self.generations);
 				}
@@ -267,7 +316,7 @@ impl<C: Send + 'static> Fetcher<C> {
 		}
 		let held = &mut self.held;
 		self.ready.retain(|(finished, counted)| {
-			let keep = !stop(&finished.id, &finished.group);
+			let keep = !stop(&finished.id, &finished.group, finished.access_bound);
 			if !keep && *counted {
 				*held -= 1;
 			}
@@ -290,24 +339,6 @@ impl<C: Send + 'static> Fetcher<C> {
 				.ready
 				.iter()
 				.any(|(finished, _)| finished.id == id && finished.group == *group)
-	}
-
-	/// Stops every plugin's requests, as when the account changes, and returns the plugins and
-	/// groups that were still owed a result.
-	pub fn cancel_all(&mut self) -> Vec<(String, Group)> {
-		let running = self.plugins.iter().flat_map(|(id, groups)| {
-			groups
-				.iter()
-				.filter(|(_, running)| running.owed > 0)
-				.map(move |(group, _)| (id.clone(), group.clone()))
-		});
-		let ready = self
-			.ready
-			.iter()
-			.map(|(finished, _)| (finished.id.clone(), finished.group.clone()));
-		let owed: std::collections::BTreeSet<_> = running.chain(ready).collect();
-		self.cancel_where(|_, _| true);
-		owed.into_iter().collect()
 	}
 
 	/// The next finished result still owed to its plugin, if any. Call only when the result
@@ -554,6 +585,14 @@ mod tests {
 		}
 	}
 
+	fn asker<'a>(id: &'a str, group: &'a Group) -> Asker<'a> {
+		Asker {
+			id,
+			group,
+			access_bound: true,
+		}
+	}
+
 	/// Delivers results as their requests wake the caller, until none is outstanding.
 	fn drain(
 		fetcher: &mut Fetcher<()>,
@@ -644,15 +683,20 @@ mod tests {
 				.collect()
 		};
 		fetcher.start(
-			"busy",
-			&run(),
+			asker("busy", &run()),
 			&[],
 			urls(extensions::MAX_FETCHES + 1),
 			|| (),
 			wake.clone(),
 		);
 		assert_eq!(fetcher.held, extensions::MAX_FETCHES);
-		fetcher.start("other", &run(), &[], urls(MAX_HELD), || (), wake.clone());
+		fetcher.start(
+			asker("other", &run()),
+			&[],
+			urls(MAX_HELD),
+			|| (),
+			wake.clone(),
+		);
 		assert_eq!(fetcher.held, MAX_HELD);
 		let answered: Vec<_> = fetcher
 			.ready
@@ -662,23 +706,29 @@ mod tests {
 		assert_eq!(answered, ["busy", "other", "other", "other", "other"]);
 		// Past the answer limit, requests are dropped and the caller learns it.
 		let room = MAX_ANSWERED - answered.len();
-		let admitted = fetcher.start("other", &run(), &[], urls(room + 1), || (), wake.clone());
+		let admitted = fetcher.start(
+			asker("other", &run()),
+			&[],
+			urls(room + 1),
+			|| (),
+			wake.clone(),
+		);
 		assert_eq!(admitted, room);
 		assert_eq!(
-			fetcher.start("other", &run(), &[], urls(1), || (), wake.clone()),
+			fetcher.start(asker("other", &run()), &[], urls(1), || (), wake.clone()),
 			0
 		);
 		// A waiting window counts only its own group's requests.
 		assert!(fetcher.owes("busy", &run()));
 		assert!(!fetcher.owes("busy", &Group::default()));
 		assert_eq!(
-			fetcher.cancel_all(),
+			fetcher.cancel_access_bound(),
 			[("busy".into(), run()), ("other".into(), run())]
 		);
 		// Nothing is owed any more, even before the cancelled requests return their slots.
-		assert!(fetcher.cancel_all().is_empty());
+		assert!(fetcher.cancel_access_bound().is_empty());
 		assert!(drain(&mut fetcher, &runtime, &woken).is_empty());
-		fetcher.start("other", &run(), &[], urls(1), || (), wake.clone());
+		fetcher.start(asker("other", &run()), &[], urls(1), || (), wake.clone());
 		let delivered = drain(&mut fetcher, &runtime, &woken);
 		assert_eq!(delivered.len(), 1);
 		assert_eq!(delivered[0].result.error, Some(FetchError::Blocked));
@@ -686,8 +736,7 @@ mod tests {
 		assert!(fetcher.plugins.is_empty());
 		// A cancelled run leaves the plugin's whole share to the run replacing it at once.
 		fetcher.start(
-			"other",
-			&run(),
+			asker("other", &run()),
 			&[],
 			urls(extensions::MAX_FETCHES),
 			|| (),
@@ -695,8 +744,7 @@ mod tests {
 		);
 		fetcher.cancel("other");
 		fetcher.start(
-			"other",
-			&run(),
+			asker("other", &run()),
 			&[],
 			urls(extensions::MAX_FETCHES),
 			|| (),
@@ -711,8 +759,8 @@ mod tests {
 			load: Some(load),
 			..Default::default()
 		};
-		fetcher.start("other", &page(1), &[], urls(1), || (), wake.clone());
-		fetcher.start("other", &page(2), &[], urls(1), || (), wake.clone());
+		fetcher.start(asker("other", &page(1)), &[], urls(1), || (), wake.clone());
+		fetcher.start(asker("other", &page(2)), &[], urls(1), || (), wake.clone());
 		fetcher.cancel_where(|_, group| group.load == Some(1));
 		assert!(!fetcher.owes("other", &page(1)));
 		let delivered = drain(&mut fetcher, &runtime, &woken);
@@ -721,7 +769,7 @@ mod tests {
 		assert_eq!(fetcher.held, 0);
 		// The offline demo answers without starting anything.
 		fetcher.offline = true;
-		fetcher.start("other", &run(), &[], urls(1), || (), wake);
+		fetcher.start(asker("other", &run()), &[], urls(1), || (), wake);
 		assert!(fetcher.plugins.is_empty());
 		let offline = fetcher.next().unwrap();
 		assert_eq!(offline.result.error, Some(FetchError::Unavailable));

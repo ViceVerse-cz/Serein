@@ -435,7 +435,8 @@ for delivery (4 per plugin), each holding its request (at most 4 KiB of URL, 64 
 of body and 16 headers of up to 4 KiB, plus a sending copy), one copy of the requesting
 action's input (at most 256 KiB) and a response of at most 192 KiB, plus at most 16
 immediate `cancelled` answers with their inputs. Disabling, replacing or removing
-the plugin, changing account or access, a stale conversation or draft, deleting
+the plugin, changing account, an access change when the input held app data or a
+chosen message, a stale conversation or draft, deleting
 the chosen message, leaving the settings page that asked or running the same
 action again discards them. At most four finished results (256 KiB each, with the input
 that produced them minus stored and app data) wait in memory for other windows to close; past that the oldest is dropped. An API key a plugin keeps in its storage is unencrypted local

@@ -1277,8 +1277,10 @@ message or an interface row, on the same one), or 16 immediate `cancelled` answe
 already waiting. Then the result is discarded and the action does not run; a result
 window or settings page that was waiting says so. Access changes are broad: a
 permission change, a channel or thread created, changed or removed in any server, or
-a brief disconnect discards every plugin's outstanding requests, and the app shows a
-notice when no window was waiting. A result that arrives while another plugin window
+a brief disconnect. They discard only requests whose input held app data, query
+results, account settings, server folders or a chosen message, and the app shows a
+notice when no window was waiting; requests made from just the draft, form values or
+storage continue. A result that arrives while another plugin window
 or Settings is open waits and opens when they close; past four, the oldest is lost; a
 settings page shows only its latest run. A response's panel replaces the one shown
 (an empty result leaves an earlier answer in place),
