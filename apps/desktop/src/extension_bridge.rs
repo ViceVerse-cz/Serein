@@ -223,9 +223,8 @@ pub struct Bridge {
 	/// The interface last handed to the UI, so an unchanged tree is not re-published
 	/// (deep-copied) every frame.
 	published_interface: Option<ui::PluginInterface>,
-	/// Web requests of `network` plugins, each holding the requesting action's input.
-	/// Each request keeps the input to re-run with, its context, and whether a plugin
-	/// settings page load started it.
+	/// Web requests of `network` plugins. Each keeps the input to re-run its action with, the
+	/// context, and the settings page load that started it, if any.
 	fetches: crate::plugin_fetch::Fetcher<(Invocation, ExtensionContext, Option<u64>)>,
 	/// Pending jobs that were running when access changed: their output may not start requests.
 	access_stale: std::collections::BTreeSet<u64>,
@@ -421,7 +420,9 @@ impl Bridge {
 				.map(|(token, _)| *token),
 		);
 		if !owed.is_empty() {
-			let waiting = owed.iter().any(|id| messaging.extensions.awaits_plugin(id));
+			let waiting = owed
+				.iter()
+				.any(|(id, run)| messaging.extensions.awaits_result(id, run));
 			report_access_loss(messaging, waiting);
 		}
 		self.message_events.clear();
@@ -1225,7 +1226,14 @@ impl Bridge {
 				}) => {
 					// A run that began under the old access never sends what it copied.
 					if access_stale && !output.fetches.is_empty() {
-						let waiting = messaging.extensions.awaits_plugin(&id);
+						let waiting = pending
+							.as_ref()
+							.and_then(|pending| pending.invocation.as_ref())
+							.is_some_and(|(id, input, _)| {
+								messaging
+									.extensions
+									.awaits_result(id, &RunKey::new(input, from_settings))
+							});
 						report_access_loss(messaging, waiting);
 						continue;
 					}
@@ -2331,6 +2339,7 @@ impl Bridge {
 			from_settings.is_some() && messaging.extensions.settings_load(id) != from_settings;
 		let run = RunKey::new(&invocation, from_settings);
 		let responding = invocation.fetch_result.is_some();
+		let networked = responding || !fetches.is_empty();
 		let awaited = responding && !stale_page && messaging.extensions.awaits_result(id, &run);
 		let mut fetching = !fetches.is_empty() || invocation.fetch_result.is_some() && !awaited;
 		let mut dropped = false;
@@ -2490,7 +2499,10 @@ impl Bridge {
 			messaging.extensions.close_result(id, &run);
 		}
 		// An empty run whose requests were all dropped has already reported that.
-		let silent_result = stale_page
+		// Without web requests, a run whose settings dialog was closed still opens its result.
+		let left_page =
+			stale_page && (networked || messaging.extensions.settings_load(id).is_some());
+		let silent_result = left_page
 			|| empty
 				&& (dropped
 					|| (in_place || fetching) && !awaited
@@ -3887,9 +3899,10 @@ mod tests {
 			&mut messaging,
 			&id,
 			&mut output,
-			(invocation, context, None),
+			(invocation.clone(), context, None),
 		);
-		assert!(!messaging.extensions.awaits_plugin(&id));
+		let run = RunKey::new(&invocation, None);
+		assert!(!messaging.extensions.awaits_result(&id, &run));
 		assert!(bridge.fetches.is_idle());
 		assert!(bridge.fetch_refs.is_empty());
 	}

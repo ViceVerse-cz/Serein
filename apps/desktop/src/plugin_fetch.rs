@@ -292,23 +292,22 @@ impl<C: Send + 'static> Fetcher<C> {
 				.any(|(finished, _)| finished.id == id && finished.group == *group)
 	}
 
-	/// Stops every plugin's requests, as when the account changes, and returns the plugins
-	/// that were still owed a result.
-	pub fn cancel_all(&mut self) -> Vec<String> {
-		let ids: Vec<_> = self
-			.plugins
+	/// Stops every plugin's requests, as when the account changes, and returns the plugins and
+	/// groups that were still owed a result.
+	pub fn cancel_all(&mut self) -> Vec<(String, Group)> {
+		let running = self.plugins.iter().flat_map(|(id, groups)| {
+			groups
+				.iter()
+				.filter(|(_, running)| running.owed > 0)
+				.map(move |(group, _)| (id.clone(), group.clone()))
+		});
+		let ready = self
+			.ready
 			.iter()
-			.filter(|(_, groups)| groups.values().any(|group| group.owed > 0))
-			.map(|(id, _)| id)
-			.chain(self.ready.iter().map(|(finished, _)| &finished.id))
-			.cloned()
-			.collect::<std::collections::BTreeSet<_>>()
-			.into_iter()
-			.collect();
-		for id in &ids {
-			self.cancel(id);
-		}
-		ids
+			.map(|(finished, _)| (finished.id.clone(), finished.group.clone()));
+		let owed: std::collections::BTreeSet<_> = running.chain(ready).collect();
+		self.cancel_where(|_, _| true);
+		owed.into_iter().collect()
 	}
 
 	/// The next finished result still owed to its plugin, if any. Call only when the result
@@ -672,7 +671,10 @@ mod tests {
 		// A waiting window counts only its own group's requests.
 		assert!(fetcher.owes("busy", &run()));
 		assert!(!fetcher.owes("busy", &Group::default()));
-		assert_eq!(fetcher.cancel_all(), ["busy", "other"]);
+		assert_eq!(
+			fetcher.cancel_all(),
+			[("busy".into(), run()), ("other".into(), run())]
+		);
 		// Nothing is owed any more, even before the cancelled requests return their slots.
 		assert!(fetcher.cancel_all().is_empty());
 		assert!(drain(&mut fetcher, &runtime, &woken).is_empty());

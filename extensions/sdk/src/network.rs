@@ -4,7 +4,7 @@
 //! again with the same input plus `fetch_result`; that run may not start more requests. A result
 //! is discarded when the plugin, account, access, conversation or draft changes first, when the
 //! chosen message is deleted (an edit does not discard it), when the settings page that asked
-//! is left, or when too many answers are already waiting.
+//! is left, when the same action runs again, or when too many answers are already waiting.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -29,7 +29,7 @@ pub enum FetchMethod {
 
 /// One HTTPS request to a host the manifest lists. The host adds no cookies or Discord
 /// credentials; `headers` may carry the plugin's own API key.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FetchRequest {
 	/// Chosen by the plugin, at most 64 bytes, and echoed in the matching [`FetchResult`].
 	pub request_id: String,
@@ -40,6 +40,17 @@ pub struct FetchRequest {
 	/// Not allowed with `GET`.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub body: Option<String>,
+}
+
+/// Leaves out the URL, header values and body, which may carry an API key or the user's text.
+impl std::fmt::Debug for FetchRequest {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.debug_struct("FetchRequest")
+			.field("request_id", &self.request_id)
+			.field("method", &self.method)
+			.field("headers", &self.headers.keys())
+			.finish_non_exhaustive()
+	}
 }
 
 impl FetchRequest {

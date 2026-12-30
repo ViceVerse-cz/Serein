@@ -697,6 +697,8 @@ struct ResultPanel {
 	key: RunKey,
 	/// The run a button in this window started last, until it finishes.
 	clicked: Option<RunKey>,
+	/// Whether a web response produced this content, rather than the run that asked for it.
+	answered: bool,
 }
 
 /// Tells runs of a plugin's actions apart, so a late web response reaches only what waits for
@@ -748,6 +750,7 @@ fn result_panel(
 		values: BTreeMap::new(),
 		key,
 		clicked: None,
+		answered: false,
 	}
 }
 
@@ -1939,7 +1942,8 @@ impl ExtensionUi {
 	/// Closes the result window or ends the loading settings page waiting on plugin `id`'s run
 	/// `key`, as when its result changed things in place.
 	pub fn close_result(&mut self, id: &str, key: &RunKey) {
-		if self.window_awaits(id, key) {
+		// An answer already shown stays; only a window still waiting closes.
+		if self.window_awaits(id, key) && self.result.as_ref().is_some_and(|r| !r.answered) {
 			self.result = None;
 		}
 		if self.page_awaits(id, key)
@@ -1981,14 +1985,6 @@ impl ExtensionUi {
 			.filter(|view| view.id == id && view.page.is_some())
 			.map(|view| view.load)
 	}
-	/// Whether a result window or loading settings page of plugin `id` is open.
-	pub fn awaits_plugin(&self, id: &str) -> bool {
-		self.result.as_ref().is_some_and(|result| result.id == id)
-			|| self
-				.settings_view
-				.as_ref()
-				.is_some_and(|view| view.id == id && view.loading)
-	}
 	/// Whether a result window or loading settings page of plugin `id` waits for run `key`.
 	pub fn awaits_result(&self, id: &str, key: &RunKey) -> bool {
 		self.window_awaits(id, key) || self.page_awaits(id, key)
@@ -2011,31 +2007,37 @@ impl ExtensionUi {
 		if load.is_some() && !clicked && window.is_some_and(|result| result.key != key) {
 			return;
 		}
-		if load.is_some() || clicked || self.awaits_result(&id, &key) {
-			// The page's own late answer must not make a newer click in it lose its result.
-			let newer = window
-				.and_then(|result| result.clicked.clone())
-				.filter(|newer| *newer != key);
-			self.present_output(id, invocation, context, output, state);
-			if let Some(result) = &mut self.result
-				&& newer.is_some()
-			{
-				result.clicked = newer;
-			}
+		// Another of the run's answers with nothing to show leaves the shown one alone.
+		if output.panel.is_empty()
+			&& output.effects.is_empty()
+			&& output.replacement.is_none()
+			&& window.is_some_and(|result| result.answered && result.key == key)
+		{
+			return;
+		}
+		// The page's own late answer must not make a newer click in it lose its result.
+		let newer = window
+			.and_then(|result| result.clicked.clone())
+			.filter(|newer| *newer != key);
+		let direct = load.is_some() || clicked || self.awaits_result(&id, &key);
+		let mut panel = result_panel(id, invocation, context, output, key);
+		panel.answered = true;
+		if direct {
+			panel.clicked = newer;
+			self.show_panel(panel, state);
 			return;
 		}
 		// A later answer of a run already waiting takes its place without telling the user again.
 		let told = self
 			.held
 			.iter()
-			.any(|(panel, told)| *told && panel.id == id && panel.key == key);
+			.any(|(old, told)| *told && old.id == panel.id && old.key == panel.key);
 		self.held
-			.retain(|(panel, _)| panel.id != id || panel.key != key);
+			.retain(|(old, _)| old.id != panel.id || old.key != panel.key);
 		if self.held.len() >= MAX_HELD_RESULTS {
 			self.held.pop_front();
 		}
-		self.held
-			.push_back((result_panel(id, invocation, context, output, key), told));
+		self.held.push_back((panel, told));
 	}
 	/// Opens the oldest waiting result once no other plugin window or app Settings is open;
 	/// until then, says once that it waits.
@@ -5706,8 +5708,12 @@ mod tests {
 			&state,
 		);
 		assert_eq!(shown(&shop).as_deref(), Some("Page"));
-		shop.present_response(id(), page("click"), again, output("Click"), Some(5), &state);
-		assert_eq!(shown(&shop).as_deref(), Some("Click"));
+		// A second answer of the click's run that only saved something does not blank the first.
+		for output in [output("Click"), Output::default()] {
+			shop.present_response(id(), page("click"), again.clone(), output, Some(5), &state);
+			shop.close_result(&id(), &RunKey::new(&page("click"), Some(5)));
+			assert_eq!(shown(&shop).as_deref(), Some("Click"));
+		}
 	}
 
 	/// The composer renders before the bridge clears statuses, so the UI checks the context.
