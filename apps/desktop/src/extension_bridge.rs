@@ -108,6 +108,8 @@ fn parse_rgb_hex(text: &str) -> Option<[u8; 3]> {
 }
 
 const MAX_MESSAGE_EVENTS: usize = 32;
+/// Deleted messages remembered by ID, so a stale search result cannot send their text.
+const MAX_RECENT_DELETIONS: usize = 1024;
 const MAX_MESSAGE_EVENT_BYTES: usize = 64 * 1024;
 const MESSAGE_EVENT_INTERVAL: Duration = Duration::from_millis(100);
 const DRAFT_STATUS_DELAY: Duration = Duration::from_millis(250);
@@ -230,8 +232,6 @@ pub struct Bridge {
 	access_stale: std::collections::BTreeSet<u64>,
 	/// Pending runs the user has started again since; only the newest one may send or answer.
 	superseded: std::collections::BTreeSet<u64>,
-	/// Runs the user was already told lost a result, while more of their responses are due.
-	reported: std::collections::BTreeSet<(String, RunKey)>,
 	/// Chosen messages, as (channel, message) IDs, that outstanding work still runs on: running
 	/// requests per message. Search can choose a message outside the open conversation, whose
 	/// timeline never records its deletion, so the bridge watches deletions of these itself.
@@ -239,6 +239,9 @@ pub struct Bridge {
 	/// Watched chosen messages that were deleted. Kept until no work refers to them, never
 	/// evicted while it does.
 	deleted_messages: std::collections::BTreeSet<(String, String)>,
+	/// The latest deleted messages, as (channel, message), oldest first: search and pins still list
+	/// one deleted before the click, and its text must not leave the device.
+	recent_deletions: VecDeque<(model::Id, model::Id)>,
 	/// Pending jobs a plugin settings page started, with the page load they answer.
 	settings_jobs: BTreeMap<u64, u64>,
 }
@@ -360,6 +363,13 @@ impl Bridge {
 		ids: &[model::Id],
 	) {
 		self.forget_unwatched_deletions(messaging);
+		self.recent_deletions
+			.extend(ids.iter().map(|id| (channel, *id)));
+		let excess = self
+			.recent_deletions
+			.len()
+			.saturating_sub(MAX_RECENT_DELETIONS);
+		self.recent_deletions.drain(..excess);
 		let channel = channel.to_string();
 		for id in ids {
 			let key = (channel.clone(), id.to_string());
@@ -367,8 +377,7 @@ impl Bridge {
 			let dropped = messaging
 				.extensions
 				.drop_held(|_, _, input| chosen_key(input).is_some_and(|chosen| chosen == key));
-			if !dropped.is_empty() {
-				self.reported.extend(dropped);
+			if note_lost(messaging, &dropped) {
 				messaging.extensions.notify(
 					ui::design::Level::Warning,
 					ui::i18n::translate("extensions-ui-chosen-message-deleted"),
@@ -395,6 +404,12 @@ impl Bridge {
 					.is_some_and(|chosen| &chosen == key)
 			})
 	}
+	/// Forgets every watched and deleted message, as when the account changes.
+	fn forget_messages(&mut self) {
+		self.fetch_refs.clear();
+		self.deleted_messages.clear();
+		self.recent_deletions.clear();
+	}
 	/// Drops deletion records nothing refers to any more.
 	fn forget_unwatched_deletions(&mut self, messaging: &ui::MessagingUi) {
 		if self.fetches.is_idle() {
@@ -407,9 +422,15 @@ impl Bridge {
 			.filter(|key| self.watches(messaging, key))
 			.collect();
 	}
-	/// Whether the message `input` ran on was deleted while work on it was outstanding.
+	/// Whether the message `input` ran on was deleted, in any channel, while work on it was
+	/// outstanding or recently before.
 	fn chosen_message_deleted(&self, input: &Invocation) -> bool {
-		chosen_key(input).is_some_and(|key| self.deleted_messages.contains(&key))
+		chosen_key(input).is_some_and(|key| {
+			let recent = |(channel, id): &(model::Id, model::Id)| {
+				key.0.parse() == Ok(channel.0) && key.1.parse() == Ok(id.0)
+			};
+			self.deleted_messages.contains(&key) || self.recent_deletions.iter().any(recent)
+		})
 	}
 	/// Counts `count` more running requests on the chosen message of `input`.
 	fn watch_requests(&mut self, input: &Invocation, count: usize) {
@@ -438,8 +459,7 @@ impl Bridge {
 		messaging
 			.extensions
 			.drop_held(|plugin, earlier, _| plugin == id && earlier == run);
-		messaging.extensions.take_told(id, run);
-		self.reported.remove(&(id.to_owned(), run.clone()));
+		messaging.extensions.forget_lost(id, run);
 		let pending = &self.pending;
 		self.superseded.retain(|token| pending.contains_key(token));
 		let earlier = pending.iter().filter(|(earlier, pending)| {
@@ -513,10 +533,8 @@ impl Bridge {
 	) {
 		let left_page = run.load.is_some() && messaging.extensions.settings_load(id) != run.load;
 		let last = !self.fetches.owes(id, &run);
-		let key = (id.to_owned(), run);
-		let told = messaging.extensions.take_told(id, &key.1) || self.reported.contains(&key);
-		if !left_page && !told {
-			if messaging.extensions.awaits_result(id, &key.1) {
+		if !left_page && messaging.extensions.note_lost(id, &run) {
+			if messaging.extensions.awaits_result(id, &run) {
 				messaging.extensions.report_error(message);
 			} else {
 				messaging
@@ -525,10 +543,8 @@ impl Bridge {
 			}
 		}
 		if last {
-			messaging.extensions.settle_click(id, &key.1);
-			self.reported.remove(&key);
-		} else {
-			self.reported.insert(key);
+			messaging.extensions.settle_click(id, &run);
+			messaging.extensions.forget_lost(id, &run);
 		}
 	}
 	/// Forgets the pending jobs a cancelled plugin host never finishes, except clean-up, and
@@ -572,9 +588,6 @@ impl Bridge {
 				})
 				.map(|(token, _)| *token),
 		);
-		let mut waiting = owed
-			.iter()
-			.any(|(id, run)| messaging.extensions.awaits_result(id, run));
 		let installed = &self.installed;
 		let held = messaging.extensions.drop_held(|id, _, input| {
 			access_bound(input)
@@ -583,15 +596,42 @@ impl Bridge {
 						&& crate::extension_app::uses_app(&entry.manifest.capabilities)
 				})
 		});
-		let mut lost = !held.is_empty() || !owed.is_empty();
-		// A run still working on another of their answers does not say so again.
-		self.reported.extend(owed);
-		self.reported.extend(held);
+		// Runs whose loss the user was already told about do not say so again.
+		let mut lost = false;
+		let mut waiting = false;
+		for (id, run) in &owed {
+			let left_page =
+				run.load.is_some() && messaging.extensions.settings_load(id) != run.load;
+			if !left_page && messaging.extensions.note_lost(id, run) {
+				lost = true;
+				waiting |= messaging.extensions.awaits_result(id, run);
+			}
+		}
+		lost |= note_lost(messaging, &held);
+		// A click not yet handled holds a message copied under the old access; a `network` plugin
+		// could still send its text.
+		let mut clicks = Vec::new();
+		messaging.extensions.requests.retain(|request| {
+			let ExtensionRequest::Invoke { id, invocation, .. } = request else {
+				return true;
+			};
+			// Context-menu actions never send requests, so their clicks stay.
+			let drop = access_bound(invocation)
+				&& invocation.menu_target.is_none()
+				&& installed.iter().any(|entry| {
+					entry.manifest.id == *id
+						&& entry.manifest.capabilities.contains(&Capability::Network)
+				});
+			if drop {
+				clicks.push((id.clone(), RunKey::new(invocation, None)));
+			}
+			!drop
+		});
+		lost |= note_lost(messaging, &clicks);
 		self.message_events.clear();
 		// Cancelled below without an outcome, so a run something waits for, or that prepares a
 		// web response's answer, is reported here.
-		let mut cut_off = false;
-		let mut awaited = false;
+		let mut cut_off = Vec::new();
 		for (token, pending) in &self.pending {
 			let Some((id, input, _)) = &pending.invocation else {
 				continue;
@@ -604,8 +644,9 @@ impl Bridge {
 			let run = RunKey::new(input, load);
 			let waits = messaging.extensions.awaits_result(id, &run)
 				|| messaging.extensions.clicked(id, &run);
-			awaited |= waits;
-			cut_off |= waits || input.fetch_result.is_some() && !left_page;
+			if waits || input.fetch_result.is_some() && !left_page {
+				cut_off.push((id.clone(), run, waits));
+			}
 		}
 		let cancelling = self.pending.values().any(|pending| {
 			pending
@@ -617,10 +658,13 @@ impl Bridge {
 			if let Some(host) = &mut self.host {
 				host.cancel();
 			}
-			let runs = self.drop_pending(messaging);
-			self.reported.extend(runs);
-			lost |= cut_off;
-			waiting |= awaited;
+			self.drop_pending(messaging);
+			for (id, run, waits) in cut_off {
+				if messaging.extensions.note_lost(&id, &run) {
+					lost = true;
+					waiting |= waits;
+				}
+			}
 		}
 		if lost {
 			report_access_loss(messaging, waiting);
@@ -911,6 +955,7 @@ impl Bridge {
 		self.ticks.clear();
 		self.transitions.clear();
 		self.fetches.cancel_all();
+		self.forget_messages();
 		self.pending.retain(|_, pending| pending.cleanup);
 		if let Some(host) = &mut self.host {
 			host.cancel();
@@ -965,7 +1010,7 @@ impl Bridge {
 			// Cancelled requests never report back, so an idle fetcher owes nothing.
 			self.fetch_refs.clear();
 			if self.pending.is_empty() {
-				self.reported.clear();
+				messaging.extensions.forget_all_lost();
 			}
 		}
 		if self.host.is_none() {
@@ -1017,6 +1062,7 @@ impl Bridge {
 			self.installed.clear();
 			self.disabled.clear();
 			messaging.extensions.reset_runtime();
+			self.forget_messages();
 			self.scope = Some(scope);
 			self.submit(
 				Job::Load {
@@ -1046,7 +1092,7 @@ impl Bridge {
 			self.host.as_mut().unwrap().cancel();
 			// The notice below also covers responses these runs are still due.
 			let runs = self.drop_pending(messaging);
-			self.reported.extend(runs);
+			let untold = note_lost(messaging, &runs) || runs.is_empty();
 			self.message_events.clear();
 			self.submit(
 				Job::Load {
@@ -1057,10 +1103,12 @@ impl Bridge {
 				ctx,
 				messaging,
 			);
-			messaging.extensions.notify(
-				ui::design::Level::Warning,
-				"Result discarded because the conversation or draft changed.",
-			);
+			if untold {
+				messaging.extensions.notify(
+					ui::design::Level::Warning,
+					ui::i18n::translate("extensions-ui-result-discarded"),
+				);
+			}
 		}
 		while let Some((token, outcome)) = self.host.as_mut().unwrap().poll() {
 			let pending = self.pending.remove(&token);
@@ -1071,7 +1119,11 @@ impl Bridge {
 				.as_ref()
 				.is_none_or(|p| p.generation != state.generation)
 			{
-				if let Err(error) = outcome {
+				// Whatever dropped the job already reported a response that did not fit. A cancelled
+				// job's own error still shows: a first run cut off may have no other notice.
+				if let Err(error) = outcome
+					&& error != crate::extensions::RESPONSE_DID_NOT_FIT
+				{
 					messaging.extensions.notify(ui::design::Level::Error, error);
 				}
 				continue;
@@ -1795,6 +1847,8 @@ impl Bridge {
 				}
 			}
 		}
+		// Only now, so a click handled above replaces a run before its requests are sent.
+		self.fetches.launch();
 		state.set_preserve_deleted_messages(
 			account.is_some()
 				&& self.installed.iter().any(|entry| {
@@ -2618,8 +2672,8 @@ impl Bridge {
 				}
 			}
 		}
-		// A row click, local preview, message alternative, composer toggle or web request with nothing to
-		// review updates in place instead of opening the result window.
+		// A row click, local preview, message alternative, composer toggle or web request with
+		// nothing to review updates in place instead of opening the result window.
 		let is_toggle = self.installed.iter().any(|entry| {
 			entry.manifest.id == id
 				&& entry
@@ -2643,9 +2697,18 @@ impl Bridge {
 		}
 		// An empty run whose requests were all dropped has already reported that.
 		// Without web requests, a run whose settings dialog was closed still opens its result.
-		let left_page =
-			stale_page && (networked || messaging.extensions.settings_load(id).is_some());
-		// Nothing of a run on a deleted message is shown, not even its waiting panel.
+		let left_page = stale_page && (networked || messaging.extensions.settings_load(id).is_some())
+				// Nor does the waiting panel of a run started elsewhere take over a settings page;
+				// its answer opens once that closes.
+				|| networked
+					&& !responding
+					&& from_settings.is_none()
+					&& messaging.extensions.settings_load(id).is_some();
+		// Nothing of a run on a deleted message is shown: neither its waiting panel nor the private
+		// message its caller would add, which may quote the deleted text.
+		if message_gone || networked && stale_page {
+			output.local_message = None;
+		}
 		let silent_result = left_page
 			|| message_gone
 			|| empty
@@ -2671,7 +2734,7 @@ impl Bridge {
 		}
 		if !more_due {
 			messaging.extensions.settle_click(id, &run);
-			self.reported.remove(&(id.to_owned(), run));
+			messaging.extensions.forget_lost(id, &run);
 		}
 	}
 	fn apply_theme(&self, ctx: &egui::Context) {
@@ -2793,6 +2856,13 @@ fn chosen_key(input: &Invocation) -> Option<(String, String)> {
 		.selected_message_ref
 		.as_ref()
 		.map(|reference| (reference.channel_id.clone(), reference.message_id.clone()))
+}
+
+/// Notes that `runs` lost an answer and returns whether any of them has to say so.
+fn note_lost(messaging: &mut ui::MessagingUi, runs: &[(String, RunKey)]) -> bool {
+	runs.iter().fold(false, |say, (id, run)| {
+		messaging.extensions.note_lost(id, run) || say
+	})
 }
 
 /// Says that an access change discarded web requests: in the window or page `waiting` for them,
@@ -3975,9 +4045,13 @@ mod tests {
 			})),
 			..Default::default()
 		};
-		// No work runs on the message, so its deletion is not kept.
+		let others: Vec<_> = (100..2200).map(model::Id).collect();
+		// No work runs on the message, so its deletion is only known while it is recent.
 		bridge.messages_deleted(&mut messaging, model::Id(7), &[model::Id(9)]);
+		assert!(bridge.chosen_message_deleted(&input));
+		bridge.messages_deleted(&mut messaging, model::Id(7), &others);
 		assert!(!bridge.chosen_message_deleted(&input));
+		assert_eq!(bridge.recent_deletions.len(), MAX_RECENT_DELETIONS);
 		// A run on it is pending: the deletion is kept, also past any number of others,
 		// and a deletion in another channel with the same message ID does not count.
 		let context = ExtensionContext::panel(&State::default());
@@ -3997,7 +4071,6 @@ mod tests {
 		bridge.messages_deleted(&mut messaging, model::Id(8), &[model::Id(9)]);
 		assert!(!bridge.chosen_message_deleted(&input));
 		bridge.messages_deleted(&mut messaging, model::Id(7), &[model::Id(9)]);
-		let others: Vec<_> = (100..2200).map(model::Id).collect();
 		bridge.messages_deleted(&mut messaging, model::Id(7), &others);
 		assert!(bridge.chosen_message_deleted(&input));
 		assert_eq!(bridge.deleted_messages.len(), 1);
@@ -4021,7 +4094,7 @@ mod tests {
 				context: ExtensionContext::panel(&State::default()),
 			});
 		bridge.messages_deleted(&mut messaging, model::Id(7), &[model::Id(9)]);
-		bridge.messages_deleted(&mut messaging, model::Id(7), &[model::Id(10)]);
+		bridge.messages_deleted(&mut messaging, model::Id(7), &others);
 		assert!(bridge.chosen_message_deleted(&input));
 	}
 
@@ -4029,7 +4102,7 @@ mod tests {
 	/// none of its requests, so its text is not sent and no response reruns the action on it.
 	#[test]
 	fn deletion_before_requests_start_keeps_them_from_starting() {
-		for before_click in [false, true] {
+		for (before_click, open) in [(false, false), (true, false), (true, true)] {
 			let (mut bridge, mut state, _) = message_events_fixture();
 			let mut messaging = ui::MessagingUi::default();
 			bridge.entries(&mut messaging);
@@ -4047,24 +4120,25 @@ mod tests {
 			};
 			let context = ExtensionContext::capture(&state, false);
 			assert!(context.is_current(&state));
-			bridge.pending.insert(
-				1,
-				Pending {
-					catalog: false,
-					theme_save: false,
-					generation: state.generation,
-					cleanup: false,
-					reconcile: false,
-					preview: None,
-					invocation: Some((id.clone(), invocation.clone(), context.clone())),
-					tick: None,
-				},
-			);
-			if before_click {
-				// Search still lists the message after the open conversation lost it.
+			if !before_click {
+				bridge.pending.insert(
+					1,
+					Pending {
+						catalog: false,
+						theme_save: false,
+						generation: state.generation,
+						cleanup: false,
+						reconcile: false,
+						preview: None,
+						invocation: Some((id.clone(), invocation.clone(), context.clone())),
+						tick: None,
+					},
+				);
+			}
+			// Search still lists the message after it went, in the open conversation or not.
+			if open {
 				state.timeline.delete(model::Id(9)).unwrap();
 			} else {
-				// The message goes away in another channel before the run returns its requests.
 				bridge.messages_deleted(&mut messaging, model::Id(7), &[model::Id(9)]);
 			}
 			bridge.pending.clear();
@@ -4079,6 +4153,10 @@ mod tests {
 					headers: std::collections::BTreeMap::new(),
 					body: None,
 				}],
+				local_message: Some(extensions::LocalMessage {
+					channel_id: String::new(),
+					content: "Translating: text".into(),
+				}),
 				..Default::default()
 			};
 			bridge.apply_invoked(
@@ -4091,6 +4169,7 @@ mod tests {
 			);
 			let run = RunKey::new(&invocation, None);
 			assert!(!messaging.extensions.awaits_result(&id, &run));
+			assert!(output.local_message.is_none());
 			assert!(bridge.fetches.is_idle());
 			assert!(bridge.fetch_refs.is_empty());
 		}
@@ -4142,11 +4221,23 @@ mod tests {
 				&mut messaging,
 				&id,
 				&mut output,
-				(invocation, ExtensionContext::panel(&state), None),
+				(invocation.clone(), ExtensionContext::panel(&state), None),
 			);
 			assert!(!bridge.fetches.is_idle());
 			bridge.access_changed(&mut messaging);
 			assert_eq!(bridge.fetches.next().is_some(), kept);
+			// So does a click not yet handled, which could still send what it copied.
+			let capabilities = &mut bridge.installed[0].manifest.capabilities;
+			capabilities.clear();
+			capabilities.push(Capability::Network);
+			let click = ExtensionRequest::Invoke {
+				id,
+				invocation,
+				context: ExtensionContext::panel(&state),
+			};
+			messaging.extensions.requests = vec![click];
+			bridge.access_changed(&mut messaging);
+			assert_eq!(!messaging.extensions.requests.is_empty(), kept);
 		}
 	}
 
@@ -4262,27 +4353,25 @@ mod tests {
 		}
 	}
 
-	/// Several lost answers of one run are reported once, not once for each request.
+	/// Several lost answers of one run are reported once, whatever takes each of them: a deleted
+	/// message, lost access or a response that no longer fits.
 	#[test]
 	fn a_run_reports_its_lost_answers_once() {
 		let (mut bridge, state, _) = message_events_fixture();
 		let ctx = egui::Context::default();
 		let id = bridge.installed[0].manifest.id.clone();
-		let action = &mut bridge.installed[0].manifest.actions[0];
-		action.surface = extensions::Surface::Panel;
+		let context = ExtensionContext::panel(&state);
 		let input = Invocation {
-			action: action.id.clone(),
+			action: "translate".into(),
+			selected_message_ref: Some(Box::new(extensions::SelectedMessageRef {
+				channel_id: "7".into(),
+				message_id: "9".into(),
+				author_id: "1".into(),
+				guild_id: None,
+			})),
 			..Default::default()
 		};
-		// A page waiting for the run shows its error in place, so each report is seen.
-		let waiting = |bridge: &Bridge| {
-			let mut messaging = ui::MessagingUi::default();
-			bridge.entries(&mut messaging);
-			messaging.extensions.open_settings(&ctx, &state, &id);
-			messaging
-		};
-		let mut messaging = waiting(&bridge);
-		let load = messaging.extensions.settings_load(&id);
+		let run = RunKey::new(&input, None);
 		let request = |request_id: &str| extensions::FetchRequest {
 			request_id: request_id.into(),
 			method: extensions::FetchMethod::Get,
@@ -4290,29 +4379,46 @@ mod tests {
 			headers: std::collections::BTreeMap::new(),
 			body: None,
 		};
-		let mut output = extensions::Output {
-			fetches: vec![request("a"), request("b")],
-			..Default::default()
-		};
-		let context = ExtensionContext::panel(&state);
-		bridge.apply_invoked(
-			&ctx,
-			&state,
-			&mut messaging,
-			&id,
-			&mut output,
-			(input.clone(), context, load),
-		);
-		for reported in [true, false] {
+		for deleted_first in [false, true] {
+			let mut messaging = ui::MessagingUi::default();
+			bridge.entries(&mut messaging);
+			let mut output = extensions::Output {
+				fetches: vec![request("a"), request("b"), request("c")],
+				..Default::default()
+			};
+			bridge.apply_invoked(
+				&ctx,
+				&state,
+				&mut messaging,
+				&id,
+				&mut output,
+				(input.clone(), context.clone(), None),
+			);
+			messaging.extensions.take_notices();
+			// The first answer waits for a window while the others are still due.
 			assert!(bridge.fetches.next().is_some());
-			let mut messaging = waiting(&bridge);
-			assert_eq!(messaging.extensions.settings_load(&id), load);
-			bridge.report_discarded(&mut messaging, &id, &input, load, false);
-			let run = RunKey::new(&input, load);
-			// The page stops waiting once it shows the error.
-			assert_eq!(messaging.extensions.awaits_result(&id, &run), !reported);
+			messaging.extensions.present_response(
+				id.clone(),
+				input.clone(),
+				context.clone(),
+				extensions::Output::default(),
+				None,
+				&state,
+			);
+			if deleted_first {
+				bridge.messages_deleted(&mut messaging, model::Id(7), &[model::Id(9)]);
+			} else {
+				bridge.report_discarded(&mut messaging, &id, &input, None, false);
+			}
+			assert_eq!(messaging.extensions.take_notices().len(), 1);
+			assert!(bridge.fetches.owes(&id, &run));
+			bridge.access_changed(&mut messaging);
+			assert!(!bridge.fetches.owes(&id, &run));
+			assert!(messaging.extensions.take_notices().is_empty());
+			// The same thing run again starts afresh.
+			bridge.supersede(&mut messaging, &id, &run, 0);
+			assert!(messaging.extensions.note_lost(&id, &run));
 		}
-		assert!(bridge.reported.is_empty());
 	}
 
 	/// A settings page run that finishes after the user opened another page sends nothing and
@@ -4343,8 +4449,16 @@ mod tests {
 			RunKey::new(&input, load)
 		};
 		let current = left.map(|load| load + 1);
-		let mut run = |from_settings| {
+		let mut run = |from_settings: Option<u64>| {
+			let waiting = extensions::Element::Heading {
+				text: "Translating".into(),
+			};
 			let mut output = extensions::Output {
+				panel: from_settings
+					.is_none()
+					.then_some(waiting)
+					.into_iter()
+					.collect(),
 				fetches: vec![extensions::FetchRequest {
 					request_id: "r".into(),
 					method: extensions::FetchMethod::Get,
@@ -4374,12 +4488,14 @@ mod tests {
 			)
 		};
 		assert_eq!(run(left), (true, true));
+		// One started outside settings sends its requests, but its panel does not replace the page.
+		assert_eq!(run(None), (false, true));
 		// The current page's own run does start its requests.
 		assert_eq!(run(current), (false, true));
 		// Running the page's action again replaces the earlier run's requests.
 		assert_eq!(run(current), (false, true));
-		assert!(bridge.fetches.next().is_some());
-		assert!(bridge.fetches.next().is_none());
+		let answers = std::iter::from_fn(|| bridge.fetches.next());
+		assert_eq!(answers.filter(|done| done.group.load == current).count(), 1);
 		// Lost access cancels the page's next run with its app data; the page stops loading.
 		let input = Invocation {
 			action: page.clone(),

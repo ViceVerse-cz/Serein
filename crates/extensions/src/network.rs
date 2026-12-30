@@ -88,7 +88,8 @@ pub struct FetchResult {
 	pub error: Option<FetchError>,
 }
 
-/// Discord's own domains: a plugin never calls Discord, even without the user's login.
+/// Discord's domains a plugin may not declare: it never calls Discord, even without the user's
+/// login. The SDK docs repeat this list.
 const DISCORD_DOMAINS: [&str; 14] = [
 	"dis.gd",
 	"discord-activities.com",
@@ -107,7 +108,7 @@ const DISCORD_DOMAINS: [&str; 14] = [
 ];
 
 /// Whether `host` is a lowercase DNS name with at least two labels, not an address and not
-/// one of Discord's domains.
+/// one of `DISCORD_DOMAINS`.
 pub fn valid_network_host(host: &str) -> bool {
 	!DISCORD_DOMAINS.iter().any(|domain| {
 		host.strip_suffix(domain)

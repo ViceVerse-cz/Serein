@@ -85,6 +85,9 @@ pub(crate) fn trim_extended_input(invocation: &mut Invocation, limit: usize) -> 
 	let fits = |invocation: &Invocation| {
 		serde_json::to_vec(invocation).is_ok_and(|wire| wire.len() <= limit)
 	};
+	if fits(invocation) {
+		return true;
+	}
 	let mut dropped = 0;
 	let mut drop_snapshot = |invocation: &mut Invocation| {
 		match dropped {
@@ -119,8 +122,8 @@ fn replace_with_too_large(result: &mut extensions::FetchResult) {
 }
 
 /// Runs the plugin. A response within its byte limit can still cost more fuel, memory or call
-/// stack (deep nesting) to decode than one run has. That is the site's doing, so the plugin is told `too_large` instead
-/// of failing and being disabled. The failed run had no effect.
+/// stack (deep nesting) to decode than one run has. That is the site's doing, so the plugin is
+/// told `too_large` instead of failing and being disabled. The failed run had no effect.
 fn invoke_with_response(
 	package: &extensions::Package,
 	invocation: &mut Invocation,
@@ -151,7 +154,7 @@ const FETCH_ERRORS: [extensions::FetchError; 6] = [
 
 /// The error whose answer takes the most room.
 fn longest_fetch_error() -> extensions::FetchError {
-	// A new variant fails to compile here until it is listed in `FETCH_ERRORS`.
+	// A new variant fails to compile here; list it in `FETCH_ERRORS` too.
 	match extensions::FetchError::Unavailable {
 		extensions::FetchError::Unavailable
 		| extensions::FetchError::TimedOut

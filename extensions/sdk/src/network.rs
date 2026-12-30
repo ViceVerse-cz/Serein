@@ -5,8 +5,9 @@
 //! is discarded when the plugin, account, conversation or draft changes first, when access
 //! changes and the input held app data or a chosen message, when the
 //! chosen message is deleted (an edit does not discard it), when the settings page that asked
-//! is left, when the same action runs again, or when too many answers are already waiting.
-//! The site may still have received the request.
+//! is left, when the same action runs again, when too many answers are already waiting, when
+//! the input and storage leave no room for an answer, or when the plugin host restarts while
+//! the answer is prepared. The site may still have received the request.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};

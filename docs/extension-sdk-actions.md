@@ -82,7 +82,7 @@ The Rust paths below are relative to `AppOutput`. When using the original
 | `preserve_deleted_messages` / `output.preserve_deleted_messages` | Boolean, default `false`; `deleted_messages` is required for `true`. | Only an `activation` action may enable host retention of already-loaded deleted messages. |
 | `image_sharing` / `output.image_sharing` | Boolean, default `false`; `image_sharing` is required for `true`. | Legacy compatibility field, validated only for an `activation` action with the grant. It no longer changes host behavior: emoji/sticker image fallback is built in. |
 | `effects` / `effects` | Array containing at most one `HostEffect`; its capability is checked separately. | The native result describes the action. It runs only after its **Apply** button is clicked and current access is rechecked. |
-| `fetches` / `NetworkOutput.fetches` | Array of at most 4 `FetchRequest` values with unique `request_id`s; `network` grant and a URL whose host is in `network_hosts`. | Preview. Only `panel`, `composer` and `message` results, and not a result that is itself delivering a response. The requests start at once; each response re-runs the action. The rest of the same result displays as usual, unless the run is already out of date: the chosen message was deleted, access to the copied input changed, the settings page was left or the action was run again; storage it returned is still saved. When the input and the storage in place after this run (what this result saves, or the value already saved when it saves none) would leave no room for an error answer, the whole result is discarded, nothing is saved or started, and the plugin stays enabled. See [Web requests](#web-requests-preview). |
+| `fetches` / `NetworkOutput.fetches` | Array of at most 4 `FetchRequest` values with unique `request_id`s; `network` grant and a URL whose host is in `network_hosts`. | Preview. Only `panel`, `composer` and `message` results, and not a result that is itself delivering a response. The requests start at once; each response re-runs the action. The rest of the same result displays as usual, unless the run is already out of date: the chosen message was deleted, access to the copied input changed, the settings page was left or the action was run again; storage it returned is still saved, and what it sets for the plugin itself, such as its appearance or interface, can still apply. Nor does it display over the plugin's settings if the user opened them meanwhile; the answers open once those close. When the input and the storage in place after this run (what this result saves, or the value already saved when it saves none) would leave no room for an error answer, the whole result is discarded, nothing is saved or started, and the plugin stays enabled. See [Web requests](#web-requests-preview). |
 | `background_effects` / `BackgroundEffectsOutput.background_effects` | Array containing at most one `HostEffect::AppAction`; `background_effects` grant plus the action's own capability. | Only `message_event` and `app_event` results. The action must be `set_server_notifications`, `set_channel_mute`, `set_channel_notifications`, `set_guild_hide_muted` or `set_conversation_muted`; the host applies it on the next frame without an Apply button, rechecks the grant and current access, and drops it if the account or conversation changed. A change that leaves the known setting as it is (including muting an already muted channel or conversation) is skipped, so restating a setting on every event sends no request. At most 16 changes wait at once; more are dropped. A rejected or dropped change is reported in the extension status line. |
 
 `single_open_folder` (Preview) closes the other expanded server folders when toggling
@@ -1279,37 +1279,48 @@ Every request gets exactly one result unless, before it is delivered:
 
 - the plugin is disabled, replaced or removed;
 - the account changes, or access changes while the input held app data, query results,
-  account settings, server folders, a chosen message or a menu target;
+  account settings, server folders or a chosen message;
 - the conversation or draft the action ran on is a different one when the response arrives;
 - the chosen message is deleted, in any channel (an edit does not count); if that happened
-  before the action returned `fetches`, no request is sent at all;
-- the user leaves the settings page that asked;
+  before the action returned `fetches`, no request is sent at all (for a message deleted
+  before the click, in another channel than the open one, only among the last 1,024
+  deletions Serein received);
+- the user leaves the settings page that asked, or it reloads after an applied change;
 - the user runs the same action again (for a message or an interface row, on the same one),
   even while the earlier run still works: that run then sends nothing;
-- 16 immediate `cancelled` answers are already waiting;
+- 16 immediate answers (`cancelled`, or `unavailable` in demo mode) are already waiting;
 - the input, the storage saved meanwhile and even an error answer no longer fit together;
 - the plugin host restarts while it prepares the answer, for example because another plugin
   is disabled at that moment.
 
 Then the result is discarded and the action does not run for it; an answer already being
-prepared, or waiting for other windows to close, is not shown. Discarding a result does not take the request back: the site may
-already have received it. After a conversation or draft change or a deleted message, a
-request under way even finishes, and only its result is dropped. When access
-changed or the chosen message was deleted, a waiting result window or settings page says
-so, and otherwise the app shows a notice. When the conversation or draft changed, a waiting
-result window closes and the app shows a notice. Leaving the settings page
-or running the action again discards the earlier results without a notice.
+prepared, or waiting for other windows to close, is not shown. Discarding a result does
+not take the request back: the site may already have received it. When the chosen
+message is deleted, or the conversation or draft differs from the one the action ran on
+once the response arrives, the request still finishes and only its result is dropped. A
+draft changed and then restored before that counts as unchanged. When access changed or
+the chosen message was deleted, a waiting result window or settings page says so, and
+otherwise the app shows a notice. The window itself stays open with what it showed,
+since it may hold text the user typed. An open result window closes with a notice as
+soon as the conversation or draft changes, even if the draft is restored later. The app
+reports the lost results of one run once. Leaving the settings page or running the
+action again discards the earlier results without a notice, and so does a fifth result
+waiting for other windows with the oldest one. An answer cut off while the plugin host
+prepares it, by an access change or by disabling another plugin, can also show a general
+"cancelled" error.
 
 An access change is any event that can change what the user may see. That includes a
-permission change, a channel or thread created, changed or removed in any server, someone
-joining or leaving a group DM, closing a DM, leaving a server, and a brief disconnect. Requests made from just the draft, form values or
-storage continue.
+permission change, a channel or thread created, changed or removed in any server,
+someone joining or leaving a group DM, closing a DM, leaving a server, and a brief
+disconnect. Requests made from just the draft, form values or storage continue, but a
+plugin with an app capability loses its open windows and waiting results.
 
-A response's panel replaces the one shown, including text typed into it, so avoid inputs in
-a waiting panel; an empty result leaves an earlier answer in place. Closing a waiting
+A response's panel replaces the one shown, including text typed into it, so avoid inputs
+in a waiting panel; an empty result leaves an earlier answer in place. Closing a waiting
 window does not cancel its requests: the result opens in a new window when it arrives. A
 result that arrives while another plugin window, the inbox, or app, server or channel
-settings are open waits and opens when they close; past four, the oldest is lost. A settings page shows only its latest run.
+settings are open waits and opens when they close; past four, the oldest is lost. A
+settings page shows only its latest run.
 
 The second run also needs the original input plus freshly loaded storage to fit in 256 KiB
 beside the result. When the first run's input and the storage in place after it, newly

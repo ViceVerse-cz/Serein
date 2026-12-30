@@ -10,6 +10,8 @@
 //! uses anything but a direct connection.
 use std::{
 	collections::{BTreeMap, VecDeque},
+	future::Future,
+	pin::Pin,
 	sync::mpsc,
 	time::Duration,
 };
@@ -80,6 +82,8 @@ pub struct Fetcher<C> {
 	send: mpsc::Sender<Sent<C>>,
 	receive: mpsc::Receiver<Sent<C>>,
 	runtime: Option<tokio::runtime::Handle>,
+	/// Admitted requests that [`Fetcher::launch`] has not let onto the network yet.
+	queued: Vec<Pin<Box<dyn Future<Output = ()> + Send>>>,
 	/// Results ready for delivery, each marked when it holds one of the `held` slots, which
 	/// also count running requests.
 	ready: VecDeque<(Finished<C>, bool)>,
@@ -99,6 +103,7 @@ impl<C> Default for Fetcher<C> {
 			send,
 			receive,
 			runtime: None,
+			queued: Vec::new(),
 			ready: VecDeque::new(),
 			held: 0,
 			plugins: BTreeMap::new(),
@@ -142,9 +147,10 @@ impl<C: Send + 'static> Fetcher<C> {
 		}
 	}
 
-	/// Starts `requests` for `asker`; each yields exactly one result from [`Fetcher::next`]
-	/// unless its plugin or group is cancelled first. `context` is built once per request. Returns how
-	/// many requests will get a result; the rest were dropped because too many answers wait.
+	/// Admits `requests` for `asker`, to be sent by [`Fetcher::launch`]; each yields exactly one
+	/// result from [`Fetcher::next`] unless its plugin or group is cancelled first. `context` is
+	/// built once per request. Returns how many requests will get a result; the rest were
+	/// dropped because too many answers wait.
 	pub fn start(
 		&mut self,
 		asker: Asker,
@@ -171,10 +177,11 @@ impl<C: Send + 'static> Fetcher<C> {
 					.iter()
 					.filter(|(finished, counted)| *counted && finished.id == id)
 					.count();
-			let runtime = self.runtime.clone().filter(|_| {
-				!self.offline && self.held < MAX_HELD && mine < extensions::MAX_FETCHES
-			});
-			let Some(runtime) = runtime else {
+			let free = self.runtime.is_some()
+				&& !self.offline
+				&& self.held < MAX_HELD
+				&& mine < extensions::MAX_FETCHES;
+			if !free {
 				// Answered at once and not held, so a burst cannot grow memory without bound.
 				let answered = self.ready.iter().filter(|(_, counted)| !counted).count();
 				if answered < MAX_ANSWERED {
@@ -195,7 +202,7 @@ impl<C: Send + 'static> Fetcher<C> {
 					wake();
 				}
 				continue;
-			};
+			}
 			let finished = Finished {
 				id: id.to_owned(),
 				group: group.clone(),
@@ -228,7 +235,7 @@ impl<C: Send + 'static> Fetcher<C> {
 			let send = self.send.clone();
 			let hosts = hosts.to_vec();
 			let wake = wake.clone();
-			runtime.spawn(async move {
+			self.queued.push(Box::pin(async move {
 				// Sends a result even if the request panics, so its slot is always returned.
 				let mut sent = Some(Sent {
 					finished: Finished {
@@ -264,10 +271,20 @@ impl<C: Send + 'static> Fetcher<C> {
 					sent.finished.result = result;
 				}
 				drop(deliver);
-			});
+			}));
 			admitted += 1;
 		}
 		admitted
+	}
+
+	/// Sends the requests admitted since the last call. Call it once the frame's clicks are
+	/// handled: a request cancelled by then ends without connecting.
+	pub fn launch(&mut self) {
+		if let Some(runtime) = &self.runtime {
+			for request in self.queued.drain(..) {
+				runtime.spawn(request);
+			}
+		}
 	}
 
 	/// Stops plugin `id`'s requests and discards results it has not received yet.
@@ -607,6 +624,7 @@ mod tests {
 		woken: &mpsc::Receiver<()>,
 	) -> Vec<Finished<()>> {
 		let mut delivered = Vec::new();
+		fetcher.launch();
 		loop {
 			fetcher.poll(runtime.handle());
 			while let Some(done) = fetcher.next() {
@@ -749,6 +767,8 @@ mod tests {
 			|| (),
 			wake.clone(),
 		);
+		// Cancelled before it was let out, so a replaced run's request never connects.
+		assert_eq!(fetcher.queued.len(), extensions::MAX_FETCHES);
 		fetcher.cancel("other");
 		fetcher.start(
 			asker("other", &run()),

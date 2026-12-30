@@ -729,7 +729,8 @@ impl RunKey {
 	}
 }
 
-/// A window for `output` without the private data its run received.
+/// A window for `output` without the storage, app data and web response its run received. What
+/// else its input copied stays, so an access change can tell that it must go.
 fn result_panel(
 	id: String,
 	mut invocation: Invocation,
@@ -809,9 +810,9 @@ pub struct ExtensionUi {
 	/// Web responses' results waiting for other windows to close, oldest first, each marked
 	/// once the user was told.
 	held: std::collections::VecDeque<(ResultPanel, bool)>,
-	/// The run whose window last closed because the conversation or draft changed; the user was
-	/// told then, so its late web responses are dropped without another notice.
-	told: Option<(String, RunKey)>,
+	/// Runs the user was told lost an answer, so what else they lose goes without another
+	/// notice; see [`Self::note_lost`].
+	told: std::collections::BTreeSet<(String, RunKey)>,
 	details: Option<String>,
 	error: Option<String>,
 	composer_status: BTreeMap<String, String>,
@@ -1667,7 +1668,7 @@ impl ExtensionUi {
 		self.notices.push_back((level, text));
 	}
 	/// Notices since the last call, oldest first, for the app's toast stack.
-	pub(crate) fn take_notices(&mut self) -> std::collections::VecDeque<(design::Level, String)> {
+	pub fn take_notices(&mut self) -> std::collections::VecDeque<(design::Level, String)> {
 		std::mem::take(&mut self.notices)
 	}
 	pub fn report_error(&mut self, message: String) {
@@ -1696,6 +1697,7 @@ impl ExtensionUi {
 		self.error = None;
 		self.result = None;
 		self.held.clear();
+		self.told.clear();
 		self.details = None;
 		self.settings_view = None;
 		self.pending_settings = None;
@@ -2054,11 +2056,27 @@ impl ExtensionUi {
 		}
 		self.held.push_back((panel, told));
 	}
-	/// Whether the user was already told that run `key` lost its result; asking forgets it.
-	pub fn take_told(&mut self, id: &str, key: &RunKey) -> bool {
-		self.told
-			.take_if(|(plugin, run)| plugin == id && run == key)
-			.is_some()
+	/// Notes that run `key` lost an answer and returns whether to say so: once for all of the
+	/// run's answers, except that a page still loading always gets its error.
+	pub fn note_lost(&mut self, id: &str, key: &RunKey) -> bool {
+		self.told.insert((id.to_owned(), key.clone())) || self.page_awaits(id, key)
+	}
+	/// Forgets what the user was told about run `key`, which ended or starts again, unless
+	/// one of its answers still waits for a window.
+	pub fn forget_lost(&mut self, id: &str, key: &RunKey) {
+		if !self
+			.held
+			.iter()
+			.any(|(panel, _)| panel.id == id && panel.key == *key)
+		{
+			self.told.remove(&(id.to_owned(), key.clone()));
+		}
+	}
+	/// Forgets what the user was told about every run, once no run is due an answer.
+	pub fn forget_all_lost(&mut self) {
+		if self.held.is_empty() {
+			self.told.clear();
+		}
 	}
 	/// Drops the results still waiting for a window that `stop` selects by plugin, run and the
 	/// input that produced them, without its storage and app data. Returns the dropped runs.
@@ -2092,7 +2110,7 @@ impl ExtensionUi {
 			let waiting: Vec<String> = self
 				.held
 				.iter_mut()
-				.filter(|(_, told)| !told)
+				.filter(|(panel, told)| !told && panel.context.is_current(state))
 				.map(|(panel, told)| {
 					*told = true;
 					panel.id.clone()
@@ -2110,8 +2128,13 @@ impl ExtensionUi {
 				);
 				self.notify(design::Level::Info, text);
 			}
-		} else if let Some((panel, _)) = self.held.pop_front() {
-			self.show_panel(panel, state);
+		} else {
+			// An outdated one shows nothing, so it must not keep the next one waiting.
+			while self.result.is_none()
+				&& let Some((panel, _)) = self.held.pop_front()
+			{
+				self.show_panel(panel, state);
+			}
 		}
 	}
 	pub fn present_output(
@@ -2136,10 +2159,12 @@ impl ExtensionUi {
 	}
 	fn show_panel(&mut self, panel: ResultPanel, state: &State) {
 		if !panel.context.is_current(state) {
-			self.notify(
-				design::Level::Warning,
-				crate::i18n::translate("extensions-ui-result-discarded"),
-			);
+			if self.note_lost(&panel.id, &panel.key) {
+				self.notify(
+					design::Level::Warning,
+					crate::i18n::translate("extensions-ui-result-discarded"),
+				);
+			}
 			return;
 		}
 		match self.settings_view.as_mut() {
@@ -4344,11 +4369,14 @@ impl ExtensionUi {
 			return None;
 		};
 		if !result.context.is_current(state) {
-			self.notify(
-				design::Level::Warning,
-				crate::i18n::translate("extensions-ui-result-discarded"),
-			);
-			self.told = Some((result.id, result.clicked.unwrap_or(result.key)));
+			// A window closing with an answer in it says why, whatever its run lost before.
+			let run = result.clicked.as_ref().unwrap_or(&result.key);
+			if self.note_lost(&result.id, run) || result.answered {
+				self.notify(
+					design::Level::Warning,
+					crate::i18n::translate("extensions-ui-result-discarded"),
+				);
+			}
 			return None;
 		}
 		let mut applied = false;
@@ -5752,6 +5780,40 @@ mod tests {
 		assert_eq!(shop.held.len(), 1);
 		shop.set_entries(Vec::new());
 		assert!(shop.held.is_empty());
+		// Answers outdated while they waited are reported once for each run, also when another
+		// run lost one in between.
+		let mut left = test_support::demo_state();
+		left.generation += 1;
+		shop.result = None;
+		shop.notices.clear();
+		for message in ["5", "6", "5"] {
+			shop.present_response(
+				id(),
+				run(message),
+				again.clone(),
+				output("Late"),
+				None,
+				&state,
+			);
+			shop.release_held(false, &left);
+		}
+		assert!(shop.held.is_empty() && shop.result.is_none());
+		assert_eq!(shop.notices.len(), 2);
+		// Nor does an outdated one keep the next result waiting.
+		let current = ExtensionContext::panel(&left);
+		for (message, context) in [("5", &again), ("7", &current)] {
+			shop.present_response(
+				id(),
+				run(message),
+				context.clone(),
+				output("Next"),
+				None,
+				&state,
+			);
+		}
+		shop.release_held(false, &left);
+		assert_eq!(shown(&shop).as_deref(), Some("Next"));
+		shop.result = None;
 		// On a settings page, the page's late answer and a newer click's answer both show.
 		let page = |action: &str| Invocation {
 			action: action.into(),
