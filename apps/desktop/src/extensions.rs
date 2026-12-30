@@ -105,13 +105,37 @@ pub(crate) fn trim_extended_input(invocation: &mut Invocation, limit: usize) -> 
 		&& let Some(result) = &mut invocation.fetch_result
 		&& result.error.is_none()
 	{
-		result.status = None;
-		result.content_type = None;
-		result.body = String::new();
-		result.error = Some(extensions::FetchError::TooLarge);
+		replace_with_too_large(result);
 	}
 	while !fits(invocation) && drop_snapshot(invocation) {}
 	fits(invocation)
+}
+
+fn replace_with_too_large(result: &mut extensions::FetchResult) {
+	result.status = None;
+	result.content_type = None;
+	result.body = String::new();
+	result.error = Some(extensions::FetchError::TooLarge);
+}
+
+/// Runs the plugin. A response within its byte limit can still cost more fuel or memory to
+/// decode than one run has. That is the site's doing, so the plugin is told `too_large` instead
+/// of failing and being disabled. The failed run had no effect.
+fn invoke_with_response(
+	package: &extensions::Package,
+	invocation: &mut Invocation,
+) -> Result<extensions::Output, extensions::Error> {
+	let outcome = extensions::invoke(package, invocation);
+	if matches!(
+		outcome,
+		Err(extensions::Error::Fuel | extensions::Error::Memory)
+	) && let Some(result) = &mut invocation.fetch_result
+		&& result.error.is_none()
+	{
+		replace_with_too_large(result);
+		return extensions::invoke(package, invocation);
+	}
+	outcome
 }
 
 /// Every way a request can fail. An answer that does not fit becomes `too_large`, but an error
@@ -1090,8 +1114,8 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 				.into());
 			}
 			gate.check()?;
-			let mut output =
-				extensions::invoke(&stored.package, &invocation).map_err(|e| e.to_string())?;
+			let mut output = invoke_with_response(&stored.package, &mut invocation)
+				.map_err(|e| e.to_string())?;
 			gate.check()?;
 			if output.rich_presence.is_some() && !stored.grants.contains(&Capability::RichPresence)
 			{
@@ -2102,6 +2126,37 @@ mod tests {
 			&[],
 			extensions::MAX_IO_BYTES
 		));
+	}
+
+	/// A response small enough to deliver but too costly to decode reaches the plugin as
+	/// `too_large`; it must not fail the run, which would disable the plugin.
+	#[test]
+	fn responses_that_exhaust_fuel_arrive_as_too_large() {
+		let mut package = extensions::parse_package(include_bytes!(
+			"../../../examples/extensions/packages/message-counter.serein-extension"
+		))
+		.unwrap();
+		package.manifest.capabilities.push(Capability::Network);
+		package.manifest.network_hosts = vec!["api.example.com".into()];
+		let mut invocation = Invocation {
+			action: "show".into(),
+			fetch_result: Some(Box::new(extensions::FetchResult {
+				request_id: "r".into(),
+				status: Some(200),
+				content_type: None,
+				body: r#"{"k":"v"},"#.repeat(9_000),
+				error: None,
+			})),
+			..Default::default()
+		};
+		assert!(matches!(
+			extensions::invoke(&package, &invocation),
+			Err(extensions::Error::Fuel)
+		));
+		assert!(invoke_with_response(&package, &mut invocation).is_ok());
+		let result = invocation.fetch_result.unwrap();
+		assert_eq!(result.error, Some(extensions::FetchError::TooLarge));
+		assert!(result.body.is_empty());
 	}
 
 	/// A web response that no longer fits once stored data is loaded reaches the plugin as

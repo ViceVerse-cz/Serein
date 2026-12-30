@@ -444,6 +444,17 @@ async fn lookup(host: String) -> Result<Vec<std::net::SocketAddr>, FetchError> {
 	.ok_or(FetchError::Unavailable)
 }
 
+/// The pinned address check needs a direct connection, and a chosen proxy or bypass must not be
+/// skipped silently, so any other route makes no request.
+fn require_direct_route() -> Result<(), FetchError> {
+	use client_core::network_bypass::{Route, current};
+	if current().route == Route::Direct {
+		Ok(())
+	} else {
+		Err(FetchError::Unavailable)
+	}
+}
+
 async fn exchange(
 	request: &FetchRequest,
 	hosts: &[String],
@@ -458,13 +469,7 @@ async fn exchange(
 		let host = extensions::https_host(url.as_str())
 			.filter(|host| hosts.contains(host))
 			.ok_or(FetchError::Blocked)?;
-		// The pinned address check needs a direct connection, and a chosen proxy or bypass must
-		// not be skipped silently, so any other route makes no request.
-		if client_core::network_bypass::current().route
-			!= client_core::network_bypass::Route::Direct
-		{
-			return Err(FetchError::Unavailable);
-		}
+		require_direct_route()?;
 		same_host &= origin.as_deref() == Some(host.as_str());
 		let addresses = lookup(host.clone()).await?;
 		// A longer answer is refused whole: every address must pass the check below.
@@ -501,6 +506,8 @@ async fn exchange(
 		if let Some(body) = &body {
 			builder = builder.body(body.clone());
 		}
+		// The route may have changed during the lookup.
+		require_direct_route()?;
 		let response = builder.send().await.map_err(|_| FetchError::Unavailable)?;
 		let status = response.status().as_u16();
 		// The wire allows any three digits; plugins get only the standard range.

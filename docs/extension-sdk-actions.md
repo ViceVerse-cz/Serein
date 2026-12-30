@@ -1255,7 +1255,7 @@ absent, longer than 256 bytes or containing control characters), or an `error`:
 | --- | --- |
 | `unavailable` | The name lookup failed (as it does for a name that does not exist), the connection or exchange failed, or the status was outside 100-599. Also the result while **Settings > Network** uses anything but a direct connection, and always in the offline `--demo` app, which makes no requests. |
 | `timed_out` | No complete response within 20 seconds. |
-| `too_large` | The response exceeded 192 KiB, or did not fit the 256 KiB invocation beside the original input and freshly loaded storage. If the input, storage and error answer together no longer fit, for example because the run delivering an earlier response saved more before this one arrived, the response is dropped and the action does not run again for it. |
+| `too_large` | The response exceeded 192 KiB, cost more fuel or memory to decode than one run has, or did not fit the 256 KiB invocation beside the original input and freshly loaded storage. If the input, storage and error answer together no longer fit, for example because the run delivering an earlier response saved more before this one arrived, the response is dropped and the action does not run again for it. |
 | `not_text` | The response was compressed or not UTF-8. |
 | `blocked` | An undeclared or non-public destination, a lookup that succeeded but returned no addresses or more than 16, an invalid redirect, a `307`/`308` `POST` redirect to another host, or more than 4 redirects. |
 | `cancelled` | 8 requests, or 4 of this plugin's, were already running or waiting. When 16 such answers already wait for delivery, further requests get no result. |
@@ -1268,6 +1268,10 @@ absent, longer than 256 bytes or containing control characters), or an `error`:
 { "request_id": "translate", "error": "timed_out" }
 ```
 
+Large JSON is costly to decode: dense JSON can use up a run's 10,000,000 fuel from about
+40 KiB, long before the byte limit, and then arrives as `too_large`. Ask the service for
+only the fields you need.
+
 Every request gets exactly one result unless, before it is delivered, the plugin
 is disabled, replaced or removed, the account or the user's access changes, the
 conversation or draft the action ran on changes, the chosen message is deleted (in
@@ -1275,11 +1279,10 @@ any channel; an edit does not count), the
 user leaves the settings page that asked, the user runs the same action again (for a
 message or an interface row, on the same one), or 16 immediate `cancelled` answers are
 already waiting. Then the result is discarded and the action does not run; a result
-window or settings page that was waiting says so. Access changes are broad: a
+window or settings page that was waiting says so, and otherwise the app shows a notice. Access changes are broad: a
 permission change, a channel or thread created, changed or removed in any server, or
 a brief disconnect. They discard only requests whose input held app data, query
-results, account settings, server folders or a chosen message, and the app shows a
-notice when no window was waiting; requests made from just the draft, form values or
+results, account settings, server folders or a chosen message; requests made from just the draft, form values or
 storage continue. A result that arrives while another plugin window
 or Settings is open waits and opens when they close; past four, the oldest is lost; a
 settings page shows only its latest run. A response's panel replaces the one shown

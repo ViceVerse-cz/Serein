@@ -1738,21 +1738,22 @@ impl Bridge {
 				// A response to an earlier settings page load leaves the current page alone.
 				let left_page = from_settings.is_some()
 					&& messaging.extensions.settings_load(&done.id) != from_settings;
-				if !left_page
-					&& messaging
-						.extensions
-						.awaits_result(&done.id, &RunKey::new(&invocation, from_settings))
-				{
+				let run = RunKey::new(&invocation, from_settings);
+				let last = !self.fetches.owes(&done.id, &run);
+				let message = ui::i18n::translate(if deleted {
+					"extensions-ui-chosen-message-deleted"
+				} else {
+					"extensions-ui-result-discarded-access"
+				});
+				if !left_page && messaging.extensions.awaits_result(&done.id, &run) {
+					messaging.extensions.report_error(message);
+				} else if !left_page && last {
+					// No window waits; say it once for all of the run's responses.
 					messaging
 						.extensions
-						.report_error(ui::i18n::translate(if deleted {
-							"extensions-ui-chosen-message-deleted"
-						} else {
-							"extensions-ui-result-discarded-access"
-						}));
+						.notify(ui::design::Level::Warning, message);
 				}
-				let run = RunKey::new(&invocation, from_settings);
-				if !self.fetches.owes(&done.id, &run) {
+				if last {
 					messaging.extensions.settle_click(&done.id, &run);
 				}
 				continue;
