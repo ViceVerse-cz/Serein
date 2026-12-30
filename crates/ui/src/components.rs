@@ -1242,6 +1242,22 @@ fn show_media(
 		}
 		return;
 	}
+	let image = model::EmbedMedia {
+		url: url.and_then(markdown::external_url),
+		proxy_url: media.proxy_url.as_deref().and_then(markdown::external_url),
+		width: media.width.unwrap_or(320),
+		height: media.height.unwrap_or(180),
+		..Default::default()
+	};
+	let Some(open_url) = image.url.as_ref().or(image.proxy_url.as_ref()) else {
+		media_ui.coverage.missing = true;
+		if let Some(description) = description.filter(|text| !text.trim().is_empty()) {
+			ui.small(description);
+			media_ui.coverage.readable = true;
+		}
+		return;
+	};
+	media_ui.coverage.readable = true;
 	let item = || {
 		crate::folded_media::Item::component(media_position(&message.components, media), &media.url)
 	};
@@ -1262,22 +1278,6 @@ fn show_media(
 		});
 		return;
 	}
-	let image = model::EmbedMedia {
-		url: url.and_then(markdown::external_url),
-		proxy_url: media.proxy_url.as_deref().and_then(markdown::external_url),
-		width: media.width.unwrap_or(320),
-		height: media.height.unwrap_or(180),
-		..Default::default()
-	};
-	let Some(open_url) = image.url.as_ref().or(image.proxy_url.as_ref()) else {
-		media_ui.coverage.missing = true;
-		if let Some(description) = description.filter(|text| !text.trim().is_empty()) {
-			ui.small(description);
-			media_ui.coverage.readable = true;
-		}
-		return;
-	};
-	media_ui.coverage.readable = true;
 	if thumbnail {
 		let response = avatars
 			.show_media(

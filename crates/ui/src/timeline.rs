@@ -15120,6 +15120,35 @@ mod tests {
 			1,
 			"the identical item stays folded: {labels:?}"
 		);
+		// A folded row counts as readable beside unsupported content; media without an address
+		// reports as missing instead of offering a row that opens nothing.
+		message.content.clear();
+		let unreadable = crate::i18n::translate(empty_preview(message.kind));
+		for (url, folded) in [
+			("https://example.org/other.png", true),
+			("attachment://missing.png", false),
+		] {
+			message.components = vec![
+				model::Component {
+					kind: 11,
+					media: Some(model::ComponentMedia {
+						url: url.into(),
+						..Default::default()
+					}),
+					..Default::default()
+				},
+				model::Component {
+					kind: 200,
+					..Default::default()
+				},
+			];
+			state.timeline.insert(message.clone(), true, false).unwrap();
+			state.revision += 1;
+			render(&mut view, &mut state, Vec::new());
+			let (labels, _) = render(&mut view, &mut state, Vec::new());
+			assert_eq!(text(&labels, "Show preview"), folded, "{url}: {labels:?}");
+			assert_eq!(text(&labels, &unreadable), !folded, "{url}: {labels:?}");
+		}
 		// A linked emoji's artwork waits for its row too, then draws as the emoji.
 		let link = "https://cdn.discordapp.com/emojis/456.png?size=128";
 		message.components.clear();
