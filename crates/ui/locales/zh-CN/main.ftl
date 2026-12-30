@@ -1167,6 +1167,8 @@ extensions-ui-result-discarded-access = 由于对话、草稿或访问权限已�
 extensions-ui-web-requests-busy = 等待中的网络请求过多。请稍后再试。
 # Context: web requests
 extensions-ui-chosen-message-deleted = 由于消息已被删除，结果已丢弃。
+# Context: web requests
+extensions-ui-web-result-ready = { $name } 的结果已就绪。关闭其他窗口后将打开。
 
 ## crates/ui/src/fonts.rs
 # Context: show

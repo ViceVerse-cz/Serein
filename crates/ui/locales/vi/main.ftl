@@ -1209,6 +1209,8 @@ extensions-ui-result-discarded-access = Đã bỏ kết quả vì cuộc trò ch
 extensions-ui-web-requests-busy = Có quá nhiều yêu cầu web đang chờ. Hãy thử lại sau giây lát.
 # Context: web requests
 extensions-ui-chosen-message-deleted = Đã bỏ kết quả vì tin nhắn đã bị xóa.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } đã có kết quả. Kết quả sẽ mở khi bạn đóng các cửa sổ khác.
 
 ## crates/ui/src/fonts.rs
 # Context: show

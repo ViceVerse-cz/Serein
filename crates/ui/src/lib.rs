@@ -61,7 +61,7 @@ mod start_screen;
 mod theme_editor;
 pub use start_screen::{DecodedStartScreen, StartScreenView};
 mod thread_create;
-pub use extensions_ui::{ExtensionContext, ExtensionEntry, ExtensionRequest, ExtensionUi};
+pub use extensions_ui::{ExtensionContext, ExtensionEntry, ExtensionRequest, ExtensionUi, RunKey};
 pub use interface_ui::PluginInterface;
 pub mod emoji;
 mod emoji_details;
@@ -6441,6 +6441,7 @@ impl MessagingUi {
 		user_menu::set_voice_available(&ctx, self.voice_available);
 		self.extensions.reset_theme_shortcut(&ctx);
 		self.extensions.context_menus(&ctx, state);
+		self.extensions.release_held(self.settings.open, state);
 		// A tool's result takes the window; a plugin's own settings dialog sits over Settings.
 		if self.extensions.has_result() && !self.extensions.settings_open() {
 			self.settings.open = false;

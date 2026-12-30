@@ -1131,6 +1131,8 @@ extensions-ui-result-discarded-access = 대화, 초안 또는 접근 권한이 �
 extensions-ui-web-requests-busy = 대기 중인 웹 요청이 너무 많습니다. 잠시 후 다시 시도하세요.
 # Context: web requests
 extensions-ui-chosen-message-deleted = 메시지가 삭제되어 결과를 버렸습니다.
+# Context: web requests
+extensions-ui-web-result-ready = { $name }의 결과가 준비되었습니다. 다른 창을 닫으면 열립니다.
 
 ## crates/ui/src/fonts.rs
 # Context: show

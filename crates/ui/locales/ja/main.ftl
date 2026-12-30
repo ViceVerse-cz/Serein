@@ -1103,6 +1103,8 @@ extensions-ui-result-discarded-access = 会話、下書き、またはアクセ�
 extensions-ui-web-requests-busy = 待機中のウェブリクエストが多すぎます。しばらくしてからもう一度お試しください。
 # Context: web requests
 extensions-ui-chosen-message-deleted = メッセージが削除されたため、結果を破棄しました。
+# Context: web requests
+extensions-ui-web-result-ready = { $name } の結果が準備できました。ほかのウィンドウを閉じると開きます。
 
 ## crates/ui/src/fonts.rs
 # Context: show

@@ -6,7 +6,8 @@
 //! requests, and [`extensions::MAX_FETCHES`] of one plugin, are running or waiting at once; a
 //! request past that gets an immediate `cancelled` result unless [`MAX_ANSWERED`] such answers
 //! are already waiting, when it gets none. In the offline demo every request is answered
-//! `unavailable` without touching the network.
+//! `unavailable` without touching the network, and so is every request while Settings > Network
+//! uses anything but a direct connection.
 use std::{
 	collections::{BTreeMap, VecDeque},
 	sync::mpsc,
@@ -26,9 +27,9 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_ADDRESSES: usize = 16;
 const MAX_REDIRECTS: usize = 4;
 
-/// What waits for a request: the asking action, and for a settings page its load, so an
-/// earlier load's request never keeps a newer load waiting.
-pub type Group = (String, Option<u64>);
+/// What waits for a request: the asking run, so an earlier settings page load's request never
+/// keeps a newer load waiting.
+pub type Group = ui::RunKey;
 
 /// A finished request for the plugin `id`, carrying what the caller stored with it.
 pub struct Finished<C> {
@@ -426,6 +427,13 @@ async fn exchange(
 		let host = extensions::https_host(url.as_str())
 			.filter(|host| hosts.contains(host))
 			.ok_or(FetchError::Blocked)?;
+		// The pinned address check needs a direct connection, and a chosen proxy or bypass must
+		// not be skipped silently, so any other route makes no request.
+		if client_core::network_bypass::current().route
+			!= client_core::network_bypass::Route::Direct
+		{
+			return Err(FetchError::Unavailable);
+		}
 		same_host &= origin.as_deref() == Some(host.as_str());
 		let addresses = lookup(host.clone()).await?;
 		// A longer answer is refused whole: every address must pass the check below.
@@ -540,7 +548,10 @@ mod tests {
 	}
 
 	fn run() -> Group {
-		("run".into(), None)
+		Group {
+			action: "run".into(),
+			..Default::default()
+		}
 	}
 
 	/// Delivers results as their requests wake the caller, until none is outstanding.
@@ -659,7 +670,7 @@ mod tests {
 		);
 		// A waiting window counts only its own group's requests.
 		assert!(fetcher.owes("busy", &run()));
-		assert!(!fetcher.owes("busy", &("save".into(), None)));
+		assert!(!fetcher.owes("busy", &Group::default()));
 		assert_eq!(fetcher.cancel_all(), ["busy", "other"]);
 		// Nothing is owed any more, even before the cancelled requests return their slots.
 		assert!(fetcher.cancel_all().is_empty());
@@ -671,10 +682,14 @@ mod tests {
 		assert_eq!(fetcher.held, 0);
 		assert!(fetcher.plugins.is_empty());
 		// Cancelling one settings page load leaves the same action's newer load alone.
-		let page = |load| ("page".to_owned(), Some(load));
+		let page = |load| Group {
+			action: "page".into(),
+			load: Some(load),
+			..Default::default()
+		};
 		fetcher.start("other", &page(1), &[], urls(1), || (), wake.clone());
 		fetcher.start("other", &page(2), &[], urls(1), || (), wake.clone());
-		fetcher.cancel_where(|_, (_, load)| *load == Some(1));
+		fetcher.cancel_where(|_, group| group.load == Some(1));
 		assert!(!fetcher.owes("other", &page(1)));
 		let delivered = drain(&mut fetcher, &runtime, &woken);
 		assert_eq!(delivered.len(), 1);

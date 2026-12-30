@@ -1119,6 +1119,8 @@ extensions-ui-result-discarded-access = Wynik odrzucono, bo zmieniła się rozmo
 extensions-ui-web-requests-busy = Czeka zbyt wiele zapytań sieciowych. Spróbuj ponownie za chwilę.
 # Context: web requests
 extensions-ui-chosen-message-deleted = Wynik odrzucono, bo wiadomość została usunięta.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } ma gotowy wynik. Otworzy się po zamknięciu pozostałych okien.
 
 ## crates/ui/src/fonts.rs
 # Context: show

@@ -1163,6 +1163,8 @@ extensions-ui-result-discarded-access = Résultat ignoré, car la conversation, 
 extensions-ui-web-requests-busy = Trop de requêtes web sont en attente. Réessayez dans un instant.
 # Context: web requests
 extensions-ui-chosen-message-deleted = Résultat ignoré, car le message a été supprimé.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } a un résultat prêt. Il s'ouvrira lorsque vous fermerez les autres fenêtres.
 
 ## crates/ui/src/fonts.rs
 # Context: show

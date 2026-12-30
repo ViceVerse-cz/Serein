@@ -436,8 +436,9 @@ of body and 16 headers of up to 4 KiB, plus a sending copy), one copy of the req
 action's input (at most 256 KiB) and a response of at most 192 KiB, plus at most 16
 immediate `cancelled` answers with their inputs. Disabling, replacing or removing
 the plugin, changing account or access, a stale conversation or draft, deleting
-the chosen message, leaving the settings page that asked or clicking the asking
-toggle again discards them. An API key a plugin keeps in its storage is unencrypted local
+the chosen message, leaving the settings page that asked or running the same
+action again discards them. At most four finished results (256 KiB each, with the input
+that produced them minus stored and app data) wait in memory for other windows to close. An API key a plugin keeps in its storage is unencrypted local
 plugin data like any other.
 
 A result can propose one bounded host action (at most 8 KiB of serialized effects).

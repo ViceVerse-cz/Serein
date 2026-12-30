@@ -12,7 +12,7 @@ use std::{
 	sync::{Arc, mpsc},
 	time::{Duration, Instant},
 };
-use ui::{ExtensionContext, ExtensionEntry, ExtensionRequest};
+use ui::{ExtensionContext, ExtensionEntry, ExtensionRequest, RunKey};
 
 struct Pending {
 	catalog: bool,
@@ -428,14 +428,17 @@ impl Bridge {
 		// Cancelled below without an outcome, so whatever waits for one is told here.
 		let cut_off = self
 			.pending
-			.values()
-			.filter(|pending| !pending.cleanup)
-			.any(|pending| {
+			.iter()
+			.filter(|(_, pending)| !pending.cleanup)
+			.any(|(token, pending)| {
 				pending.invocation.as_ref().is_some_and(|(id, input, _)| {
 					input.message_event.is_none()
 						&& input.app_event.is_none()
 						&& input.hook.is_none()
-						&& messaging.extensions.awaits_result(id, &input.action)
+						&& messaging.extensions.awaits_result(
+							id,
+							&RunKey::new(input, self.settings_jobs.get(token).copied()),
+						)
 				})
 			});
 		let cancelling = self.pending.values().any(|pending| {
@@ -786,8 +789,8 @@ impl Bridge {
 		self.fetches.offline = demo;
 		self.fetches.poll(runtime.handle());
 		// A settings page the user left takes no answer, so its requests give their slots back.
-		self.fetches.cancel_where(|id, (_, load)| {
-			load.is_some() && messaging.extensions.settings_load(id) != *load
+		self.fetches.cancel_where(|id, run| {
+			run.load.is_some() && messaging.extensions.settings_load(id) != run.load
 		});
 		if self.host.is_none() {
 			let root = if demo {
@@ -939,7 +942,9 @@ impl Bridge {
 						.is_some_and(|(id, invocation, _)| {
 							from_settings.is_none_or(|load| {
 								messaging.extensions.settings_load(id) == Some(load)
-							}) && messaging.extensions.awaits_result(id, &invocation.action)
+							}) && messaging
+								.extensions
+								.awaits_result(id, &RunKey::new(invocation, from_settings))
 						}) {
 						messaging.extensions.report_error(message);
 					} else {
@@ -1523,16 +1528,11 @@ impl Bridge {
 					}
 					let entry = self.installed.iter().find(|e| e.manifest.id == id).unwrap();
 					let manifest = &entry.manifest;
-					// A response to an earlier click would replay the toggle's old state.
-					if manifest
-						.actions
-						.iter()
-						.any(|action| action.toggle && action.id == invocation.action)
-					{
-						self.fetches.cancel_where(|plugin, (action, _)| {
-							plugin == id && *action == invocation.action
-						});
-					}
+					// Running the same thing again replaces the earlier run: its late response would
+					// show an old answer or replay a toggle's old state.
+					let run = RunKey::new(&invocation, messaging.extensions.settings_load(&id));
+					self.fetches
+						.cancel_where(|plugin, earlier| plugin == id && *earlier == run);
 					attach_app_data(
 						&mut invocation,
 						state,
@@ -1714,7 +1714,7 @@ impl Bridge {
 				if !left_page
 					&& messaging
 						.extensions
-						.awaits_result(&done.id, &invocation.action)
+						.awaits_result(&done.id, &RunKey::new(&invocation, from_settings))
 				{
 					messaging
 						.extensions
@@ -2312,9 +2312,9 @@ impl Bridge {
 		// A run for an earlier load of a settings page leaves the newer load alone.
 		let stale_page =
 			from_settings.is_some() && messaging.extensions.settings_load(id) != from_settings;
-		let awaited = invocation.fetch_result.is_some()
-			&& !stale_page
-			&& messaging.extensions.awaits_result(id, &invocation.action);
+		let run = RunKey::new(&invocation, from_settings);
+		let responding = invocation.fetch_result.is_some();
+		let awaited = responding && !stale_page && messaging.extensions.awaits_result(id, &run);
 		let mut fetching = !fetches.is_empty() || invocation.fetch_result.is_some() && !awaited;
 		let mut dropped = false;
 		// Nobody would see the answers for a settings page the user left, so nothing is sent.
@@ -2330,9 +2330,12 @@ impl Bridge {
 			let admitted = if deleted {
 				0
 			} else {
+				// An earlier run of the same thing may have started its requests meanwhile.
+				self.fetches
+					.cancel_where(|plugin, earlier| plugin == id && *earlier == run);
 				self.fetches.start(
 					id,
-					&fetch_group(&invocation.action, from_settings),
+					&run,
 					&installed.manifest.network_hosts,
 					fetches,
 					|| (invocation.clone(), context.clone(), from_settings),
@@ -2464,12 +2467,10 @@ impl Bridge {
 			output.panel.is_empty() && output.effects.is_empty() && output.replacement.is_none();
 		// A waiting result or settings page gets the response's result, unless the result is
 		// empty while more responses are due, or changed things in place: then its window closes.
-		let more_coming = awaited
-			&& self
-				.fetches
-				.owes(id, &fetch_group(&invocation.action, from_settings));
+		let more_due = self.fetches.owes(id, &run);
+		let more_coming = awaited && more_due;
 		if awaited && empty && in_place && !more_coming {
-			messaging.extensions.close_result(id, &invocation.action);
+			messaging.extensions.close_result(id, &run);
 		}
 		// An empty run whose requests were all dropped has already reported that.
 		let silent_result = stale_page
@@ -2478,13 +2479,24 @@ impl Bridge {
 					|| (in_place || fetching) && !awaited
 					|| awaited && (in_place || more_coming));
 		if invocation.message_event.is_none() && invocation.app_event.is_none() && !silent_result {
-			messaging.extensions.present_output(
-				id.to_owned(),
-				invocation,
-				context,
-				output.clone(),
-				state,
-			);
+			let (id, output) = (id.to_owned(), output.clone());
+			if responding {
+				messaging.extensions.present_response(
+					id,
+					invocation,
+					context,
+					output,
+					from_settings,
+					state,
+				);
+			} else {
+				messaging
+					.extensions
+					.present_output(id, invocation, context, output, state);
+			}
+		}
+		if !more_due {
+			messaging.extensions.settle_click(id, &run);
 		}
 	}
 	fn apply_theme(&self, ctx: &egui::Context) {
@@ -2586,11 +2598,6 @@ fn chosen_key(input: &Invocation) -> Option<(String, String)> {
 		.selected_message_ref
 		.as_ref()
 		.map(|reference| (reference.channel_id.clone(), reference.message_id.clone()))
-}
-
-/// The group a request's waiting window or page counts it in.
-fn fetch_group(action: &str, settings_load: Option<u64>) -> crate::plugin_fetch::Group {
-	(action.to_owned(), settings_load)
 }
 
 /// Says that an access change discarded web requests: in the window or page `waiting` for them,
@@ -3890,6 +3897,14 @@ mod tests {
 		messaging.extensions.requests.clear();
 		messaging.extensions.open_settings(&ctx, &state, &id);
 		assert_ne!(messaging.extensions.settings_load(&id), left);
+		let key = |load| {
+			let input = Invocation {
+				action: page.clone(),
+				..Default::default()
+			};
+			RunKey::new(&input, load)
+		};
+		let current = left.map(|load| load + 1);
 		let mut run = |from_settings| {
 			let mut output = extensions::Output {
 				fetches: vec![extensions::FetchRequest {
@@ -3915,15 +3930,17 @@ mod tests {
 			);
 			(
 				bridge.fetches.is_idle(),
-				messaging.extensions.awaits_result(&id, &page),
+				messaging.extensions.awaits_result(&id, &key(current)),
 			)
 		};
 		assert_eq!(run(left), (true, true));
 		// The current page's own run does start its requests.
-		let current = left.map(|load| load + 1);
 		assert_eq!(run(current), (false, true));
+		// Running the page's action again replaces the earlier run's requests.
+		assert_eq!(run(current), (false, true));
+		assert!(bridge.fetches.next().is_some());
+		assert!(bridge.fetches.next().is_none());
 		// Lost access cancels the page's next run with its app data; the page stops loading.
-		bridge.fetches.cancel_all();
 		let input = Invocation {
 			action: page.clone(),
 			app: Some(Box::default()),
@@ -3942,8 +3959,9 @@ mod tests {
 				tick: None,
 			},
 		);
+		bridge.track_settings_job(1, current.unwrap());
 		bridge.access_changed(&mut messaging);
 		assert!(bridge.pending.is_empty());
-		assert!(!messaging.extensions.awaits_result(&id, &page));
+		assert!(!messaging.extensions.awaits_result(&id, &key(current)));
 	}
 }

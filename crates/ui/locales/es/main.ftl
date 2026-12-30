@@ -1163,6 +1163,8 @@ extensions-ui-result-discarded-access = Resultado descartado porque cambió la c
 extensions-ui-web-requests-busy = Hay demasiadas solicitudes web en espera. Inténtelo de nuevo en un momento.
 # Context: web requests
 extensions-ui-chosen-message-deleted = Resultado descartado porque el mensaje se eliminó.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } tiene un resultado listo. Se abrirá cuando cierres las demás ventanas.
 
 ## crates/ui/src/fonts.rs
 # Context: show

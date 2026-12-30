@@ -1163,6 +1163,8 @@ extensions-ui-result-discarded-access = Ergebnis verworfen, weil sich Unterhaltu
 extensions-ui-web-requests-busy = Zu viele Webanfragen warten. Versuchen Sie es gleich noch einmal.
 # Context: web requests
 extensions-ui-chosen-message-deleted = Ergebnis verworfen, weil die Nachricht gelöscht wurde.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } hat ein Ergebnis. Es wird geöffnet, sobald du die anderen Fenster schließt.
 
 ## crates/ui/src/fonts.rs
 # Context: show

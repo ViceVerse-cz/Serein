@@ -1231,7 +1231,9 @@ as "Translating…", if the user should see one. The host resolves the name,
 refuses private or local addresses, sends the request without cookies, proxy,
 compression or Discord credentials and follows at most 4 redirects (`301`,
 `302`, `303`, `307`, `308`), each checked against `network_hosts` again; other
-`3xx` responses, such as `304`, arrive as ordinary responses. The
+`3xx` responses, such as `304`, arrive as ordinary responses. Requests need a direct
+connection: while **Settings > Network** uses a proxy, WARP or the DPI bypass, no request
+is made and each answers `unavailable`, so a chosen proxy is not skipped. The
 plugin's own headers go only to the host the request named and never return
 after a redirect leaves it; a request body never follows a redirect to another
 host.
@@ -1251,7 +1253,7 @@ absent, longer than 256 bytes or containing control characters), or an `error`:
 
 | `error` | Meaning |
 | --- | --- |
-| `unavailable` | The name lookup failed (as it does for a name that does not exist), the connection or exchange failed, or the status was outside 100-599. Always the result in the offline `--demo` app, which makes no requests. |
+| `unavailable` | The name lookup failed (as it does for a name that does not exist), the connection or exchange failed, or the status was outside 100-599. Also the result while **Settings > Network** uses anything but a direct connection, and always in the offline `--demo` app, which makes no requests. |
 | `timed_out` | No complete response within 20 seconds. |
 | `too_large` | The response exceeded 192 KiB, or did not fit the 256 KiB invocation beside the original input and freshly loaded storage. If the input, storage and error answer together no longer fit, for example because the run delivering an earlier response saved more before this one arrived, the response is dropped and the action does not run again for it. |
 | `not_text` | The response was compressed or not UTF-8. |
@@ -1270,12 +1272,15 @@ Every request gets exactly one result unless, before it is delivered, the plugin
 is disabled, replaced or removed, the account or the user's access changes, the
 conversation or draft the action ran on changes, the chosen message is deleted (in
 any channel; an edit does not count), the
-user leaves the settings page that asked or clicks the asking `toggle` action again, or 16 immediate `cancelled` answers are
+user leaves the settings page that asked, the user runs the same action again (for a
+message or an interface row, on the same one), or 16 immediate `cancelled` answers are
 already waiting. Then the result is discarded and the action does not run; a result
 window or settings page that was waiting says so. Access changes are broad: a
 permission change, a channel or thread created, changed or removed in any server, or
 a brief disconnect discards every plugin's outstanding requests, and the app shows a
-notice when no window was waiting. The second run also needs the
+notice when no window was waiting. A result that arrives while another plugin window
+or Settings is open waits, at most four at once, and opens when they close; a
+settings page shows only its latest run. The second run also needs the
 original input plus freshly loaded storage to fit in 256 KiB beside the result.
 When the first run's input and the storage in place after it, newly saved or already
 there, would leave no room for even an error answer, its whole result is discarded:

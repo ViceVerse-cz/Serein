@@ -1213,6 +1213,8 @@ extensions-ui-result-discarded-access = Result discarded because the conversatio
 extensions-ui-web-requests-busy = Too many web requests are waiting. Try again in a moment.
 # Context: web requests
 extensions-ui-chosen-message-deleted = Result discarded because the message was deleted.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } has a result ready. It opens when you close the other windows.
 
 ## crates/ui/src/fonts.rs
 # Context: show

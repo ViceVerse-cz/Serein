@@ -1195,6 +1195,8 @@ extensions-ui-result-discarded-access = Результат отброшен, п�
 extensions-ui-web-requests-busy = Ожидает слишком много веб-запросов. Повторите попытку чуть позже.
 # Context: web requests
 extensions-ui-chosen-message-deleted = Результат отброшен, потому что сообщение было удалено.
+# Context: web requests
+extensions-ui-web-result-ready = { $name }: результат готов. Он откроется, когда вы закроете остальные окна.
 
 ## crates/ui/src/fonts.rs
 # Context: show

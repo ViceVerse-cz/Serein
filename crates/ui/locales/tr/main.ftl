@@ -1160,6 +1160,8 @@ extensions-ui-result-discarded-access = Sohbet, taslak veya erişim değiştiği
 extensions-ui-web-requests-busy = Bekleyen çok fazla web isteği var. Birazdan tekrar deneyin.
 # Context: web requests
 extensions-ui-chosen-message-deleted = Mesaj silindiği için sonuç atıldı.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } için sonuç hazır. Diğer pencereleri kapattığınızda açılır.
 
 ## crates/ui/src/fonts.rs
 # Context: show

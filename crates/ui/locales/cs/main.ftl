@@ -1179,6 +1179,8 @@ extensions-ui-result-discarded-access = Výsledek byl zahozen, protože se změn
 extensions-ui-web-requests-busy = Čeká příliš mnoho webových požadavků. Zkuste to za chvíli znovu.
 # Context: web requests
 extensions-ui-chosen-message-deleted = Výsledek byl zahozen, protože zpráva byla smazána.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } má připravený výsledek. Otevře se, až zavřete ostatní okna.
 
 ## crates/ui/src/fonts.rs
 # Context: show

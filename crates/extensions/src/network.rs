@@ -28,7 +28,7 @@ pub enum FetchMethod {
 
 /// One HTTPS request to a host the manifest lists. The host adds no cookies or Discord
 /// credentials; `headers` may carry the plugin's own API key.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FetchRequest {
 	/// Chosen by the plugin and echoed in the matching [`FetchResult`].
@@ -39,6 +39,17 @@ pub struct FetchRequest {
 	pub headers: BTreeMap<String, String>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub body: Option<String>,
+}
+
+/// Leaves out the URL, header values and body, which may carry an API key or the user's text.
+impl std::fmt::Debug for FetchRequest {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.debug_struct("FetchRequest")
+			.field("request_id", &self.request_id)
+			.field("method", &self.method)
+			.field("headers", &self.headers.keys())
+			.finish_non_exhaustive()
+	}
 }
 
 /// Why a request produced no HTTP response.
