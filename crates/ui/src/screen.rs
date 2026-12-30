@@ -2,7 +2,8 @@
 use client_core::{
 	State,
 	screen::{
-		Resolution, Settings, Source, SourceId, offered_frame_rates, offered_resolutions, picture,
+		AudioApp, AudioFilter, MAX_AUDIO_APPS, Resolution, Settings, Source, SourceId,
+		offered_frame_rates, offered_resolutions, picture,
 	},
 	voice::Phase,
 };
@@ -10,6 +11,7 @@ use model::Id;
 use std::borrow::Cow;
 
 pub enum Request {
+	Preview(Settings),
 	Start(Settings),
 	Reconfigure(Settings),
 	Stop,
@@ -26,12 +28,20 @@ pub(crate) struct LiveShare {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct ShareSelection {
+	audio: bool,
+	audio_filter: AudioFilter,
+	cursor: bool,
 	source: Option<SourceId>,
 	resolution: Resolution,
 	fps: u32,
 }
 
 pub struct ScreenUi {
+	pub privacy_paused: bool,
+	/// The outgoing source can still capture this dialog.
+	pub capturing_display: bool,
+	pub staging: Option<Settings>,
+	pub private_preview: Option<egui::TextureHandle>,
 	pub context: Option<(u64, Id, u64)>,
 	pub open: bool,
 	pub sources: Vec<Source>,
@@ -60,11 +70,17 @@ pub struct ScreenUi {
 	fps: u32,
 	cursor: bool,
 	audio: bool,
+	audio_filter: AudioFilter,
+	pub audio_apps: Vec<AudioApp>,
 }
 impl Default for ScreenUi {
 	fn default() -> Self {
 		Self {
 			context: None,
+			privacy_paused: false,
+			capturing_display: false,
+			staging: None,
+			private_preview: None,
 			open: false,
 			sources: Vec::new(),
 			selected: None,
@@ -84,7 +100,9 @@ impl Default for ScreenUi {
 			previous_selection: None,
 			fps: 30,
 			cursor: true,
-			audio: cfg!(target_os = "macos"),
+			audio: false,
+			audio_filter: AudioFilter::Source,
+			audio_apps: Vec::new(),
 		}
 	}
 }
@@ -104,6 +122,9 @@ impl ScreenUi {
 
 	fn selection(&self) -> ShareSelection {
 		ShareSelection {
+			audio: self.audio,
+			audio_filter: self.audio_filter,
+			cursor: self.cursor,
 			source: self.selected,
 			resolution: self.resolution,
 			fps: self.fps,
@@ -128,6 +149,9 @@ impl ScreenUi {
 			self.quality_for = previous.source;
 			self.resolution = previous.resolution;
 			self.fps = previous.fps;
+			self.audio = previous.audio;
+			self.audio_filter = previous.audio_filter;
+			self.cursor = previous.cursor;
 		}
 	}
 
@@ -142,6 +166,9 @@ impl ScreenUi {
 		if self.restarting {
 			return;
 		}
+		self.audio = false;
+		self.audio_filter = AudioFilter::Source;
+		self.audio_apps.clear();
 		self.context = Some((state.generation, call.channel, call.request));
 		self.open = true;
 		self.selected = None;
@@ -230,6 +257,14 @@ impl ScreenUi {
 			source.height,
 			source.id.sized_after_pick(),
 		)?;
+		if self.list_audio_apps()
+			&& !self
+				.audio_apps
+				.iter()
+				.any(|app| self.audio_filter.allows(app.id))
+		{
+			return None;
+		}
 		let settings = Settings {
 			source: source.id,
 			width,
@@ -237,6 +272,7 @@ impl ScreenUi {
 			fps: self.fps,
 			cursor: self.cursor,
 			audio: self.audio,
+			audio_filter: self.audio_filter,
 		};
 		settings.valid().then_some(settings)
 	}
@@ -249,6 +285,12 @@ impl ScreenUi {
 			.map(|c| (state.generation, c.channel, c.request));
 		if self.context.is_some() && current != self.context {
 			self.previous_selection = None;
+			self.staging = None;
+			self.private_preview = None;
+			self.privacy_paused = false;
+			self.audio_apps.clear();
+			self.audio_filter = AudioFilter::Source;
+			self.audio = false;
 			self.preview = None;
 			self.open = false;
 			self.sources.clear();
@@ -266,86 +308,128 @@ impl ScreenUi {
 		if !self.open {
 			return;
 		}
-		if let Some(previous) = self.previous_selection {
-			self.show_live_settings(ctx, state, previous);
-			return;
-		}
+		let live = self.previous_selection.is_some();
 		let mut cancel = false;
-		let mut share = false;
+		let mut confirm = false;
+		let mut back = false;
 		let response = crate::dialog::Dialog::new(
 			"screen-share-settings",
-			crate::i18n::translate("screen-show-share-your-screen"),
+			crate::i18n::translate(if self.staging.is_some() {
+				"screen-private-preview"
+			} else if live {
+				"screen-live-stream-settings"
+			} else {
+				"screen-show-share-your-screen"
+			}),
 		)
-		.subtitle(crate::i18n::translate(
-			"screen-show-choose-what-people-in-this-call-can-see",
-		))
-		.width(520.0)
-		.show(ctx, |d| {
-			d.scroll(260.0, |ui| self.body(ui, state));
-			d.footer(|ui| {
-				let allowed = !state.demo
-					&& self.supported
-					&& !self.busy
-					&& !self.restarting
-					&& self.settings().is_some()
-					&& state.voice.active.as_ref().is_some_and(|call| {
-						matches!(call.phase, Phase::Connected | Phase::Waiting)
-							&& state.can_stream(call.channel)
-					});
-				ui.add_enabled_ui(allowed, |ui| {
-					share = crate::dialog::action(
-						ui,
-						"screen-show-share-screen",
-						crate::dialog::Action::Primary,
-					)
-					.clicked();
-				});
-				cancel |=
-					crate::dialog::action(ui, "screen-show-cancel", crate::dialog::Action::Neutral)
-						.clicked();
-			});
-		});
-		cancel |= response.close;
-		if share
-			&& !cancel
-			&& let Some(settings) = self.settings()
-		{
-			self.started = self.selected_source().map(|source| LiveShare {
-				title: (!matches!(source.id, SourceId::SystemPicker | SourceId::Portal))
-					.then(|| source.name.clone()),
-				height: settings.height,
-				fps: settings.fps,
-			});
-			self.request = Some(Request::Start(settings));
-		}
-		if cancel || share {
-			self.open = false;
-		}
-	}
-
-	fn show_live_settings(&mut self, ctx: &egui::Context, state: &State, previous: ShareSelection) {
-		let mut cancel = false;
-		let mut apply = false;
-		let response = crate::dialog::Dialog::new(
-			"live-screen-quality",
-			crate::i18n::translate("screen-live-stream-settings"),
-		)
-		.width(520.0)
+		.width(540.0)
 		.show(ctx, |dialog| {
-			dialog.scroll(340.0, |ui| {
-				self.source_controls(ui, state);
-				self.quality_controls(ui);
+			dialog.scroll(410.0, |ui| {
+				if live {
+					ui.strong(crate::i18n::translate(if self.privacy_paused {
+						"screen-private-paused"
+					} else {
+						"screen-private-current"
+					}));
+					if !self.privacy_paused
+						&& let Some(title) =
+							self.started.as_ref().and_then(|share| share.title.as_ref())
+					{
+						ui.label(title);
+					}
+				}
+				if let Some(settings) = self.staging {
+					if let Some(texture) = &self.private_preview {
+						ui.add(
+							egui::Image::new(texture)
+								.max_size(egui::vec2(ui.available_width(), 250.))
+								.maintain_aspect_ratio(true),
+						);
+					} else {
+						ui.spinner();
+						// A display can still be live while direct capture starts.
+						return;
+					}
+					ui.label(format!(
+						"{} × {} · {} fps",
+						settings.width, settings.height, settings.fps
+					));
+					if settings.audio {
+						ui.strong(crate::i18n::translate(match settings.audio_filter {
+							AudioFilter::Source => {
+								if cfg!(target_os = "windows") {
+									"screen-body-share-the-shared-apps-sound-or-other-apps-for-a-screen"
+								} else if cfg!(target_os = "macos") {
+									"screen-body-send-what-your-mac-plays-along-with-the-screen-serein"
+								} else {
+									"screen-body-share-sound-from-other-apps-even-when-sharing-one-window"
+								}
+							}
+							AudioFilter::System => "screen-body-share-system-audio",
+							AudioFilter::Apps(_) => "screen-audio-apps",
+						}));
+						if cfg!(target_os = "windows")
+							&& matches!(settings.audio_filter, AudioFilter::Apps(_))
+						{
+							ui.label(crate::i18n::translate("screen-audio-process-tree"));
+						}
+						if self.capturing_display {
+							return;
+						}
+						for app in &self.audio_apps {
+							if matches!(settings.audio_filter, AudioFilter::Apps(_))
+								&& settings.audio_filter.allows(app.id)
+							{
+								ui.label(&app.name);
+							}
+						}
+					} else {
+						ui.label(crate::i18n::translate("screen-private-silent"));
+					}
+				} else {
+					self.body(ui, state);
+				}
 			});
 			dialog.footer(|ui| {
-				let changed = previous != self.selection() && self.settings().is_some();
-				ui.add_enabled_ui(changed, |ui| {
-					apply = crate::dialog::action(
+				let allowed = !state.demo
+					&& self.supported
+					&& !self.restarting
+					&& (live || !self.busy)
+					&& state.voice.active.as_ref().is_some_and(|call| {
+						matches!(call.phase, Phase::Connected | Phase::Waiting)
+							&& if live {
+								state.has_stream_access(call.channel)
+							} else {
+								state.can_stream(call.channel)
+							}
+					})
+					&& if self.staging.is_some() {
+						self.private_preview.is_some()
+					} else {
+						self.settings().is_some()
+					};
+				ui.add_enabled_ui(allowed, |ui| {
+					confirm = crate::dialog::action(
 						ui,
-						"screen-live-apply",
+						if self.staging.is_none() {
+							"screen-private-preview"
+						} else if live {
+							"screen-live-apply"
+						} else {
+							"screen-show-share-screen"
+						},
 						crate::dialog::Action::Primary,
 					)
 					.clicked();
 				});
+				if self.staging.is_some() {
+					back = crate::dialog::action(
+						ui,
+						"screen-private-back",
+						crate::dialog::Action::Neutral,
+					)
+					.clicked();
+				}
 				cancel =
 					crate::dialog::action(ui, "screen-show-cancel", crate::dialog::Action::Neutral)
 						.clicked();
@@ -353,12 +437,28 @@ impl ScreenUi {
 		});
 		if cancel || response.close {
 			self.finish_settings_change(None);
-		} else if apply && let Some(settings) = self.settings() {
-			self.request = Some(Request::Reconfigure(settings));
-		} else {
-			return;
+			self.open = false;
+		} else if back {
+			self.staging = None;
+			self.private_preview = None;
+		} else if confirm {
+			if let Some(settings) = self.staging {
+				if live {
+					self.request = Some(Request::Reconfigure(settings));
+				} else {
+					self.started = self.selected_source().map(|source| LiveShare {
+						title: (!matches!(source.id, SourceId::SystemPicker | SourceId::Portal))
+							.then(|| source.name.clone()),
+						height: settings.height,
+						fps: settings.fps,
+					});
+					self.request = Some(Request::Start(settings));
+				}
+				self.open = false;
+			} else if let Some(settings) = self.settings() {
+				self.request = Some(Request::Preview(settings));
+			}
 		}
-		self.open = false;
 	}
 
 	/// Source list, then the capture options Discord exposes without an entitlement.
@@ -378,12 +478,15 @@ impl ScreenUi {
 			));
 			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 				if ui
-					.add_enabled_ui(!state.demo && !cfg!(target_os = "linux"), |ui| {
-						crate::design::text_action(
-							ui,
-							&crate::i18n::translate("screen-body-refresh"),
-						)
-					})
+					.add_enabled_ui(
+						!state.demo && (!cfg!(target_os = "linux") || self.list_audio_apps()),
+						|ui| {
+							crate::design::text_action(
+								ui,
+								&crate::i18n::translate("screen-body-refresh"),
+							)
+						},
+					)
 					.inner
 					.clicked()
 				{
@@ -409,6 +512,27 @@ impl ScreenUi {
 	fn quality_controls(&mut self, ui: &mut egui::Ui) {
 		let colors = crate::design::palette(ui);
 		let (width, height, refresh) = self.geometry();
+		ui.horizontal_wrapped(|ui| {
+			if ui
+				.button(crate::i18n::translate("screen-private-motion"))
+				.clicked()
+			{
+				self.resolution = Resolution::Preset {
+					width: 1280,
+					height: 720,
+				};
+				self.fps = 60;
+			}
+			if ui
+				.button(crate::i18n::translate("screen-private-detail"))
+				.clicked()
+			{
+				self.resolution = offered_resolutions(width, height, self.sized_after_pick())
+					.last()
+					.unwrap_or(self.resolution);
+				self.fps = 30;
+			}
+		});
 		ui.label(crate::design::eyebrow(
 			ui,
 			crate::i18n::translate("screen-body-quality"),
@@ -455,6 +579,85 @@ impl ScreenUi {
 		);
 	}
 
+	pub fn selected_audio_apps(&self) -> Option<AudioFilter> {
+		self.list_audio_apps().then_some(self.audio_filter)
+	}
+
+	pub fn list_audio_apps(&self) -> bool {
+		self.audio && matches!(self.audio_filter, AudioFilter::Apps(_))
+	}
+
+	fn audio_controls(&mut self, ui: &mut egui::Ui) {
+		use crate::i18n::translate;
+		let previous = self.audio_filter;
+		ui.horizontal_wrapped(|ui| {
+			ui.selectable_value(
+				&mut self.audio_filter,
+				AudioFilter::Source,
+				translate("screen-audio-default"),
+			);
+			ui.selectable_value(
+				&mut self.audio_filter,
+				AudioFilter::System,
+				translate("screen-body-share-system-audio"),
+			);
+			if ui
+				.selectable_label(self.list_audio_apps(), translate("screen-audio-apps"))
+				.clicked()
+			{
+				if !self.list_audio_apps() {
+					self.audio_filter = AudioFilter::Apps([0; MAX_AUDIO_APPS]);
+				}
+				self.refresh_requested = true;
+			}
+		});
+		let AudioFilter::Apps(ids) = &mut self.audio_filter else {
+			if previous != self.audio_filter {
+				self.audio_apps.clear();
+			}
+			return;
+		};
+		if cfg!(target_os = "windows") {
+			ui.label(translate("screen-audio-process-tree"));
+		}
+		// Apps mode can be selected after Desktop has already polled this frame.
+		if self.capturing_display {
+			ui.spinner();
+			ui.ctx().request_repaint();
+			return;
+		}
+		if self.audio_apps.is_empty() {
+			ui.label(translate("screen-audio-no-apps"));
+			return;
+		}
+		if ui
+			.small_button(translate("screen-audio-select-all"))
+			.clicked()
+		{
+			ids.fill(0);
+			for (id, app) in ids.iter_mut().zip(&self.audio_apps) {
+				*id = app.id;
+			}
+		}
+		for app in &self.audio_apps {
+			let mut selected = ids.contains(&app.id);
+			if ui
+				.push_id(app.id, |ui| ui.checkbox(&mut selected, &app.name))
+				.inner
+				.changed()
+			{
+				for id in &mut *ids {
+					if *id == app.id || !self.audio_apps.iter().any(|item| item.id == *id) {
+						*id = 0;
+					}
+				}
+				if selected && let Some(slot) = ids.iter_mut().find(|id| **id == 0) {
+					*slot = app.id;
+				}
+			}
+		}
+	}
+
 	fn capture_controls(&mut self, ui: &mut egui::Ui) {
 		let colors = crate::design::palette(ui);
 		ui.add_space(10.0);
@@ -468,16 +671,21 @@ impl ScreenUi {
 			ui.add_space(6.0);
 			crate::design::switch(
 				ui,
-				"screen-body-share-system-audio",
-				Some(if cfg!(target_os = "macos") {
-					"screen-body-send-what-your-mac-plays-along-with-the-screen-serein"
-				} else if cfg!(target_os = "windows") {
-					"screen-body-share-the-shared-apps-sound-or-other-apps-for-a-screen"
-				} else {
-					"screen-body-share-sound-from-other-apps-even-when-sharing-one-window"
-				}),
+				"screen-audio-share",
+				(self.audio_filter == AudioFilter::Source).then_some(
+					if cfg!(target_os = "macos") {
+						"screen-body-send-what-your-mac-plays-along-with-the-screen-serein"
+					} else if cfg!(target_os = "windows") {
+						"screen-body-share-the-shared-apps-sound-or-other-apps-for-a-screen"
+					} else {
+						"screen-body-share-sound-from-other-apps-even-when-sharing-one-window"
+					},
+				),
 				&mut self.audio,
 			);
+			if self.audio {
+				self.audio_controls(ui);
+			}
 		}
 		ui.add_space(4.0);
 		ui.add(
@@ -849,6 +1057,7 @@ mod tests {
 			fps: 30,
 			cursor: true,
 			audio: false,
+			audio_filter: Default::default(),
 		};
 		let picked = bound.fitted_to(2560, 1440);
 		assert_eq!((picked.width, picked.height), (2560, 1440));

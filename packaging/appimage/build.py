@@ -7,6 +7,7 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -15,26 +16,40 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux"))
 from package import native_elf, stage_payload
 
 
-def update_metadata(version, release_tag):
+# Host machine -> (asset label, ELF e_machine, appimagetool ARCH, Type 2 runtime file).
+# The asset label matches the in-app updater's asset_name() in apps/desktop/src/updater.rs.
+ARCHES = {
+    "x86_64": ("X64", 62, "x86_64", "runtime-x86_64"),
+    "aarch64": ("ARM64", 183, "aarch64", "runtime-aarch64"),
+}
+
+
+def arch_info(machine):
+    try:
+        return ARCHES[machine]
+    except KeyError:
+        raise ValueError(f"AppImage releases support Linux x86_64 and aarch64 only, not {machine}") from None
+
+
+def update_metadata(version, release_tag, label):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?", version):
         raise ValueError("Expected a semantic application version")
     if release_tag and release_tag != f"v{version}":
         raise ValueError("AppImage release tag must match the application version")
-    name = f"serein-{release_tag or version}-Linux-X64.AppImage"
+    name = f"serein-{release_tag or version}-Linux-{label}.AppImage"
     channel = "latest-pre" if "-" in version.split("+", 1)[0] else "latest"
-    information = f"gh-releases-zsync|ViceVerse-cz|Serein|{channel}|serein-*-Linux-X64.AppImage.zsync"
-    url = f"https://github.com/ViceVerse-cz/Serein/releases/download/v{version}/serein-v{version}-Linux-X64.AppImage"
+    information = f"gh-releases-zsync|ViceVerse-cz|Serein|{channel}|serein-*-Linux-{label}.AppImage.zsync"
+    url = f"https://github.com/ViceVerse-cz/Serein/releases/download/v{version}/serein-v{version}-Linux-{label}.AppImage"
     return name, information, url
 
 
 def build(root, version):
     native_elf(root)
-    if platform.machine() != "x86_64":
-        raise ValueError("AppImage releases currently support Linux x86_64 only")
-    name, information, url = update_metadata(version, os.environ.get("SEREIN_RELEASE_TAG", ""))
+    label, e_machine, arch, runtime_name = arch_info(platform.machine())
+    name, information, url = update_metadata(version, os.environ.get("SEREIN_RELEASE_TAG", ""), label)
     tools = Path("target/appimage-tools").resolve()
     appimagetool = tools / "appimagetool"
-    runtime = tools / "runtime-x86_64"
+    runtime = tools / runtime_name
     if not appimagetool.is_file() or not runtime.is_file():
         raise ValueError("Run bash packaging/appimage/install-tools.sh first")
     if not shutil.which("file"):
@@ -55,18 +70,22 @@ def build(root, version):
         doc = appdir / "usr/share/doc/serein"
         shutil.copyfile("packaging/appimage/README.md", doc / "AppImage-README.md")
         shutil.copyfile("packaging/appimage/RUNTIME-LICENSE", doc / "licenses/AppImage-runtime.txt")
-        (doc / "AppImage-host-libraries.txt").write_text(libraries, encoding="utf-8")
+        (doc / "AppImage-host-libraries.txt").write_text(
+            libraries + "\nOpened by login and verification windows: libwebkitgtk-6.0.so.4\n",
+            encoding="utf-8")
         subprocess.run(["desktop-file-validate", str(appdir / "cz.viceverse.serein.desktop")], check=True)
         candidate = temporary / name
         subprocess.run([str(appimagetool), "--runtime-file", str(runtime),
                         "--updateinformation", information, "--file-url", url,
                         "--no-appstream", str(appdir), str(candidate)], check=True, cwd=temporary,
-                       env={**os.environ, "ARCH": "x86_64", "VERSION": version,
+                       env={**os.environ, "ARCH": arch, "VERSION": version,
                             "APPIMAGE_EXTRACT_AND_RUN": "1"})
         with candidate.open("rb") as stream:
             header = stream.read(20)
-        if header[:6] != b"\x7fELF\x02\x01" or header[8:11] != b"AI\x02" or header[18:20] != b"\x3e\x00":
-            raise ValueError("Expected a Type 2 x86_64 AppImage")
+        if (len(header) != 20 or header[:6] != b"\x7fELF\x02\x01"
+                or header[8:11] != b"AI\x02"
+                or struct.unpack("<H", header[18:20])[0] != e_machine):
+            raise ValueError(f"Expected a Type 2 {label} AppImage")
         if candidate.stat().st_size > 512 * 1024 * 1024:
             raise ValueError("AppImage exceeds the in-app updater's 512 MiB limit")
         candidate.chmod(0o755)

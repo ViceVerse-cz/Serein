@@ -1,6 +1,8 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 #[cfg(feature = "demo")]
 mod access_marks_demo;
+#[cfg(target_os = "windows")]
+mod alt_codes;
 mod app_settings;
 mod audio;
 mod avatars;
@@ -122,6 +124,7 @@ fn main() -> eframe::Result {
 			std::process::exit(2);
 		}
 	}
+	platform::vulkan_drivers::skip_absent_hardware();
 	platform::memory::tune_allocator();
 	#[cfg(all(debug_assertions, feature = "demo"))]
 	if std::env::args().any(|arg| arg == "--demo")
@@ -575,7 +578,13 @@ fn main() -> eframe::Result {
 	#[cfg(target_os = "linux")]
 	let icon =
 		include_bytes!("../../../packaging/linux/hicolor/256x256/apps/serein.png").as_slice();
+	#[cfg(target_os = "windows")]
+	let alt_codes = platform::alt_codes::AltCodes::default();
+	#[cfg(target_os = "windows")]
+	let alt_codes_hook = alt_codes.clone();
 	let options = eframe::NativeOptions {
+		#[cfg(target_os = "windows")]
+		event_loop_builder: Some(Box::new(move |builder| alt_codes_hook.install(builder))),
 		viewport: {
 			let builder = egui::ViewportBuilder::default()
 				// The custom Linux title bar needs alpha for its rounded corners.
@@ -652,6 +661,12 @@ fn main() -> eframe::Result {
 				move || wake.request_repaint(),
 			);
 			desktop.instance = instance;
+			#[cfg(target_os = "windows")]
+			{
+				let wake = cc.egui_ctx.clone();
+				alt_codes.attach(&desktop.window, move || wake.request_repaint());
+				desktop.alt_codes = alt_codes;
+			}
 			if let Some(geometry) = window_geometry {
 				app_settings::restore_window_geometry(&desktop.window, geometry);
 				desktop.maximize_after_show =
@@ -1213,6 +1228,9 @@ struct Desktop {
 	reading: reading_settings::ReadingSettings,
 	app_settings: app_settings::Settings,
 	font_picker: Option<std::sync::mpsc::Receiver<font_import::Selected>>,
+	/// Whether the applied custom font's light face was requested, and its pending load.
+	font_light: bool,
+	font_light_load: Option<std::sync::mpsc::Receiver<font_import::Selected>>,
 	font_families: Option<std::sync::mpsc::Receiver<Vec<String>>>,
 	updater: updater::Updater,
 	game_activity: toggle_setting::Settings,
@@ -1241,6 +1259,8 @@ struct Desktop {
 	app_menu: Option<(platform::app_menu::AppMenu, ui::i18n::Language)>,
 	/// Show requests from later launches and macOS Dock reopens.
 	instance: platform::single_instance::Instance,
+	#[cfg(target_os = "windows")]
+	alt_codes: platform::alt_codes::AltCodes,
 	/// `--demo-reply`: keeps two synthetic typists active on the selected fixture channel.
 	#[cfg(feature = "demo")]
 	demo_typing: bool,
@@ -1378,7 +1398,8 @@ fn access_candidates(state: &State, event: &Event) -> Vec<model::Id> {
 			| Permission::RoleRemoved { guild, .. }
 			| Permission::Member { guild, .. }
 			| Permission::Owner { guild, .. }
-			| Permission::UnavailableGuild(guild) => (Some(vec![*guild]), None),
+			| Permission::UnavailableGuild(guild)
+			| Permission::TemporarilyUnavailableGuild(guild) => (Some(vec![*guild]), None),
 			Permission::Members(members) => (Some(members.iter().map(|m| m.0).collect()), None),
 			Permission::Channel { channel, .. } => (None, Some(*channel)),
 			Permission::Snapshot(_) => unreachable!(),
@@ -1826,8 +1847,10 @@ impl Desktop {
 		preferences: Result<local_store::AppPreferences, local_store::StoreError>,
 		local_store: Option<local_store::LocalStore>,
 	) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+		#[cfg(target_os = "linux")]
+		ui::fonts::store_inflated_with(platform::mapped_file::store);
 		ui::fonts::install(&cc.egui_ctx);
-		ui::emoji::install(&cc.egui_ctx)?;
+		ui::emoji::install(&cc.egui_ctx);
 		ui::icons::install(&cc.egui_ctx);
 		#[cfg(feature = "demo")]
 		if demo {
@@ -2386,6 +2409,21 @@ impl Desktop {
 				status: "Watching the stream",
 			};
 			demo_textures.push(texture);
+			// Additional generated sources use the same scheduling and GPU path.
+			if std::env::args().any(|arg| arg == "--demo-call-stream-live")
+				&& let Some(count) = std::env::args()
+					.find_map(|arg| arg.strip_prefix("--demo-streams=")?.parse::<usize>().ok())
+				&& let Some(call) = &mut state.voice.active
+				&& let Some(peer) = call.participants.iter().find(|p| p.user == peer).copied()
+			{
+				for slot in 1..count.min(client_core::voice::MAX_WATCHED_STREAMS) {
+					let mut participant = peer;
+					participant.user = model::Id(2 + slot as u64);
+					call.watching[slot] = Some(participant.user);
+					call.participants.push(participant);
+					messaging.voice_focus = None;
+				}
+			}
 			// `--demo-focus` additionally opens the enlarged stage layout.
 			if std::env::args().any(|arg| arg == "--demo-focus") {
 				messaging.voice_focus = Some(ui::StageFocus::Stream(peer));
@@ -3041,6 +3079,8 @@ impl Desktop {
 			reading,
 			app_settings,
 			font_picker: None,
+			font_light: false,
+			font_light_load: None,
 			font_families: None,
 			updater: updater::Updater::new(
 				demo,
@@ -3074,6 +3114,8 @@ impl Desktop {
 			#[cfg(target_os = "macos")]
 			app_menu,
 			instance: Default::default(),
+			#[cfg(target_os = "windows")]
+			alt_codes: Default::default(),
 			hotkeys,
 			ptt_release: None,
 			ptt_chords: (true, Vec::new()),
@@ -3421,6 +3463,7 @@ impl Desktop {
 		match result {
 			Ok(font) => {
 				ui::fonts::apply_custom(ctx, font.as_ref());
+				self.font_light = false;
 				self.messaging.custom_font.name = font.as_ref().map(|font| font.name.clone());
 				self.messaging.custom_font.status = "";
 			}
@@ -3441,7 +3484,40 @@ impl Desktop {
 			};
 		}
 	}
+	/// Loads the custom font's light face once each time the `light_text` tweak turns on. The saved
+	/// font stays the regular face, and a family that cannot be loaded keeps the face it shows.
+	fn sync_light_font(&mut self, ctx: &egui::Context) {
+		if !self
+			.messaging
+			.interface_tweak_on(::extensions::InterfaceTweak::LightText)
+		{
+			self.font_light = false;
+			self.font_light_load = None;
+			return;
+		}
+		if let Some(load) = &self.font_light_load {
+			match load.try_recv() {
+				Ok(result) => {
+					self.font_light_load = None;
+					if let Ok(Some(font)) = result
+						&& self.messaging.custom_font.name.as_ref() == Some(&font.name)
+					{
+						ui::fonts::apply_light_face(ctx, &font);
+					}
+				}
+				Err(std::sync::mpsc::TryRecvError::Empty) => return,
+				Err(std::sync::mpsc::TryRecvError::Disconnected) => self.font_light_load = None,
+			}
+		}
+		if !self.font_light
+			&& let Some(name) = self.messaging.custom_font.name.clone()
+		{
+			self.font_light = true;
+			self.font_light_load = Some(font_import::load(&self.runtime, ctx, name, true));
+		}
+	}
 	fn sync_fonts(&mut self, ctx: &egui::Context) {
+		self.sync_light_font(ctx);
 		if let Some(picker) = &self.font_picker {
 			let result = match picker.try_recv() {
 				Ok(result) => Some(result),
@@ -3483,7 +3559,7 @@ impl Desktop {
 			match action {
 				ui::fonts::Action::List => {}
 				ui::fonts::Action::Select(family) => {
-					self.font_picker = Some(font_import::load(&self.runtime, ctx, family));
+					self.font_picker = Some(font_import::load(&self.runtime, ctx, family, false));
 					self.messaging.custom_font.busy = true;
 					self.messaging.custom_font.status = "Loading font…";
 				}
@@ -4427,10 +4503,11 @@ impl Desktop {
 					channel,
 					guild,
 					request,
+					..
 				} => Event::ApplicationCommands {
 					channel,
 					request,
-					result: Ok(slash_demo::catalog(guild)),
+					result: Ok((slash_demo::catalog(guild), None)),
 				},
 				Command::Interaction(request) => {
 					if matches!(
@@ -6896,6 +6973,13 @@ impl eframe::App for Desktop {
 		if self.state.demo {
 			demo_press::inject(ctx, raw_input);
 		}
+		#[cfg(target_os = "windows")]
+		{
+			let typed = self.alt_codes.take();
+			if raw_input.focused {
+				alt_codes::insert(&mut raw_input.events, typed);
+			}
+		}
 		let mut restart = false;
 		if raw_input.focused && !self.fixture_only && !self.state.demo {
 			raw_input.events.retain(|event| {
@@ -7027,6 +7111,14 @@ impl eframe::App for Desktop {
 		}
 	}
 	fn on_exit(&mut self) {
+		// Last chance for a folder saved as the window closed: no later frame
+		// queues preferences, so store the finished save's folder here.
+		if let Some(folder) = self.downloads.take_saved_folder() {
+			self.app_settings.remember_save_folder(folder);
+		}
+		if !self.fixture_only && !self.state.demo {
+			self.app_settings.flush_on_exit();
+		}
 		diagnostics::record(
 			diagnostics::Category::App,
 			diagnostics::Level::Info,
@@ -7075,6 +7167,7 @@ impl eframe::App for Desktop {
 	fn paint_only(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) -> bool {
 		// The demo's pending automatic pause is decided in the ui pass.
 		if self.demo_video_autoplay.is_some()
+			|| self.messaging.has_stream_window()
 			|| !self.video.paint_only(self.messaging.video(), ctx)
 			|| !self.voice.paint_only(ctx)
 		{
@@ -7722,14 +7815,7 @@ impl eframe::App for Desktop {
 		}
 		// Offline fixtures may stage a synthetic attachment without any upload selection.
 		if !self.state.demo || self.uploads.selection().is_some() {
-			self.messaging.attachment = self
-				.uploads
-				.selection()
-				.map(|(name, size)| (name.to_owned(), size));
-			self.messaging.attachment_previews = self.uploads.previews();
-			self.messaging.attachment_files = self.uploads.files();
-			self.messaging.attachment_keys = self.uploads.selection_keys();
-			self.messaging.attachment_spoilers = self.uploads.spoilers();
+			self.uploads.sync_tray(&mut self.messaging);
 		}
 		// Validate identity before any decode request after navigation or selection changes.
 		self.messaging.validate_attachment_view(&self.state);
@@ -7788,6 +7874,10 @@ impl eframe::App for Desktop {
 			}
 			downloads::Status::Failed(error) => (*error).into(),
 		};
+		// After the poll, so a save it reports as finished has already left its folder.
+		if let Some(folder) = self.downloads.take_saved_folder() {
+			self.app_settings.remember_save_folder(folder);
+		}
 		self.messaging.downloads().active = self.downloads.is_active();
 		self.messaging.downloads().status = download_status;
 		if close_requested && self.extensions.cleanup_pending() {
@@ -7887,7 +7977,19 @@ impl eframe::App for Desktop {
 					egui::Frame::NONE
 						.fill(ui::design::window_palette(ui).surface)
 						.stroke(egui::Stroke::new(1.0, p.border))
-						.inner_margin(egui::Margin::symmetric(16, 0)),
+						.inner_margin(egui::Margin {
+							left: 16,
+							right: if (ui::design::WINDOW_CONTROLS_WIDTH > 0.0
+								|| self.messaging.uses_custom_title_bar())
+								&& !self.messaging.uses_native_title_bar()
+							{
+								0
+							} else {
+								16
+							},
+							top: 0,
+							bottom: 0,
+						}),
 				)
 				.show(ui, |ui| {
 					if !self.messaging.uses_native_title_bar() {
@@ -8154,14 +8256,15 @@ impl eframe::App for Desktop {
 			for (key, spoiler) in std::mem::take(&mut self.messaging.attachment_spoiler_requests) {
 				self.uploads.set_spoiler(key, spoiler);
 			}
-			if let Some(index) = self.messaging.remove_attachment_index.take() {
-				self.uploads.remove_at(index);
-				if self.state.demo {
-					self.messaging.attachment = None;
-					self.messaging.attachment_files.clear();
-					self.messaging.attachment_previews.clear();
-					self.messaging.attachment_spoilers.clear();
-				}
+			if let Some(index) = self.messaging.remove_attachment_index.take()
+				&& Some(index.0) == self.state.selected
+			{
+				self.uploads.remove_from_tray(
+					index.1,
+					index.2,
+					&mut self.messaging,
+					self.state.demo,
+				);
 			}
 			if std::mem::take(&mut self.messaging.remove_attachment_requested) {
 				// Discarding a draft drops its files; a send from another channel keeps running.
@@ -8243,6 +8346,7 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
+					self.app_settings.current.save_folder.as_deref(),
 				) {
 				self.state.status = error;
 			}
@@ -8263,6 +8367,7 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
+					self.app_settings.current.save_folder.as_deref(),
 				) {
 				self.state.status = error;
 			}

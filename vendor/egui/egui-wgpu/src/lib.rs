@@ -238,6 +238,7 @@ impl RenderState {
                 power_preference,
                 native_adapter_selector: _native_adapter_selector,
                 device_descriptor,
+                fallback: _,
             }) => {
                 let adapter = {
                     #[cfg(target_arch = "wasm32")]

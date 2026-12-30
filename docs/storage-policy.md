@@ -1,10 +1,27 @@
 # Local storage policy and audit
 
+## Inflated CJK font (December 23, 2026)
+
+On Linux, when no installed font covers CJK text on screen, the bundled Noto Sans CJK collection
+(19,484,784 bytes) inflates into one unnamed file in `/var/tmp` and is mapped read-only, so only
+the glyph data in use occupies memory. The file has no path, holds nothing but that font, and its
+space returns when Serein exits, however it exits. Without room there, the collection stays on the
+heap as before. Other systems keep the heap copy.
+
 ## Poll voter lists (December 23, 2026)
 
 One open voter list is held in RAM, at most 1,000 accounts and 256 KiB, fetched in pages of 100.
 Closing the dialog, changing channel or session, deleting the poll message or losing history access
 drops it. Nothing is persisted, cached or polled.
+
+## Last save folder (December 20, 2026)
+
+On Linux the device preferences keep the folder of the last completed attachment save, so the
+next save dialog opens there instead of in the home folder. It is one path of at most 1,024
+bytes in the existing preferences row: no file name, no history and no new file. Longer or
+non-UTF-8 paths are not remembered, and cancelled or failed saves do not change it. The path is
+dropped when another preference needs its space in the row. Inside a sandbox it is the path the
+desktop portal returned. Other platforms do not record it.
 
 ## Update check cache (December 13, 2026)
 
@@ -1118,23 +1135,25 @@ Pinned-message summaries share search's single session-only 25-item / 256 KiB re
 
 Uploads do not persist local source paths, signed staging targets or file bytes. Pending filename/size labels remain bounded session metadata; existing recovery drafts retain only composed text, so retrying an attachment requires selecting the source again. Files are opened for reading and checked for observable size/modification changes; this is not an immutable snapshot guarantee. Cancellation stops the local job, but bytes already uploaded to Discord staging may remain there without a created message; no remote cleanup or retention guarantee is claimed. Completed messages and their returned attachment metadata can enter the existing bounded history cache. The OS file picker may retain OS-managed recent-location history. No new application log or hidden upload recovery store is introduced.
 
-Twemoji artwork is public bundled data, not an account cache: one 5,225,108-byte PNG
-and a fixed 4,009-entry Unicode index are embedded in the executable. A startup worker
-decodes one 2,048×2,016 RGBA atlas (15.75 MiB); the GPU texture has the same pixel
-payload, with driver overhead additional. The decoder writes directly into the final
+Twemoji artwork is public bundled data, not an account cache: 63 lossless WebP rows
+(4,558,624 bytes) and a fixed 4,009-entry Unicode index are embedded in the executable. Drawing
+an emoji decodes its row of 64 into one 2,048×32 RGBA texture (256 KiB), so at most 15.75 MiB
+can be loaded, with driver overhead additional. The decoder writes directly into the final
 CPU pixel buffer and premultiplies alpha in place; decoder scratch and upload staging
-can add temporary storage. The context retains the single atlas until exit,
+can add temporary storage. A row that was not drawn for 60 seconds leaves at the next frame,
 including across logout; there are no emoji downloads, disk writes, or growing texture
 queues. Unknown sequences and explicit text-presentation selectors remain font text.
 
 GIF search and trending results retain at most eight session-memory pages / 768 KiB for ten
 minutes. Reopening a fresh query reuses its page without a REST request; least-recently-used
 pages are evicted first and logout clears the cache. This cache is account-session scoped and
-is not written to SQLite. GIF favorites remain account-isolated SQLite metadata, capped at 2,048
+is not written to SQLite. GIF favorites remain account-isolated SQLite metadata, capped at 4,000
 entries, with each GIF limited to 2 KiB of allocated metadata; their validated image previews reuse the account image disk cache described above and
 are removed by the same clear-cache/logout paths.
+The transactional migration widens the position constraint to 0–3,999. Older builds may fail to
+reopen a cache with positions above 2,047 when they try to restore their narrower constraint.
 
-GIF favorite synchronization retains one account-scoped request and at most one 2-KiB star change. A fresh REST read accepts at most 6 MiB of JSON/base64; the complete raw favorite subtree is limited to 512 KiB, 2,048 entries, and 4 KiB per wire entry. Unsafe/truncated/duplicate or over-budget catalogs cannot be patched. The raw subtree exists only in the worker during the request, never in SQLite or rendering. At most 2,048 safe remote favorites (4 MiB admitted allocated projection) reach the UI, so a plain refresh no longer cuts off older favorites at a hundred. Merging the retained local fallback reserves its distinct entries before filling remote slots and keeps the existing 2,048-item and 2-KiB-per-item bounds; up to 2,048 prior remote URL keys, each at most 512 bytes, distinguish server removals from pre-existing local favorites. Until the initial local-cache read completes, up to 2,048 additional removed URL keys prevent delayed cache data from undoing an observed removal; overflow skips that late merge rather than retaining more history. Saves preserve all unseen raw entries and unknown metadata. A dedicated abortable worker keeps settings HTTP away from rendering and message writes; session generation and request matching reject stale results. Terminal session failures and accepted READY clear pending reads/writes and disable synchronization until a fresh read; retained account-local metadata and the monotonic request counter survive same-account reconnect. Interrupted star writes are never replayed. An initial cache arriving after an explicit star or removal-history overflow is conservatively skipped to avoid undoing user actions. There is no polling or automatic write retry. Video source metadata may be cached but never requests an image preview; logout clears synchronization state and the existing account cache.
+GIF favorite synchronization retains one account-scoped request and at most one 2-KiB star change. A fresh REST read accepts at most 6 MiB of JSON/base64; the complete raw favorite subtree is limited to 1 MiB, 4,000 entries, and 4 KiB per wire entry. Unsafe/truncated/duplicate or over-budget catalogs cannot be patched. The raw subtree exists only in the worker during the request, never in SQLite or rendering. At most 4,000 safe remote favorites (4 MiB admitted allocated projection) reach the UI, so a plain refresh no longer cuts off older favorites at a hundred. Merging the retained local fallback reserves its distinct entries before filling remote slots and keeps the 4,000-item and 2-KiB-per-item bounds; up to 4,000 prior remote URL keys, each at most 512 bytes, distinguish server removals from pre-existing local favorites. Until the initial local-cache read completes, up to 4,000 additional removed URL keys prevent delayed cache data from undoing an observed removal; overflow skips that late merge rather than retaining more history. Saves preserve all unseen raw entries and unknown metadata. A dedicated abortable worker keeps settings HTTP away from rendering and message writes; session generation and request matching reject stale results. Terminal session failures and accepted READY clear pending reads/writes and disable synchronization until a fresh read; retained account-local metadata and the monotonic request counter survive same-account reconnect. Interrupted star writes are never replayed. An initial cache arriving after an explicit star or removal-history overflow is conservatively skipped to avoid undoing user actions. There is no polling or automatic write retry. Video source metadata may be cached but never requests an image preview; logout clears synchronization state and the existing account cache.
 
 Custom server emoji catalogs live only in session navigation memory: at most 1,000 entries
 and 256 KiB allocated data per server, including names and role lists, within the shared
@@ -1491,7 +1510,14 @@ seeking replays decoding from the start instead of retaining the file.
 
 ## Screen sharing
 
-Screen/window labels, selected source identifiers, settings, raw pixels and encoded video exist only in session memory. They are not written to SQLite, diagnostics, previews or video files. Sources and video queues use the limits in [screen-sharing compatibility](discord-compatibility.md#outgoing-screen-sharing--september-11-2026). Stream credentials and DAVE identities are ephemeral and redacted; the signing key is shared with the active voice call and zeroized when its final owner drops. Native OS/driver capture surfaces are distinct from application-owned frame buffers. Synthetic PR screenshots are development evidence, excluded from runtime assets.
+Screen and window labels, source identifiers, the audio picker’s list of up to 16 applications, per-view preferences, statistics, raw pixels and encoded video exist only in session memory. Serein writes none of these to SQLite or media files.
+
+On Windows, setting `SEREIN_VOICE_DIAGNOSTICS=1` allows application audio capture,
+including selected-app capture, to print executable names and process IDs to
+standard error. This can include apps skipped when the capture limit is reached.
+With diagnostics disabled, these details are omitted.
+
+A private preview holds the latest local picture for confirmation. A replacement preview may coexist with one live capture of a separate window. Sources and video queues use the limits in [screen-sharing compatibility](discord-compatibility.md#outgoing-screen-sharing--september-11-2026). Stream credentials and DAVE identities are ephemeral and redacted; the signing key is shared with the active voice call and zeroized when its final owner drops. Native OS/driver capture surfaces are distinct from application-owned frame buffers. Synthetic PR screenshots are development evidence, excluded from runtime assets.
 
 An opened live-stream preview retains one URL of at most 2,048 bytes and one bounded still in
 the existing 512-pixel media working set. Preview responses are capped at 4 KiB, and a newer
@@ -1549,10 +1575,11 @@ partial-frame and write deadlines are five seconds. Idle clients do not poll. At
 new client is admitted per five seconds; each client processes at most ten frames per second.
 A 16-item update queue carries validated RPC activities (at most 3,072 serialized bytes
 each). Eight clients retain one latest activity each. The gateway keeps current and last
-local lists of up to two rows, with linked Spotify handled separately. Clearing or disconnecting
-a source restores the next eligible source in its category.
+local lists of up to six rows (five games or apps and one listening row), with linked Spotify
+handled separately. Clearing or disconnecting a source removes its row and lets the next eligible
+source in.
 
-The UI report and local preview retain up to two rows, with a 4 KiB retained heap limit
+The UI report and local preview retain up to six rows, with a 4 KiB retained heap limit
 per validated preview row plus vector storage. Member rows, the account panel and profiles
 borrow the preview without copying it into remote presence caches. Local previews are
 session-only. Equal reports do not invalidate the timeline.
@@ -1825,6 +1852,34 @@ replaces this file using a private sibling temporary file; disabling removes it.
 No account data, credentials or separate preference is stored. The entry runs once
 at the next graphical login; it has no KeepAlive or immediate launch. Demo mode
 keeps startup changes in memory. OS login-item restrictions remain authoritative.
+
+### Opt-in Linux startup
+
+Outside Flatpak sandboxes, the existing startup worker writes only
+`$XDG_CONFIG_HOME/autostart/cz.viceverse.serein.desktop` (defaulting to
+`~/.config/autostart/cz.viceverse.serein.desktop`), at most 16 KiB, with an
+escaped absolute executable path (`$APPIMAGE` when set, otherwise
+`current_exe()`) and fixed `--autostart` / `--start-minimized` flags. Reads are
+bounded to 16 KiB; unknown or moved entries report an error. Enabling atomically
+replaces this file using a private sibling temporary file (`0600`); disabling
+removes only that file. No account data, credentials, or separate preference is
+stored.
+
+Flatpak builds call `org.freedesktop.portal.Background.RequestBackground` on
+explicit toggles only, so the desktop session writes or removes the host's
+`cz.viceverse.serein.desktop` autostart entry with a `flatpak run` commandline;
+no host filesystem access is requested. Because the portal has no state query,
+Serein atomically persists a bounded `disabled`, `enabled` or `enabled-minimized`
+marker (at most 18 bytes, `0600`) in `$XDG_CONFIG_HOME/serein/autostart-portal`
+(or `~/.config/serein/autostart-portal`) so startup can be read without opening a
+permission dialog on launch. The portal has no sandbox-accessible state query,
+so external revocation or a native build taking over the shared desktop entry
+can leave the mirror stale; disabling from Settings always calls the portal to
+remove the entry. Denied or timed-out portal responses leave that mirror
+unchanged; if the host change confirmed but the mirror write fails, Settings
+reports the partial change and advises turning startup off to revoke it. Demo
+mode keeps startup changes in memory; OS login-item restrictions remain
+authoritative.
 
 
 ### Per-participant voice volume
@@ -2236,3 +2291,14 @@ reused; a full active tracker returns a local capacity failure. Session teardown
 drops the tracker. The existing semaphore allows at most four admitted REST
 requests; caller queues retain their own bounds. There is no new disk storage
 or logging.
+
+
+## Server Hub message previews
+
+Schema 29 gains an optional `messages.hub_event` column through the existing
+column check. Older clients can ignore it. The cache keeps one typed event on a
+type 69 row, with participant IDs and score or a music label of at most 256 bytes.
+The encoded field is limited to 2 KiB and counts toward eviction. Invalid data
+drops the preview. The wire decoder ignores Server Hub objects over 8 KiB.
+No raw widget payload or poll results are added to storage. A cached poll marker
+has no answer text until history refreshes.

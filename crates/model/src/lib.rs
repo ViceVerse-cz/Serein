@@ -62,7 +62,7 @@ pub use components::*;
 mod embeds;
 pub use embeds::*;
 mod extra_content;
-pub use extra_content::{ExtraContent, ExtraContentPatch};
+pub use extra_content::{ExtraContent, ExtraContentPatch, HubEvent, Score};
 mod mentions;
 pub use mentions::*;
 mod stickers;
@@ -607,12 +607,19 @@ impl Message {
 
 	/// Styled runs describing a service-generated message, or `None` for user content.
 	pub fn system_message(&self) -> Option<SystemMessage> {
-		system_messages::describe(self)
+		self.system_message_with(|_| None)
+	}
+	pub fn system_message_with(
+		&self,
+		lookup: impl Fn(Id) -> Option<User>,
+	) -> Option<SystemMessage> {
+		system_messages::describe(self, lookup)
 	}
 
 	/// Whether the service, not a user, generated this message.
 	pub fn is_system(&self) -> bool {
 		system_messages::is_system(self.kind)
+			|| (self.kind == 69 && self.extra_content.hub.is_some())
 	}
 
 	pub fn display_text(&self) -> std::borrow::Cow<'_, str> {
@@ -627,6 +634,7 @@ impl Message {
 
 	pub fn bytes(&self) -> usize {
 		size_of::<Self>()
+			+ self.extra_content.hub.as_ref().map_or(0, |hub| hub.bytes())
 			+ self.poll.as_ref().map_or(0, |poll| poll.bytes())
 			+ self.reactions.as_ref().map_or(0, |r| {
 				reaction_bytes(r) + r.capacity().saturating_sub(r.len()) * size_of::<Reaction>()

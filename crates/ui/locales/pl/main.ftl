@@ -49,7 +49,7 @@ general-open-at-startup = Uruchamiaj Serein przy starcie systemu
 general-open-at-startup-description = Serein loguje się i łączy w tle.
 general-start-minimized = Uruchamiaj w tle
 general-start-minimized-description = Uruchamiaj aplikację w tle, bez otwierania okna.
-general-startup-unavailable = Automatyczne uruchamianie jest dostępne w systemach Windows i macOS.
+general-startup-unavailable = Automatyczne uruchamianie jest dostępne w systemach Windows, macOS i Linux.
 general-window = Okno
 general-hide-decorations = Bez paska tytułu
 general-hide-decorations-description = Dla kafelkowych menedżerów okien. Ukrywa wszystkie paski tytułu i obramowania, również w Serein. Przenoś, zamykaj i zmieniaj rozmiar okna za pomocą menedżera okien.
@@ -795,7 +795,6 @@ components-show-component-reveal-spoiler-media = Pokaż multimedia ze spoilerem
 # Context: show_component
 components-show-component-submit-selection = Prześlij wybór
 # Context: show_component
-components-show-component-unsupported-component-type = Nieobsługiwany typ komponentu
 # Context: show_media
 components-show-media-open-media = Otwórz multimedia
 # Context: show_media
@@ -861,6 +860,7 @@ dialog-module-this-cannot-be-undone = Tego nie można cofnąć.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Część osadzonej treści jest nieobsługiwana
 embeds-gallery-of = z
 # Context: gallery
 embeds-gallery-open-embed-image = Otwórz osadzony obraz
@@ -871,7 +871,6 @@ embeds-image-preview-image-actions = Opcje obrazu
 # Context: link
 embeds-link-open-link = Otwórz link…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Część osadzonej treści jest nieobsługiwana
 # Context: show
 embeds-show-embed-display-limited = Ograniczony podgląd osadzonej treści
 # Context: show
@@ -4077,6 +4076,29 @@ toasts-show-dismiss = Zamknij
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = na wierzchu
+# Host-owned updater status
+updates-not-checked = Nie sprawdzono jeszcze dostępności aktualizacji.
+updates-status-channel-not-checked = Nie sprawdzono jeszcze dostępności aktualizacji na tym kanale.
+updates-status-demo-available = Podgląd testowy: dostępny jest Serein 99.0.0. Nie wysłano żądania sieciowego.
+updates-status-demo-ready = Podgląd testowy: aktualizacja jest gotowa do ponownego uruchomienia. Nie pobrano plików.
+updates-status-demo-restart = Podgląd testowy: zasymulowano ponowne uruchomienie. Nie zmieniono instalacji.
+updates-status-preferences-required = Wczytaj preferencje aktualizacji lub wybierz ustawienia aktualizacji, aby włączyć sprawdzanie.
+updates-status-downloaded = Aktualizacja została pobrana i zweryfikowana. Uruchom aplikację ponownie w dogodnym momencie.
+updates-status-ready = Aktualizacja jest gotowa. Zamknij Serein, aby ją zainstalować i ponownie uruchomić aplikację.
+updates-status-newer-copy = Kopia Serein, która miałaby zostać zastąpiona, jest nowsza niż ta aktualizacja. Zamknij tę kopię i otwórz zainstalowaną.
+updates-status-version-check = Nie udało się porównać aktualizacji z zainstalowaną kopią Serein.
+updates-status-worker-stopped = Proces aktualizacji został zatrzymany. Spróbuj ponownie.
+updates-status-preparing = Przygotowywanie do ponownego uruchomienia…
+updates-status-downloading = Pobieranie Serein { $version }…
+updates-status-rate-limited = Odczekaj minutę przed ponownym sprawdzeniem aktualizacji.
+updates-status-checking = Sprawdzanie aktualizacji…
+updates-status-up-to-date = Masz aktualną wersję Serein na tym kanale.
+updates-status-available-flatpak = Dostępny jest Serein { $version }. Zaktualizuj aplikację poleceniem `{ $command }` lub w centrum oprogramowania.
+updates-status-available-nix = Dostępny jest Serein { $version }. Zaktualizuj aplikację za pomocą Nix.
+updates-status-available-command = Dostępny jest Serein { $version }. Aby zaktualizować aplikację, uruchom `{ $command }`.
+updates-status-available = Dostępny jest Serein { $version }.
+updates-status-failed = Aktualizacja nie powiodła się: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Uruchom ponownie, aby zaktualizować
 # Context: shows_update_banner
@@ -4099,6 +4121,8 @@ updates-update-settings-copy-command = Kopiuj polecenie
 updates-update-settings-copy-system-and-client-environment-details-formatted-for-github-issue = Skopiuj informacje o systemie i środowisku klienta w formacie gotowym do wklejenia w zgłoszeniu na GitHubie.
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Nie udało się wczytać lub zapisać ustawień aktualizacji. Po ponownym uruchomieniu zmiany mogą zniknąć.
+# Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS uruchamia tymczasową kopię Serein, a nie kopię w folderze Aplikacje. Zamknij Serein, a następnie w Finderze przenieś oryginalną aplikację Serein.app (z folderu Pobrane lub tam, gdzie pobrany plik został rozpakowany) do folderu Aplikacje albo przenieś ją poza folder i z powrotem, jeśli już jest w folderze Aplikacje; możesz też pobrać świeżą kopię ze strony wydań Serein i przenieść ją do folderu Aplikacje. Nie zastępuj nowszej instalacji starszym pobraniem. Następnie otwórz Serein z folderu Aplikacje. Przenoszenie aplikacji podczas działania Serein ani poleceniami Terminala nie pomaga.
 # Context: update_settings
 updates-update-settings-download-update = Pobierz aktualizację
 # Context: update_settings
@@ -4157,6 +4181,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = W tej aktualizacji
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Sprawdzanie aktualizacji jest wyłączone w kompilacjach diagnostycznych.
+
+updates-helper-exited-with-code = Pomocnik aktualizacji zakończył działanie, zanim był gotowy (kod wyjścia { $code }). Serein pozostanie otwarty.
+updates-helper-exited = Pomocnik aktualizacji zakończył działanie, zanim był gotowy. Serein pozostanie otwarty.
+updates-helper-did-not-start-within-seconds = Pomocnik aktualizacji nie uruchomił się w ciągu { $seconds } sekund. Serein pozostanie otwarty.
+updates-helper-output = Wyjście pomocnika: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5622,6 +5651,7 @@ voice-turn-on-noise-suppression = Włącz tłumienie szumów
 voice-noise-suppression-detail = Tłumienie szumów lokalnie ogranicza dźwięki klawiatury, oddechu i wentylatorów.
 voice-noise-suppression-unavailable = Tłumienie szumów jest niedostępne w tej kompilacji lub podglądzie.
 voice-fullscreen = Pełny ekran
+voice-view-fullscreen = Wyświetl wideo na pełnym ekranie
 voice-view-screen-share-fullscreen = Wyświetl ten udostępniany ekran na pełnym ekranie
 voice-exit-fullscreen = Zamknij pełny ekran
 voice-exit-fullscreen-esc = Zamknij pełny ekran (Esc)
@@ -5774,10 +5804,38 @@ markdown-emoji-details = Pokaż szczegóły emoji: { $name }
 mentions-role-label = @{ $name }, rola
 mentions-emoji-from-server = { $name } z { $server }
 timeline-earlier-message-view-original = Wcześniejsza wiadomość · Zobacz oryginał
-timeline-unsupported-message-type = Nieobsługiwany typ wiadomości { $kind } · Podgląd niedostępny
-timeline-poll-preview-unavailable = Ankieta · Podgląd niedostępny
-timeline-sticker-preview-unavailable = Naklejka · Podgląd niedostępny
-timeline-components-preview-unavailable = Komponenty · Podgląd niedostępny
+timeline-unavailable-content = Podgląd tej wiadomości jest niedostępny.
+hub-start = Rozpoczęła się nowa rywalizacja w rankingu.
+hub-winner = { $actor } wygrywa rywalizację · { $score }
+hub-change = { $actor } przejmuje pierwsze miejsce w rankingu od { $target } · { $score }
+hub-lead = { $actor } obejmuje prowadzenie w rankingu · { $score }
+hub-song = Nowy najczęściej słuchany utwór · { $value }
+hub-artist = Nowy najpopularniejszy wykonawca · { $value }
+hub-listener = { $actor } słucha teraz najwięcej muzyki.
+hub-time = Czas gry { $hours } godz. { $minutes } min
+hub-days = Dni gry · { $count }
+hub-games = Różne gry · { $count }
+timeline-preview-integration-added = Dodano integrację
+timeline-preview-integration-removed = Usunięto integrację
+timeline-preview-referral = Polecenie Nitro
+timeline-preview-prompt = Temat rozmowy
+timeline-preview-gift = Prezent
+timeline-preview-stats = Statystyki gier
+timeline-preview-voice-invite = Zaproszenie do rozmowy głosowej
+timeline-preview-changelog = Informacje o wydaniu
+timeline-preview-nitro = Powiadomienie Nitro
+timeline-preview-lobby = Połączono kanał z lobby
+timeline-preview-gift-prompt = Pomysł na prezent
+timeline-preview-in-game = Wiadomości w grze
+timeline-preview-join-accepted = Zaakceptowano prośbę o dołączenie
+timeline-preview-join-declined = Odrzucono prośbę o dołączenie
+timeline-preview-join-withdrawn = Wycofano prośbę o dołączenie
+timeline-preview-wallpaper-set = Ustawiono tapetę czatu
+timeline-preview-wallpaper-removed = Usunięto tapetę czatu
+timeline-preview-emoji-added = Dodano emoji
+timeline-preview-premium-invite = Zaproszenie do grupy premium
+timeline-preview-media-mention = Wzmianka w multimediach
+timeline-preview-hub = Nowości na serwerze
 keybinds-unassigned = Nieprzypisany
 local-time-a-few-seconds = kilka sekund
 local-time-a-minute = minutę
@@ -5905,6 +5963,7 @@ server-audit-log-not-provided = Nie podano
 voice-stop-watching-this-stream = Przestań oglądać tę transmisję
 voice-connecting-to-stream = Łączenie z transmisją…
 voice-screen-share-requirements = Udostępnianie ekranu wymaga połączonej rozmowy i uprawnienia do wideo na obsługiwanym komputerze.
+voice-screen-share-system-audio-failed = Dźwięk systemowy zatrzymał się; wideo będzie nadal udostępniane bez dźwięku. Sprawdź urządzenie wyjściowe.
 markdown-unknown-game = Nieznana gra ({ $id })
 markdown-user-fallback = Użytkownik { $id }
 markdown-copy-code = Kopiuj kod
@@ -6468,6 +6527,7 @@ notification-settings-sound-viewer-joined-stream = Widz dołączył do transmisj
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Pokaż listę skrótów klawiszowych
+keybinds-action-open-settings = Otwórz ustawienia
 keybinds-action-switch-conversation = Przełącz rozmowę
 keybinds-action-search-conversation = Przeszukaj bieżącą rozmowę
 keybinds-action-close-overlay = Zamknij ustawienia lub okno dialogowe
@@ -6553,6 +6613,9 @@ voice-camera-not-found = Nie znaleziono kamer. Sprawdź połączenie kamery lub 
 voice-camera-loaded = Wczytano listę kamer
 voice-camera-discovery-stopped = Wyszukiwanie kamer zostało przerwane
 voice-camera-discovery-failed = Wyszukiwanie kamer nie powiodło się
+voice-camera-portal-unavailable = Domyślna kamera wymaga portalu kamery środowiska graficznego i PipeWire.
+voice-camera-pipewire-failed = Nie udało się uruchomić kamery przez PipeWire.
+voice-camera-portal-denied = Odmówiono dostępu do kamery lub go anulowano.
 keybinds-status-ready = Globalne skróty głosowe są włączone.
 keybinds-status-disabled = Globalne skróty są wyłączone. Skróty działają, gdy okno Serein jest aktywne.
 keybinds-status-wayland-pending = Zatwierdź globalne skróty głosowe w oknie dialogowym środowiska graficznego.
@@ -6567,6 +6630,7 @@ extensions-ui-description-clear-urls = Automatycznie usuwa elementy śledzące z
 extensions-ui-description-copy-emoji-markdown = Kopiuj emoji z panelu wyboru i reakcji jako sformatowany tekst, np. <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Wyszukuj obrazy w Google Lens, Bing, Yandex, TinEye lub SauceNAO z menu kontekstowego.
 extensions-ui-description-thinner-dark-text = Rysuje jasny tekst na ciemnym tle bez pogrubiania krawędzi, bliżej przeglądarki internetowej.
+extensions-ui-description-light-text = Rysuje zwykły tekst cieńszą odmianą czcionki, jeśli ją ma, w trybie jasnym i ciemnym.
 extensions-ui-description-message-delete-protector = Wyświetla na czerwono usunięte wiadomości widziane w bieżącej sesji. Czyści je po wyłączeniu lub wylogowaniu.
 voice-settings-suppression-low = Niska
 voice-settings-suppression-high = Wysoka
@@ -6672,6 +6736,7 @@ sign-in-status-connecting = Łączenie z Discordem…
 sign-in-status-reconnecting = Ponowne łączenie z Discordem…
 sign-in-status-waiting = Oczekiwanie na zalogowanie do Discorda
 sign-in-status-crashed = Okno logowania nieoczekiwanie się zamknęło. Spróbuj ponownie.
+sign-in-status-webkit = Do otwarcia tego okna potrzebny jest WebKitGTK 6.0. Zainstaluj go i spróbuj ponownie.
 sign-in-status-incomplete = Nie ukończono logowania. Spróbuj ponownie.
 sign-in-status-expired = Sesja wygasła. Zaloguj się ponownie.
 sign-in-status-challenged = Discord wymaga weryfikacji zabezpieczeń, której Serein nie obsługuje. Dokończ ją w oficjalnej aplikacji Discord.
@@ -7020,7 +7085,7 @@ channels-roles-new = Nowe
 channels-roles-choose-all = Wybierz wszystkie pasujące odpowiedzi.
 channels-roles-none = Ten serwer nie ma pytań, na które można odpowiedzieć.
 channels-roles-tip-title = Wybierz swoje kanały
-channels-roles-tip-body = Dostosuj listę kanałów, aby widzieć tylko to, co cię interesuje.
+channels-roles-tip-body = Dostosuj listę kanałów, aby wyświetlać tylko te, których potrzebujesz.
 channels-roles-active = Aktywność { $ago }
 channels-roles-no-match = Żaden kanał nie pasuje do wyszukiwania.
 onboarding-step = Pytanie { $current } z { $total }
@@ -7145,6 +7210,34 @@ role-permissions-voice-messages = Wysyłanie wiadomości głosowych
 role-permissions-voice-messages-detail = Umożliwia członkom wysyłanie wiadomości głosowych.
 role-permissions-voice-status = Ustawianie statusu kanału głosowego
 role-permissions-voice-status-detail = Umożliwia członkom tworzenie i zmianę statusu kanału głosowego.
+
+watch-controls = Sterowanie transmisją
+watch-rate = Liczba wyświetlanych klatek na sekundę
+watch-stats = Statystyki transmisji
+watch-dropped = Pominięte klatki
+watch-fit = Dopasuj do okna
+watch-detached = Otwórz w osobnym oknie
+watch-floating = Obraz w obrazie
+watch-theater = Tryb kinowy
+watch-fullscreen = Pełny ekran
+
+screen-audio-default = Domyślne
+screen-audio-apps = Wybrane aplikacje
+screen-audio-process-tree = Udostępniany jest też dźwięk procesów potomnych wybranych aplikacji, nawet jeśli uruchomią się później.
+screen-audio-no-apps = Nie znaleziono aplikacji. Włącz odtwarzanie i odśwież listę.
+screen-audio-select-all = Wybierz wszystkie aplikacje z listy
+screen-audio-share = Udostępnij dźwięk
+
+screen-private-preview = Prywatny podgląd
+screen-private-paused = Udostępnianie wstrzymane
+screen-replacement-refused = Nie udało się udostępnić nowego źródła. Udostępnianie pozostaje wstrzymane.
+screen-private-resume = Wznów
+screen-private-current = Nadal udostępniasz
+screen-private-silent = Bez dźwięku
+screen-private-back = Wstecz
+screen-private-motion = Płynny ruch
+screen-private-detail = Wyraźny tekst
+
 active-threads-none = Na tym serwerze nie ma aktywnych wątków.
 channel-menu-context-move-to = Przenieś do…
 channel-menu-context-no-category = Bez kategorii
@@ -7205,4 +7298,30 @@ server-file-image-prepare-error = Nie udało się przygotować obrazu.
 server-file-manage-denied = Nie masz już uprawnień do zarządzania tym serwerem.
 server-guide-response-invalid = Nieprawidłowa odpowiedź dotycząca przewodnika po serwerze.
 server-guide-queue-error = Nie udało się dodać żądania dotyczącego przewodnika po serwerze do kolejki. Spróbuj ponownie.
+server-guide-history-full = Automatyczne kończenie zadań przewodnika jest wstrzymane, ponieważ ta sesja osiągnęła bezpieczny limit historii. Sprawdź postęp w oficjalnym kliencie.
 server-members-ban-partial-error = Nie udało się zbanować części wybranych członków na Discordzie.
+
+channels-roles-discard = Odrzuć zmiany
+channels-roles-preview = Możliwe role na podstawie wybranych odpowiedzi
+channels-roles-unknown = Informacje o rolach niedostępne
+channels-roles-default = Kanał domyślny
+channels-roles-cache-full = Aby otworzyć te szczegóły, zapisz lub odrzuć zmiany na innym serwerze. Wszystkie niezapisane wersje robocze są zachowane.
+
+# Native Inbox
+inbox-title = Skrzynka odbiorcza
+inbox-empty = Brak elementów.
+inbox-open-mention = Otwórz zaobserwowaną wzmiankę
+inbox-open-conversation = Otwórz rozmowę
+inbox-preview-unavailable = Brak podglądu wiadomości
+inbox-unavailable = Element nie jest już dostępny.
+inbox-read-failed = Nie udało się potwierdzić oznaczenia jako przeczytane. Wskaźniki nieprzeczytanych wiadomości mogą być nieaktualne.
+inbox-mentions = Wzmianki
+inbox-mention-count =
+    { $count ->
+        [one] { $count } wzmianka
+        [few] { $count } wzmianki
+        [many] { $count } wzmianek
+       *[other] { $count } wzmianki
+    }
+inbox-unreads = Nieprzeczytane
+inbox-mark-visible-read = Oznacz widoczne jako przeczytane

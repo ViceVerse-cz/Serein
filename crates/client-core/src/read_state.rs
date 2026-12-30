@@ -67,7 +67,7 @@ enum Pending {
 		request: u64,
 		/// In request order; a forgotten channel leaves `None` so `acked` still lines up.
 		channels: Vec<Option<(Id, u64, Id)>>,
-		scope: Scope,
+		scope: Option<Scope>,
 		/// More unread channels remained past `MAX_BULK_ACK`.
 		more: bool,
 	},
@@ -100,6 +100,13 @@ impl Scope {
 	}
 }
 
+struct InboxAck {
+	scope: (u64, Id),
+	request: u64,
+	targets: Vec<(Id, Id)>,
+	failed: bool,
+}
+
 #[derive(Default)]
 pub struct ReadState {
 	pub(crate) activity: crate::notifications::Activity,
@@ -111,6 +118,8 @@ pub struct ReadState {
 	/// A capped or reconnect-interrupted bulk acknowledgement asks for its next batch.
 	continue_all: Option<Scope>,
 	pub(crate) status: Option<(Id, &'static str)>,
+	/// Latest explicitly requested Inbox acknowledgement, bounded to one session/request.
+	inbox_ack: Option<InboxAck>,
 }
 impl ReadState {
 	/// True once a complete service snapshot arrived, so a channel without a row was never read.
@@ -146,15 +155,23 @@ impl ReadState {
 	}
 	/// Drops pending work; an interrupted bulk acknowledgement resumes once reads can start again.
 	pub fn cancel(&mut self) {
+		self.cancel_pending();
+		self.inbox_ack = None;
+	}
+	/// Cancel a read without ending the Inbox's account/session scope.
+	fn cancel_pending(&mut self) {
 		self.activity.clear_notifications();
 		if let Some(Pending::All { scope, .. }) = self.pending.take() {
-			self.continue_all = Some(scope);
+			self.continue_all = scope;
 		}
 		self.status = None;
 	}
 	pub fn forget(&mut self, channel: Id) {
 		self.entries.remove(&channel);
 		self.activity.forget(channel);
+		if let Some(ack) = self.inbox_ack.as_mut() {
+			ack.targets.retain(|(id, _)| *id != channel);
+		}
 		if self.status(channel).is_some() {
 			self.status = None;
 		}
@@ -177,7 +194,7 @@ impl ReadState {
 			None => false,
 		};
 		if cancel {
-			self.cancel();
+			self.cancel_pending();
 		}
 	}
 }
@@ -201,6 +218,10 @@ impl State {
 	}
 	pub fn unread(&self, channel: Id) -> Option<bool> {
 		self.channel_unread(self.channel(channel)?)
+	}
+	/// Inbox projection includes local read acknowledgements as well as Gateway updates.
+	pub fn inbox_revision(&self) -> (u64, u64) {
+		(self.revision, self.read_state.revision)
 	}
 	/// Shared unread visibility for sidebar rows and notification badges.
 	pub fn channel_unread(&self, channel: &model::Channel) -> Option<bool> {
@@ -438,6 +459,78 @@ impl State {
 		let message = self.channel(channel)?.last_message?;
 		Some(self.mark_read_command(channel, message, false, None))
 	}
+	/// Inbox may know unread activity even when the service omitted a read-state row.
+	pub fn can_mark_inbox_read(
+		&self,
+		filter: crate::notifications::InboxFilter,
+		channel: Id,
+	) -> bool {
+		self.read_state.pending.is_none()
+			&& self.inbox_row_eligible(filter, channel)
+			&& self
+				.channel(channel)
+				.and_then(|channel| channel.last_message)
+				.is_some_and(|id| {
+					id.0 != 0
+						&& id.0 != u64::MAX
+						&& self
+							.read_marker(channel)
+							.flatten()
+							.is_none_or(|read| id > read)
+				})
+	}
+	pub fn prepare_mark_inbox_read(
+		&mut self,
+		scope: (u64, Id),
+		filter: crate::notifications::InboxFilter,
+		channel: Id,
+	) -> Option<crate::Command> {
+		if self.inbox_scope() != Some(scope) || !self.can_mark_inbox_read(filter, channel) {
+			return None;
+		}
+		let message = self.channel(channel)?.last_message?;
+		let command = self.mark_read_command(channel, message, false, None);
+		self.read_state.inbox_ack = Some(InboxAck {
+			scope,
+			request: self.read_state.revision,
+			targets: vec![(channel, message)],
+			failed: false,
+		});
+		Some(command)
+	}
+	/// Inbox acknowledgement feedback is independent of the selected conversation.
+	pub fn inbox_read_failed(&self) -> bool {
+		self.read_state.inbox_ack.as_ref().is_some_and(|ack| {
+			ack.failed && !ack.targets.is_empty() && self.inbox_scope() == Some(ack.scope)
+		})
+	}
+	/// Reconcile an accepted automatic acknowledgement, independent of its origin.
+	fn confirm_inbox_target(&mut self, channel: Id, acknowledged: Option<Id>) {
+		let scope = self.inbox_scope();
+		if let Some(ack) = self.read_state.inbox_ack.as_mut()
+			&& Some(ack.scope) == scope
+		{
+			ack.targets.retain(|(id, target)| {
+				*id != channel || acknowledged.is_none_or(|read| read < *target)
+			});
+		}
+	}
+	fn finish_inbox_ack(&mut self, request: u64) {
+		let scope = self.inbox_scope();
+		if let Some(ack) = self.read_state.inbox_ack.as_mut()
+			&& Some(ack.scope) == scope
+			&& ack.request == request
+		{
+			ack.failed = self.read_state.status.is_some();
+			ack.targets.retain(|(channel, target)| {
+				self.read_state
+					.entries
+					.get(channel)
+					.and_then(|(id, _)| *id)
+					.is_none_or(|id| id < *target)
+			});
+		}
+	}
 	/// Leaving a channel acknowledges the latest message the reader had on screen there,
 	/// even when a short conversation never let them scroll toward the bottom.
 	pub fn prepare_mark_left_channel_read(
@@ -637,6 +730,54 @@ impl State {
 	pub fn prepare_mark_guilds_read(&mut self, guilds: &[Id]) -> Option<crate::Command> {
 		self.prepare_bulk_ack(Scope::guilds(guilds))
 	}
+	/// A confirmed Inbox page may acknowledge only its still-eligible displayed channels.
+	/// Unlike account-wide mark-all, there is no continuation into unrendered rows.
+	pub fn prepare_inbox_page_read(
+		&mut self,
+		scope: (u64, Id),
+		filter: crate::notifications::InboxFilter,
+		rows: &[crate::notifications::InboxRow],
+	) -> Option<crate::Command> {
+		if self.inbox_scope() != Some(scope)
+			|| self.read_state.pending.is_some()
+			|| rows.len() > crate::notifications::INBOX_PAGE_SIZE
+		{
+			return None;
+		}
+		let mut channels = BTreeMap::new();
+		for row in rows {
+			if !self.can_mark_inbox_read(filter, row.channel) {
+				continue;
+			}
+			let Some(message) = self
+				.channel(row.channel)
+				.and_then(|channel| channel.last_message)
+			else {
+				continue;
+			};
+			let epoch = self
+				.read_state
+				.entries
+				.get(&row.channel)
+				.map_or(0, |(_, epoch)| *epoch);
+			channels.insert(row.channel, (row.channel, epoch, message));
+		}
+		if channels.is_empty() {
+			return None;
+		}
+		let targets = channels
+			.values()
+			.map(|(channel, _, message)| (*channel, *message))
+			.collect();
+		let command = self.begin_bulk_ack(None, channels.into_values().collect(), false);
+		self.read_state.inbox_ack = Some(InboxAck {
+			scope,
+			request: self.read_state.revision,
+			targets,
+			failed: false,
+		});
+		Some(command)
+	}
 	fn prepare_bulk_ack(&mut self, scope: Scope) -> Option<crate::Command> {
 		if !self.can_bulk_ack(&scope) {
 			return None;
@@ -649,6 +790,14 @@ impl State {
 				.collect::<Vec<_>>();
 			(channels, unread.next().is_some())
 		};
+		Some(self.begin_bulk_ack(Some(scope), channels, more))
+	}
+	fn begin_bulk_ack(
+		&mut self,
+		scope: Option<Scope>,
+		channels: Vec<(Id, u64, Id)>,
+		more: bool,
+	) -> crate::Command {
 		self.read_state.revision = self.read_state.revision.wrapping_add(1);
 		let request = self.read_state.revision;
 		let acks = channels
@@ -663,10 +812,10 @@ impl State {
 		});
 		self.read_state.continue_all = None;
 		self.read_state.status = None;
-		Some(crate::Command::MarkAllRead {
+		crate::Command::MarkAllRead {
 			request,
 			channels: acks,
-		})
+		}
 	}
 	/// Next batch after a capped bulk acknowledgement succeeded or a reconnect interrupted one.
 	pub fn continue_mark_all_read(&mut self) -> Option<crate::Command> {
@@ -826,6 +975,7 @@ impl State {
 					.entries
 					.get(&channel)
 					.and_then(|(id, _)| *id);
+				let acknowledged = message;
 				let message = if manual {
 					message
 				} else {
@@ -876,6 +1026,9 @@ impl State {
 				}
 				if self.read_state.status(channel).is_some() {
 					self.read_state.status = None;
+				}
+				if !manual {
+					self.confirm_inbox_target(channel, acknowledged);
 				}
 			}
 			Event::Latest(channels) => {
@@ -955,6 +1108,9 @@ impl State {
 							self.read_state
 								.entries
 								.insert(channel, (next, self.read_state.revision));
+							if !manual {
+								self.confirm_inbox_target(channel, Some(message));
+							}
 						}
 						self.read_state.status = None;
 					}
@@ -982,6 +1138,7 @@ impl State {
 						}
 					}
 				}
+				self.finish_inbox_ack(request);
 			}
 			Event::GuildAck {
 				guild,
@@ -1024,11 +1181,12 @@ impl State {
 				let failed = channels.split_off(acked.min(channels.len()));
 				self.finish_bulk_ack(channels.into_iter().flatten().collect(), Ok(()));
 				match result {
-					Ok(()) => self.read_state.continue_all = more.then_some(scope),
+					Ok(()) => self.read_state.continue_all = if more { scope } else { None },
 					Err(failure) => {
 						self.finish_bulk_ack(failed.into_iter().flatten().collect(), Err(failure))
 					}
 				}
+				self.finish_inbox_ack(request);
 			}
 		}
 		Ok(())
@@ -1059,13 +1217,26 @@ impl State {
 					self.read_state
 						.entries
 						.insert(channel, (Some(message), revision));
+					self.confirm_inbox_target(channel, Some(message));
 				}
 				self.read_state.status = None;
 			}
 			Err(failure) => {
 				if failure.ends_session() {
 					self.fail(failure);
-				} else if let Some((channel, ..)) = channels.first() {
+				} else if let Some((channel, ..)) =
+					channels.iter().find(|(channel, epoch, target)| {
+						self.read_state
+							.entries
+							.get(channel)
+							.map_or(0, |(_, current)| *current)
+							== *epoch
+							&& self
+								.read_state
+								.row(*channel)
+								.flatten()
+								.is_none_or(|id| id < *target)
+					}) {
 					self.read_state.status = Some((
 						*channel,
 						match failure {
@@ -1368,6 +1539,304 @@ mod navigation_tests {
 			})
 			.unwrap();
 		state
+	}
+	#[test]
+	fn forgetting_pending_reads_preserves_unrelated_inbox_failure() {
+		use crate::notifications::InboxFilter;
+		for bulk in [false, true] {
+			let mut state = with_unread_dms(3);
+			let scope = state.inbox_scope().unwrap();
+			let Command::MarkRead {
+				channel,
+				message,
+				request,
+				..
+			} = state
+				.prepare_mark_inbox_read(scope, InboxFilter::Unread, Id(1))
+				.unwrap()
+			else {
+				panic!("Inbox read")
+			};
+			state
+				.apply_read_state(Event::Result {
+					channel,
+					message,
+					request,
+					result: Err(Failure::Ambiguous),
+				})
+				.unwrap();
+			assert!(state.inbox_read_failed());
+			let stale = if bulk {
+				// Restrict the ordinary bulk request to two unrelated channels.
+				let Command::MarkAllRead { request, .. } = state.begin_bulk_ack(
+					None,
+					vec![
+						(Id(2), state.read_state.entries[&Id(2)].1, Id(500)),
+						(Id(3), state.read_state.entries[&Id(3)].1, Id(500)),
+					],
+					false,
+				) else {
+					panic!("bulk read")
+				};
+				apply(&mut state, CoreEvent::Unavailable(Id(2)));
+				assert!(
+					state.read_state.busy(),
+					"remaining bulk item keeps request active"
+				);
+				assert!(state.inbox_read_failed());
+				apply(&mut state, CoreEvent::Unavailable(Id(3)));
+				Event::AllAck {
+					request,
+					acked: 2,
+					result: Ok(()),
+				}
+			} else {
+				let Command::MarkRead {
+					channel,
+					message,
+					request,
+					..
+				} = state.prepare_mark_channel_read(Id(2)).unwrap()
+				else {
+					panic!("ordinary read")
+				};
+				apply(&mut state, CoreEvent::Unavailable(Id(2)));
+				Event::Result {
+					channel,
+					message,
+					request,
+					result: Ok(()),
+				}
+			};
+			assert!(!state.read_state.busy());
+			assert!(
+				state.inbox_read_failed(),
+				"cancelling unrelated work must preserve the Inbox failure"
+			);
+			assert_eq!(
+				state.read_state.inbox_ack.as_ref().unwrap().targets,
+				vec![(Id(1), Id(500))]
+			);
+			state.apply_read_state(stale).unwrap();
+			assert!(state.inbox_read_failed());
+			state
+				.apply_read_state(Event::Ack {
+					channel: Id(1),
+					message: Some(Id(500)),
+					manual: false,
+					mention_count: None,
+					version: None,
+				})
+				.unwrap();
+			assert!(!state.inbox_read_failed());
+			// Real disconnect still clears the stored request and any remaining targets.
+			// Navigating away avoids the selected, fully visible timeline's
+			// read suppression when a synthetic new latest ID is observed.
+			state.selected = None;
+			state.observe_last_message(Id(1), Id(501));
+			assert!(
+				state
+					.prepare_mark_inbox_read(scope, InboxFilter::Unread, Id(1))
+					.is_some()
+			);
+			apply(&mut state, CoreEvent::Disconnected);
+			assert!(state.read_state.inbox_ack.is_none());
+		}
+	}
+	#[test]
+	fn forgotten_channels_retire_only_their_inbox_failure_targets() {
+		use crate::notifications::InboxFilter;
+		let mut state = with_unread_dms(3);
+		let rows = state
+			.inbox_page(InboxFilter::Unread, None)
+			.rows
+			.into_iter()
+			.filter(|row| row.channel != Id(3))
+			.collect::<Vec<_>>();
+		let scope = state.inbox_scope().unwrap();
+		let Command::MarkAllRead { request, channels } = state
+			.prepare_inbox_page_read(scope, InboxFilter::Unread, &rows)
+			.unwrap()
+		else {
+			panic!("inbox bulk")
+		};
+		assert_eq!(channels.len(), 2);
+		state
+			.apply_read_state(Event::AllAck {
+				request,
+				acked: 0,
+				result: Err(Failure::Ambiguous),
+			})
+			.unwrap();
+		assert!(state.inbox_read_failed());
+		apply(&mut state, CoreEvent::Unavailable(Id(3)));
+		assert_eq!(
+			state.read_state.inbox_ack.as_ref().unwrap().targets,
+			channels
+		);
+		apply(&mut state, CoreEvent::Unavailable(channels[0].0));
+		assert!(state.channel(channels[0].0).is_none());
+		assert_eq!(
+			state.read_state.inbox_ack.as_ref().unwrap().targets,
+			vec![channels[1]]
+		);
+		assert!(state.inbox_read_failed());
+		apply(&mut state, CoreEvent::Unavailable(channels[1].0));
+		assert!(!state.inbox_read_failed());
+	}
+	#[test]
+	fn successful_non_inbox_reads_reconcile_only_confirmed_failure_targets() {
+		use crate::notifications::InboxFilter;
+		let mut state = with_unread_dms(3);
+		let rows = state
+			.inbox_page(InboxFilter::Unread, None)
+			.rows
+			.into_iter()
+			.filter(|row| row.channel != Id(3))
+			.collect::<Vec<_>>();
+		let scope = state.inbox_scope().unwrap();
+		let Command::MarkAllRead { request, channels } = state
+			.prepare_inbox_page_read(scope, InboxFilter::Unread, &rows)
+			.unwrap()
+		else {
+			panic!("inbox bulk")
+		};
+		assert_eq!(channels.len(), 2);
+		state
+			.apply_read_state(Event::AllAck {
+				request,
+				acked: 0,
+				result: Err(Failure::Ambiguous),
+			})
+			.unwrap();
+		let targets = |state: &State| state.read_state.inbox_ack.as_ref().unwrap().targets.clone();
+		assert_eq!(targets(&state), channels);
+		let (channel, target) = channels[0];
+		let result = |cmd: Command| {
+			let Command::MarkRead {
+				channel,
+				message,
+				request,
+				..
+			} = cmd
+			else {
+				panic!("single read")
+			};
+			Event::Result {
+				channel,
+				message,
+				request,
+				result: Ok(()),
+			}
+		};
+		// A completely unrelated ordinary read cannot clear either failed target.
+		let unrelated = result(state.prepare_mark_channel_read(Id(3)).unwrap());
+		state.apply_read_state(unrelated).unwrap();
+		assert_eq!(targets(&state), channels);
+		// A manual update and a completion superseded by that update must not
+		// clear failure history, even if the raw result reaches the target.
+		let manual = result(state.mark_read_command(channel, target, true, None));
+		state.apply_read_state(manual).unwrap();
+		assert_eq!(targets(&state), channels);
+		state
+			.apply_read_state(Event::Ack {
+				channel,
+				message: Some(Id(100)),
+				manual: true,
+				mention_count: None,
+				version: None,
+			})
+			.unwrap();
+		let superseded = result(state.prepare_mark_channel_read(channel).unwrap());
+		state
+			.apply_read_state(Event::Ack {
+				channel,
+				message: Some(Id(101)),
+				manual: true,
+				mention_count: None,
+				version: None,
+			})
+			.unwrap();
+		state.apply_read_state(superseded).unwrap();
+		assert_eq!(targets(&state), channels);
+		// A stale earlier result and an accepted older cursor cannot clear the failed target.
+		let old = result(
+			state
+				.prepare_mark_left_channel_read(channel, Id(target.0 - 1))
+				.unwrap(),
+		);
+		state.apply_read_state(old).unwrap();
+		assert_eq!(targets(&state), channels);
+		let current = result(state.prepare_mark_channel_read(channel).unwrap());
+		state
+			.apply_read_state(Event::Result {
+				channel,
+				message: target,
+				request,
+				result: Ok(()),
+			})
+			.unwrap();
+		assert_eq!(targets(&state), channels);
+		state.apply_read_state(current).unwrap();
+		assert_eq!(targets(&state), vec![channels[1]]);
+		assert!(state.inbox_read_failed());
+		// Ordinary global bulk read also confirms the remaining target.
+		let Command::MarkAllRead {
+			request,
+			channels: remaining,
+		} = state.prepare_mark_all_read().unwrap()
+		else {
+			panic!("global bulk")
+		};
+		assert_eq!(remaining, vec![channels[1]]);
+		state
+			.apply_read_state(Event::AllAck {
+				request,
+				acked: 1,
+				result: Ok(()),
+			})
+			.unwrap();
+		assert!(!state.inbox_read_failed());
+	}
+	#[test]
+	fn bulk_failure_never_reports_an_authoritatively_confirmed_channel() {
+		for ack_first in [false, true] {
+			let mut state = with_unread_dms(2);
+			let Command::MarkAllRead { request, channels } = state.prepare_mark_all_read().unwrap()
+			else {
+				panic!("bulk read")
+			};
+			assert_eq!(channels.len(), 2);
+			let (channel, target) = channels[0];
+			let ack = Event::Ack {
+				channel,
+				message: Some(target),
+				manual: false,
+				mention_count: None,
+				version: None,
+			};
+			let failure = Event::AllAck {
+				request,
+				acked: 0,
+				result: Err(Failure::Ambiguous),
+			};
+			if ack_first {
+				state.apply_read_state(ack).unwrap();
+				state.apply_read_state(failure).unwrap();
+				assert!(
+					state.read_state.status(channels[1].0).is_some(),
+					"the remaining failed channel receives the warning"
+				);
+			} else {
+				state.apply_read_state(failure).unwrap();
+				state.apply_read_state(ack).unwrap();
+			}
+			assert!(
+				state.read_state.status(channel).is_none(),
+				"confirmed channel cannot report failure regardless of arrival order"
+			);
+			assert_eq!(state.unread(channel), Some(false));
+		}
 	}
 	#[test]
 	fn mark_all_read_keeps_ack_positions_when_a_pending_channel_is_forgotten() {

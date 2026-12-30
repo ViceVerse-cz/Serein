@@ -49,7 +49,7 @@ general-open-at-startup = Open Serein when your computer starts
 general-open-at-startup-description = Serein signs in and connects in the background.
 general-start-minimized = Start minimized
 general-start-minimized-description = Start in the background, out of your way.
-general-startup-unavailable = Automatic startup is available on Windows and macOS.
+general-startup-unavailable = Automatic startup is available on Windows, macOS and Linux.
 general-window = Window
 general-hide-decorations = No title bar
 general-hide-decorations-description = For tiling window managers: remove every title bar and border, including Serein's own. Move, resize and close Serein with your window manager.
@@ -805,7 +805,6 @@ components-show-component-reveal-spoiler-media = Reveal spoiler media
 # Context: show_component
 components-show-component-submit-selection = Submit selection
 # Context: show_component
-components-show-component-unsupported-component-type = Unsupported component type
 # Context: show_media
 components-show-media-open-media = Open media
 # Context: show_media
@@ -871,6 +870,7 @@ dialog-module-this-cannot-be-undone = This cannot be undone.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Additional embed content is not supported
 embeds-gallery-of = of
 # Context: gallery
 embeds-gallery-open-embed-image = Open embed image
@@ -881,7 +881,6 @@ embeds-image-preview-image-actions = Image actions
 # Context: link
 embeds-link-open-link = Open link…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Additional embed content is not supported
 # Context: poll_result
 embeds-poll-result-winning-answer = Winning answer
 # Context: poll_result
@@ -4244,6 +4243,29 @@ toasts-show-dismiss = Dismiss
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = on top
+# Host-owned updater status
+updates-not-checked = Updates have not been checked yet.
+updates-status-channel-not-checked = Updates have not been checked on this channel yet.
+updates-status-demo-available = Synthetic preview: Serein 99.0.0 is available. No network request was made.
+updates-status-demo-ready = Synthetic preview: update ready to restart. No files were downloaded.
+updates-status-demo-restart = Synthetic preview: restart simulated. No installation was changed.
+updates-status-preferences-required = Load update preferences or choose your update settings to enable checking.
+updates-status-downloaded = Update downloaded and verified. Restart when you are ready.
+updates-status-ready = Update ready. Close Serein to install and restart.
+updates-status-newer-copy = The Serein copy being replaced is newer than this update. Quit this copy and open the installed one.
+updates-status-version-check = Could not compare the update with the installed copy of Serein.
+updates-status-worker-stopped = The update worker stopped. Please try again.
+updates-status-preparing = Preparing to restart…
+updates-status-downloading = Downloading Serein { $version }…
+updates-status-rate-limited = Please wait one minute between update checks.
+updates-status-checking = Checking for updates…
+updates-status-up-to-date = Serein is up to date on this channel.
+updates-status-available-flatpak = Serein { $version } is available. Update with `{ $command }` or your Software center.
+updates-status-available-nix = Serein { $version } is available. Update it through Nix.
+updates-status-available-command = Serein { $version } is available. Run `{ $command }` to update.
+updates-status-available = Serein { $version } is available.
+updates-status-failed = Update failed: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Restart to update
 # Context: shows_update_banner
@@ -4266,6 +4288,8 @@ updates-update-settings-copy-command = Copy command
 updates-update-settings-copy-system-and-client-environment-details-formatted-for-github-issue = Copy system and client environment details formatted for GitHub issue reports.
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Could not load or save update preferences. Changes may not survive restart.
+# Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS is running a temporary copy of Serein, not the copy in your Applications folder. Quit Serein, then use Finder to move the original Serein.app (in Downloads or wherever the download was unpacked) into Applications, or move it out and back with Finder if it is already in Applications; you can also download a fresh copy from the Serein releases page and move it into Applications. Do not replace a newer installation with an older download. Open Serein from Applications afterwards. Moving the app while Serein is running, or with Terminal commands, does not help.
 # Context: update_settings
 updates-update-settings-download-update = Download update
 # Context: update_settings
@@ -4324,6 +4348,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = In this update
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Update checks are disabled in debug builds.
+
+updates-helper-exited-with-code = The update helper exited before it was ready (exit code { $code }). Serein will remain open.
+updates-helper-exited = The update helper exited before it was ready. Serein will remain open.
+updates-helper-did-not-start-within-seconds = The update helper did not start within { $seconds } seconds. Serein will remain open.
+updates-helper-output = Helper output: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5578,6 +5607,7 @@ voice-turn-on-noise-suppression = Turn on noise suppression
 voice-noise-suppression-detail = Noise suppression reduces keyboard noise, breathing and fans locally.
 voice-noise-suppression-unavailable = Noise suppression is unavailable in this build or preview.
 voice-fullscreen = Fullscreen
+voice-view-fullscreen = View video in fullscreen
 voice-view-screen-share-fullscreen = View this screen share in fullscreen
 voice-exit-fullscreen = Exit fullscreen
 voice-exit-fullscreen-esc = Exit fullscreen (Esc)
@@ -5809,10 +5839,38 @@ markdown-emoji-details = Show emoji details: { $name }
 mentions-role-label = @{ $name }, role
 mentions-emoji-from-server = { $name } from { $server }
 timeline-earlier-message-view-original = Earlier message · View original
-timeline-unsupported-message-type = Unsupported message type { $kind } · Preview unavailable
-timeline-poll-preview-unavailable = Poll · Preview unavailable
-timeline-sticker-preview-unavailable = Sticker · Preview unavailable
-timeline-components-preview-unavailable = Components · Preview unavailable
+timeline-unavailable-content = This message can’t be previewed.
+hub-start = A new leaderboard competition has started.
+hub-winner = { $actor } won the leaderboard competition · { $score }
+hub-change = { $actor } took first place from { $target } on the leaderboard · { $score }
+hub-lead = { $actor } took first place on the leaderboard · { $score }
+hub-song = New top song · { $value }
+hub-artist = New top artist · { $value }
+hub-listener = { $actor } is the new top listener.
+hub-time = { $hours }h { $minutes }m of game time
+hub-days = Days played · { $count }
+hub-games = Distinct games · { $count }
+timeline-preview-integration-added = Integration added
+timeline-preview-integration-removed = Integration removed
+timeline-preview-referral = Nitro referral
+timeline-preview-prompt = Conversation starter
+timeline-preview-gift = Gift
+timeline-preview-stats = Gaming statistics
+timeline-preview-voice-invite = Voice hangout invite
+timeline-preview-changelog = Release notes
+timeline-preview-nitro = Nitro notification
+timeline-preview-lobby = Channel linked to a lobby
+timeline-preview-gift-prompt = Gift suggestion
+timeline-preview-in-game = In-game messaging
+timeline-preview-join-accepted = Join request accepted
+timeline-preview-join-declined = Join request declined
+timeline-preview-join-withdrawn = Join request withdrawn
+timeline-preview-wallpaper-set = Chat wallpaper set
+timeline-preview-wallpaper-removed = Chat wallpaper removed
+timeline-preview-emoji-added = Emoji added
+timeline-preview-premium-invite = Premium group invite
+timeline-preview-media-mention = Media mention
+timeline-preview-hub = Server Hub update
 keybinds-unassigned = Unassigned
 local-time-a-few-seconds = a few seconds
 local-time-a-minute = a minute
@@ -5922,6 +5980,7 @@ server-audit-log-not-provided = Not provided
 voice-stop-watching-this-stream = Stop watching this stream
 voice-connecting-to-stream = Connecting to the stream…
 voice-screen-share-requirements = Screen sharing requires a connected call and video permission on a supported desktop.
+voice-screen-share-system-audio-failed = System audio stopped; video will keep sharing without audio. Check your output device.
 markdown-unknown-game = Unknown game ({ $id })
 markdown-user-fallback = User { $id }
 markdown-copy-code = Copy code
@@ -6482,6 +6541,7 @@ notification-settings-sound-viewer-joined-stream = Viewer Joined Stream
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Show Keyboard Shortcuts List
+keybinds-action-open-settings = Open Settings
 keybinds-action-switch-conversation = Switch Conversation
 keybinds-action-search-conversation = Search Current Conversation
 keybinds-action-close-overlay = Close Settings or Dialog
@@ -6567,6 +6627,9 @@ voice-camera-not-found = No cameras found. Check the camera connection or virtua
 voice-camera-loaded = Cameras loaded
 voice-camera-discovery-stopped = Camera device discovery stopped
 voice-camera-discovery-failed = Camera device discovery failed
+voice-camera-portal-unavailable = The default camera requires the desktop Camera portal and PipeWire.
+voice-camera-pipewire-failed = Could not start the camera through PipeWire.
+voice-camera-portal-denied = Camera access was denied or canceled.
 keybinds-status-ready = Global voice keybinds are enabled.
 keybinds-status-disabled = Global keybinds are off. Shortcuts work while Serein is focused.
 keybinds-status-wayland-pending = Approve the global voice keybinds in your desktop's dialog.
@@ -6581,6 +6644,7 @@ extensions-ui-description-clear-urls = Automatically removes tracking elements f
 extensions-ui-description-copy-emoji-markdown = Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.
 extensions-ui-description-reverse-image-search = Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.
 extensions-ui-description-thinner-dark-text = Draws light text on dark backgrounds without thickening its edges, closer to a web browser.
+extensions-ui-description-light-text = Draws regular text with a lighter face of the font when it has one, in light and dark mode.
 extensions-ui-description-message-delete-protector = Keep messages already seen in this session visible in red after deletion. Cleared when disabled or signed out.
 voice-settings-suppression-low = Low
 voice-settings-suppression-high = High
@@ -6686,6 +6750,7 @@ sign-in-status-connecting = Connecting to Discord…
 sign-in-status-reconnecting = Reconnecting to Discord…
 sign-in-status-waiting = Waiting for Discord login
 sign-in-status-crashed = The login window closed unexpectedly. Try again.
+sign-in-status-webkit = WebKitGTK 6.0 is needed to open this window. Install it and try again.
 sign-in-status-incomplete = Login did not finish. Try again.
 sign-in-status-expired = Your session expired. Sign in again.
 sign-in-status-challenged = Discord asked for a security check Serein cannot complete. Finish it in the official client.
@@ -7032,7 +7097,7 @@ channels-roles-new = New
 channels-roles-choose-all = Choose all that apply.
 channels-roles-none = This server has no questions to answer.
 channels-roles-tip-title = Choose Your Channels
-channels-roles-tip-body = Customize what's on your channel list, so you see just the stuff you care about.
+channels-roles-tip-body = Customize your channel list to show only the channels you need.
 channels-roles-active = Active { $ago }
 channels-roles-no-match = No channels match your search.
 onboarding-step = Question { $current } of { $total }
@@ -7149,6 +7214,33 @@ role-permissions-voice-messages-detail = Allows members to send voice messages.
 role-permissions-voice-status = Set Voice Channel Status
 role-permissions-voice-status-detail = Allows members to create and change the status of a voice channel.
 
+watch-controls = Stream controls
+watch-rate = Display frame rate (fps)
+watch-stats = Stream statistics
+watch-dropped = Dropped frames
+watch-fit = Fit to window
+watch-detached = Open in separate window
+watch-floating = Picture in picture
+watch-theater = Theater mode
+watch-fullscreen = Fullscreen
+
+screen-audio-default = Default
+screen-audio-apps = Selected apps
+screen-audio-process-tree = Audio includes child processes of selected apps, even those started later.
+screen-audio-no-apps = No apps found. Start playback and refresh.
+screen-audio-select-all = Select all listed apps
+screen-audio-share = Share sound
+
+screen-private-preview = Private preview
+screen-private-paused = Sharing paused
+screen-replacement-refused = The new source could not be shared. Sharing is still paused.
+screen-private-resume = Resume
+screen-private-current = Still sharing
+screen-private-silent = No shared audio
+screen-private-back = Back
+screen-private-motion = Smooth motion
+screen-private-detail = Clear text
+
 active-threads-none = There are no active threads in this server.
 
 channel-menu-context-move-to = Move To…
@@ -7229,4 +7321,28 @@ server-file-image-prepare-error = Could not prepare the image
 server-file-manage-denied = You can no longer manage this server
 server-guide-response-invalid = Server guide response was invalid
 server-guide-queue-error = Server guide was not queued; try again
+server-guide-history-full = Automatic guide completion is paused because this session has reached its safe history limit. Check your progress in the official client.
 server-members-ban-partial-error = Discord could not ban some of these members
+
+channels-roles-discard = Discard
+channels-roles-preview = Possible roles from selected answers
+channels-roles-unknown = Role information unavailable
+channels-roles-default = Default channel
+channels-roles-cache-full = Save or discard your changes in another server to open these details. All unsaved drafts are preserved.
+
+# Native Inbox
+inbox-title = Inbox
+inbox-empty = Nothing to show.
+inbox-open-mention = Open observed mention
+inbox-open-conversation = Open conversation
+inbox-preview-unavailable = No message preview available
+inbox-unavailable = Inbox item no longer available.
+inbox-read-failed = Could not confirm the read action. Unread markers may be out of date.
+inbox-mentions = Mentions
+inbox-mention-count =
+    { $count ->
+        [one] { $count } mention
+       *[other] { $count } mentions
+    }
+inbox-unreads = Unreads
+inbox-mark-visible-read = Mark visible as read

@@ -154,11 +154,21 @@ pub fn attachment_source_single(
 pub fn attachment_destination(
 	parent: Arc<winit::window::Window>,
 	filename: &str,
+	folder: Option<&str>,
 ) -> impl std::future::Future<Output = Option<PathBuf>> + Send + 'static {
 	let filename = safe_filename(filename);
 	let dialog = rfd::AsyncFileDialog::new()
 		.set_parent(parent.as_ref())
 		.set_title("Save attachment");
+	// Windows and macOS reopen the last used folder themselves.
+	// rfd's Zenity fallback ignores the starting directory and takes only a
+	// bare filename, so on Linux name the full path in the initial filename:
+	// the portal still honours its directory, Zenity opens in the folder.
+	let folder = folder.filter(|_| cfg!(target_os = "linux"));
+	let dialog = match folder {
+		Some(folder) => dialog.set_directory(folder),
+		None => dialog,
+	};
 	// Windows hides known extensions in the name box and only restores them from a
 	// default extension, which rfd derives from the first filter.
 	#[cfg(target_os = "windows")]
@@ -171,7 +181,11 @@ pub fn attachment_destination(
 			.add_filter("All files", &["*"]),
 		None => dialog,
 	};
-	let dialog = dialog.set_file_name(filename).save_file();
+	let initial = match folder {
+		Some(folder) => format!("{folder}/{filename}"),
+		None => filename.clone(),
+	};
+	let dialog = dialog.set_file_name(initial).save_file();
 	async move {
 		let file = dialog.await?;
 		drop(parent);

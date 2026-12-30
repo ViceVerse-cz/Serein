@@ -8,6 +8,8 @@ pub const BYPASSES_VERIFICATION: u64 = 1 << 2;
 pub const MAX_FIELDS: usize = 5;
 pub const MAX_RULES: usize = 16;
 pub const MAX_CHOICES: usize = 8;
+pub const MAX_DEFAULT_CHANNELS: usize = 500;
+pub const MAX_RESPONSES: usize = 750;
 pub const MAX_PROMPTS: usize = 50;
 pub const MAX_OPTIONS: usize = 50;
 /// Roles or channels one answer may grant.
@@ -109,6 +111,9 @@ pub struct Onboarding {
 	pub prompts: Vec<Prompt>,
 	/// Option IDs the member already chose.
 	pub responses: Vec<Id>,
+	/// True only when the wire response explicitly included an answer list.
+	pub responses_known: bool,
+	pub default_channels: Vec<Id>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Form {
@@ -197,14 +202,18 @@ impl Onboarding {
 	/// Drops answers whose option no longer exists; Discord keeps reporting them.
 	pub fn keep_known_responses(&mut self) {
 		let prompts = &self.prompts;
+		let mut seen = std::collections::BTreeSet::new();
 		self.responses.retain(|id| {
-			prompts
-				.iter()
-				.any(|p| p.options.iter().any(|o| o.id == *id))
+			seen.insert(*id)
+				&& prompts
+					.iter()
+					.any(|p| p.options.iter().any(|o| o.id == *id))
 		});
 	}
 	pub fn valid(&self) -> bool {
-		self.prompts.len() <= MAX_PROMPTS
+		self.responses.len() <= MAX_RESPONSES
+			&& self.default_channels.len() <= MAX_DEFAULT_CHANNELS
+			&& self.prompts.len() <= MAX_PROMPTS
 			&& self.prompts.iter().all(|p| {
 				p.options.len() <= MAX_OPTIONS
 					&& p.options
@@ -214,7 +223,7 @@ impl Onboarding {
 	}
 	pub fn bytes(&self) -> usize {
 		size_of::<Self>()
-			+ self.responses.len() * size_of::<Id>()
+			+ (self.responses.capacity() + self.default_channels.capacity()) * size_of::<Id>()
 			+ self
 				.prompts
 				.iter()
@@ -252,6 +261,14 @@ impl Onboarding {
 			}
 			chosen.remove(at);
 		} else {
+			let replaced = if prompt.single_select {
+				chosen.iter().filter(|id| ours(id)).count()
+			} else {
+				0
+			};
+			if chosen.len().saturating_sub(replaced) >= MAX_RESPONSES {
+				return false;
+			}
 			if prompt.single_select {
 				chosen.retain(|id| !ours(id));
 			}
@@ -259,19 +276,35 @@ impl Onboarding {
 		}
 		true
 	}
+	/// Valid intermediate answer selection: every ID belongs to a current option,
+	/// and single-select prompts have at most one choice. Required questions may
+	/// remain unanswered while the user is editing their draft.
+	pub fn valid_draft(&self, chosen: &[Id]) -> bool {
+		chosen.len() <= MAX_RESPONSES
+			&& self.prompts.iter().all(|prompt| {
+				!prompt.single_select
+					|| prompt
+						.options
+						.iter()
+						.filter(|option| chosen.contains(&option.id))
+						.count()
+						<= 1
+			})
+			&& chosen.iter().all(|id| {
+				self.prompts
+					.iter()
+					.any(|prompt| prompt.options.iter().any(|option| option.id == *id))
+			})
+	}
 	pub fn complete(&self, chosen: &[Id]) -> bool {
-		self.prompts.iter().all(|prompt| {
-			let picked = prompt
-				.options
-				.iter()
-				.filter(|option| chosen.contains(&option.id))
-				.count();
-			(!prompt.required || picked > 0) && (!prompt.single_select || picked <= 1)
-		}) && chosen.iter().all(|id| {
-			self.prompts
-				.iter()
-				.any(|prompt| prompt.options.iter().any(|option| option.id == *id))
-		})
+		self.valid_draft(chosen)
+			&& self.prompts.iter().all(|prompt| {
+				!prompt.required
+					|| prompt
+						.options
+						.iter()
+						.any(|option| chosen.contains(&option.id))
+			})
 	}
 }
 impl Form {
@@ -380,6 +413,8 @@ mod tests {
 				options: vec![option(10), option(11)],
 			}],
 			responses: Vec::new(),
+			responses_known: true,
+			default_channels: vec![],
 		};
 		assert!(!onboarding.complete(&[]));
 		assert!(onboarding.complete(&[Id(10)]));

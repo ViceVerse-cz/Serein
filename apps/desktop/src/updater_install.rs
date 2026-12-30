@@ -12,6 +12,14 @@ use std::{
 };
 const MAX_FILES: usize = 8192;
 const MAX_UNPACKED: u64 = 1024 * 1024 * 1024;
+#[cfg(any(windows, test))]
+const MAX_HELPER_LOG: usize = 16 * 1024;
+#[cfg(any(windows, test))]
+const MAX_HELPER_LOG_TAIL: u64 = 1024;
+#[cfg(windows)]
+const HELPER_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+#[cfg(not(windows))]
+const HELPER_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 const WINDOWS_FILES: &[&str] = &[
 	"serein.exe",
 	"README.md",
@@ -36,8 +44,10 @@ pub(super) fn flatpak_session() -> bool {
 pub(super) fn appimage_session() -> bool {
 	static APPIMAGE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 	*APPIMAGE.get_or_init(|| {
-		cfg!(all(target_os = "linux", target_arch = "x86_64"))
-			&& std::env::var_os("APPIMAGE").is_some_and(|p| Path::new(&p).is_absolute())
+		cfg!(all(
+			target_os = "linux",
+			any(target_arch = "x86_64", target_arch = "aarch64")
+		)) && std::env::var_os("APPIMAGE").is_some_and(|p| Path::new(&p).is_absolute())
 			&& std::env::var_os("APPDIR").is_some_and(|p| Path::new(&p).is_absolute())
 	})
 }
@@ -105,11 +115,17 @@ pub(super) fn linux_package_manager_update_command() -> Option<&'static str> {
 }
 
 fn appimage_header(header: &[u8]) -> bool {
+	// ELF e_machine for the running architecture: 62 = x86-64, 183 = AArch64.
+	let machine: [u8; 2] = if cfg!(target_arch = "aarch64") {
+		[183, 0]
+	} else {
+		[62, 0]
+	};
 	header.len() >= 20
 		&& header[..7] == *b"\x7fELF\x02\x01\x01"
 		&& header[8..11] == *b"AI\x02"
 		&& matches!(u16::from_le_bytes([header[16], header[17]]), 2 | 3)
-		&& header[18..20] == [62, 0]
+		&& header[18..20] == machine
 }
 
 fn verify_appimage(path: &Path) -> Result<(), String> {
@@ -123,9 +139,58 @@ fn verify_appimage(path: &Path) -> Result<(), String> {
 		|| file.read_exact(&mut header).is_err()
 		|| !appimage_header(&header)
 	{
-		return Err("The update is not a supported x86-64 Type 2 AppImage.".into());
+		return Err("The update is not a supported Type 2 AppImage.".into());
 	}
 	Ok(())
+}
+
+/// Locates the installed macOS bundle for `exe` (`<bundle>.app/Contents/MacOS/serein`).
+///
+/// A newly downloaded, quarantined app that was never moved by Finder is run by
+/// macOS from a read-only translocated copy, even when the user already dragged
+/// a bundle into Applications (Terminal moves do not count, and moving the
+/// bundle while this process runs does not move the running copy). Replacing
+/// the translocated copy would fail, so the original bundle is recovered
+/// through the Security framework instead. A launch straight from a mounted
+/// disk image has no writable original to recover.
+#[cfg(target_os = "macos")]
+fn install_macos(exe: PathBuf) -> Result<PathBuf, String> {
+	fn bundle_of(exe: &Path) -> Option<PathBuf> {
+		let app = exe.parent()?.parent()?.parent()?;
+		if exe.file_name().is_none_or(|name| name != "serein")
+			|| exe
+				.parent()
+				.and_then(Path::file_name)
+				.is_none_or(|name| name != "MacOS")
+			|| app.extension().is_none_or(|extension| extension != "app")
+		{
+			return None;
+		}
+		Some(app.to_owned())
+	}
+	let running = bundle_of(&exe).ok_or(
+		"Run the installed Serein.app to install updates; source builds cannot replace themselves.",
+	)?;
+	if platform::translocation::on_disk_image(&running) {
+		return Err(
+			"Move Serein to Applications or another writable folder before updating.".into(),
+		);
+	}
+	if running
+		.components()
+		.any(|c| c.as_os_str() == "AppTranslocation")
+	{
+		return match exe
+			.file_name()
+			.and_then(|name| platform::translocation::original_bundle(&running, name))
+		{
+			Some(original) => Ok(original),
+			None => Err(ui::i18n::translate(
+				"updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands",
+			)),
+		};
+	}
+	Ok(running)
 }
 
 fn installation() -> Result<PathBuf, String> {
@@ -174,28 +239,12 @@ fn installation() -> Result<PathBuf, String> {
 			exe
 		}
 	};
-	if cfg!(target_os = "macos") {
-		let app = exe
-			.parent()
-			.and_then(Path::parent)
-			.and_then(Path::parent)
-			.ok_or("Run the installed Serein.app to install updates.")?;
-		if exe.file_name().is_none_or(|name| name != "serein")
-			|| exe
-				.parent()
-				.and_then(Path::file_name)
-				.is_none_or(|name| name != "MacOS")
-			|| app.extension().is_none_or(|extension| extension != "app")
-		{
-			return Err("Run the installed Serein.app to install updates; source builds cannot replace themselves.".into());
-		}
-		if app.starts_with("/Volumes") || app.to_string_lossy().contains("/AppTranslocation/") {
-			return Err(
-				"Move Serein to Applications or another writable folder before updating.".into(),
-			);
-		}
-		Ok(app.to_owned())
-	} else if cfg!(windows) {
+	#[cfg(target_os = "macos")]
+	{
+		install_macos(exe)
+	}
+	#[cfg(windows)]
+	{
 		let root = exe
 			.parent()
 			.ok_or("Cannot locate the installed application folder.")?;
@@ -206,7 +255,9 @@ fn installation() -> Result<PathBuf, String> {
 			return Err("Run Serein from an extracted release package to install updates; source builds cannot replace themselves.".into());
 		}
 		Ok(root.to_owned())
-	} else {
+	}
+	#[cfg(not(any(target_os = "macos", windows)))]
+	{
 		Err("Use your package manager to update Serein on Linux.".into())
 	}
 }
@@ -790,20 +841,173 @@ fn verify_mac(candidate: &Path, installed: &Path) -> Result<(), String> {
 	Ok(())
 }
 
+/// A translocated launch updates the recovered original, which can be newer than the
+/// running copy that the update was offered to. Returns the installed version and build,
+/// which the helper compares again before it moves the bundle.
+#[cfg(target_os = "macos")]
+fn refuse_downgrade(installed: &Path, version: &str) -> Result<String, String> {
+	let read = |key: &str| {
+		Command::new("/usr/libexec/PlistBuddy")
+			.arg("-c")
+			.arg(format!("Print :{key}"))
+			.arg(installed.join("Contents/Info.plist"))
+			.stderr(Stdio::null())
+			.output()
+			.ok()
+			.filter(|output| output.status.success())
+			.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+	};
+	let unknown = || ui::i18n::translate("updates-status-version-check");
+	let short = read("CFBundleShortVersionString").ok_or_else(unknown)?;
+	let build = read("CFBundleVersion").unwrap_or_default();
+	let current = semver::Version::parse(&short).map_err(|_| unknown())?;
+	let offered = semver::Version::parse(version).map_err(|_| unknown())?;
+	// Release builds drop the nightly suffix from the short version and stamp
+	// `CFBundleVersion` with the run number that the nightly suffix ends with.
+	let offered_run = offered.pre.as_str().rsplit('.').next();
+	let offered_run = offered_run.and_then(|run| run.parse::<u64>().ok());
+	let installed_run = build
+		.split('.')
+		.next()
+		.and_then(|run| run.parse::<u64>().ok());
+	let older = match (offered.major, offered.minor, offered.patch).cmp(&(
+		current.major,
+		current.minor,
+		current.patch,
+	)) {
+		std::cmp::Ordering::Less => true,
+		std::cmp::Ordering::Greater => false,
+		std::cmp::Ordering::Equal => installed_run
+			.zip(offered_run)
+			.is_some_and(|(installed, offered)| installed > offered),
+	};
+	if older {
+		return Err(ui::i18n::translate("updates-status-newer-copy"));
+	}
+	Ok(format!("{short}|{build}"))
+}
+
+#[cfg(any(windows, test))]
+struct HelperLog {
+	state: std::sync::Mutex<(fs::File, Vec<u8>)>,
+}
+#[cfg(any(windows, test))]
+impl HelperLog {
+	fn create(path: &Path) -> Result<Arc<Self>, String> {
+		let file = fs::OpenOptions::new()
+			.write(true)
+			.create(true)
+			.truncate(true)
+			.open(path)
+			.map_err(|_| "Cannot prepare the update helper.".to_owned())?;
+		Ok(Arc::new(Self {
+			state: std::sync::Mutex::new((file, Vec::new())),
+		}))
+	}
+	fn append(&self, bytes: &[u8]) {
+		let Ok(mut state) = self.state.lock() else {
+			return;
+		};
+		let (file, buffer) = &mut *state;
+		buffer.extend_from_slice(bytes);
+		if buffer.len() > MAX_HELPER_LOG {
+			let excess = buffer.len() - MAX_HELPER_LOG;
+			buffer.drain(..excess);
+		}
+		if file.seek(SeekFrom::Start(0)).is_ok() && file.write_all(buffer).is_ok() {
+			let _ = file.set_len(buffer.len() as u64);
+		} else {
+			// A failed rewrite may have committed a prefix; resync the length to the bounded buffer.
+			let _ = file.set_len(buffer.len() as u64);
+		}
+	}
+}
+#[cfg(windows)]
+fn spawn_helper_log_reader<R: Read + Send + 'static>(
+	mut reader: R,
+	log: Arc<HelperLog>,
+) -> std::thread::JoinHandle<()> {
+	std::thread::spawn(move || {
+		let mut buffer = [0_u8; 4096];
+		loop {
+			match reader.read(&mut buffer) {
+				Ok(0) | Err(_) => break,
+				Ok(read) => log.append(&buffer[..read]),
+			}
+		}
+	})
+}
+#[cfg(any(windows, test))]
+fn helper_log_tail(path: &Path) -> String {
+	let Ok(mut file) = fs::File::open(path) else {
+		return String::new();
+	};
+	let length = file.metadata().map(|metadata| metadata.len()).unwrap_or(0);
+	if length > MAX_HELPER_LOG_TAIL
+		&& file
+			.seek(SeekFrom::Start(length - MAX_HELPER_LOG_TAIL))
+			.is_err()
+	{
+		return String::new();
+	}
+	let mut bytes = Vec::new();
+	if file
+		.take(MAX_HELPER_LOG_TAIL)
+		.read_to_end(&mut bytes)
+		.is_err()
+	{
+		return String::new();
+	}
+	let text = String::from_utf8_lossy(&bytes);
+	text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+#[cfg(any(windows, test))]
+fn helper_failure_message(code: Option<i32>, timeout_secs: Option<u64>, output: &str) -> String {
+	let mut message = match (code, timeout_secs) {
+		(Some(code), _) => {
+			let code = code.to_string();
+			ui::i18n::translate_args("updates-helper-exited-with-code", &[("code", &code)])
+		}
+		(None, Some(seconds)) => {
+			let seconds = seconds.to_string();
+			ui::i18n::translate_args(
+				"updates-helper-did-not-start-within-seconds",
+				&[("seconds", &seconds)],
+			)
+		}
+		(None, None) => ui::i18n::translate("updates-helper-exited"),
+	};
+	if !output.is_empty() {
+		message.push(' ');
+		message.push_str(&ui::i18n::translate_args(
+			"updates-helper-output",
+			&[("output", output)],
+		));
+	}
+	message
+}
+
 pub(super) struct Prepared {
 	pub(super) marker: PathBuf,
 	child: Child,
+	#[cfg(windows)]
+	log_threads: Vec<std::thread::JoinHandle<()>>,
 }
 impl Prepared {
 	pub(super) fn stop(mut self) {
 		let _ = self.child.kill();
 		let _ = self.child.wait();
+		#[cfg(windows)]
+		for thread in self.log_threads.drain(..) {
+			let _ = thread.join();
+		}
 	}
 }
 pub(super) fn prepare_restart(
 	directory: &Path,
 	installation: &Path,
 	version: Option<&str>,
+	cancel: &AtomicBool,
 ) -> Result<Prepared, String> {
 	let mut nonce = [0_u8; 8];
 	getrandom::fill(&mut nonce)
@@ -816,10 +1020,10 @@ pub(super) fn prepare_restart(
 		Err(_) => return Err("Cannot reset the update handoff.".into()),
 	}
 	#[cfg(target_os = "macos")]
-	let _ = version;
-	#[cfg(target_os = "macos")]
 	let mut child = {
 		verify_mac(&directory.join("package/Serein.app"), installation)?;
+		let version = version.ok_or_else(|| ui::i18n::translate("updates-status-version-check"))?;
+		let identity = refuse_downgrade(installation, version)?;
 		let script = directory.join("install.sh");
 		fs::write(&script, MAC_HELPER)
 			.map_err(|_| "Cannot prepare the update helper.".to_owned())?;
@@ -829,6 +1033,7 @@ pub(super) fn prepare_restart(
 			.arg(installation)
 			.arg(std::process::id().to_string())
 			.arg(&marker)
+			.arg(identity)
 			.current_dir("/")
 			.stdin(Stdio::null())
 			.stdout(Stdio::null())
@@ -861,6 +1066,8 @@ pub(super) fn prepare_restart(
 			.map_err(|_| "Cannot start the update helper.")?
 	};
 	#[cfg(windows)]
+	let mut log_threads: Vec<std::thread::JoinHandle<()>> = Vec::new();
+	#[cfg(windows)]
 	let mut child = {
 		let script = directory.join("install.ps1");
 		fs::write(&script, WINDOWS_HELPER)
@@ -877,7 +1084,9 @@ pub(super) fn prepare_restart(
 			serde_json::to_vec(&plan).map_err(|_| "Cannot encode the update plan.".to_owned())?,
 		)
 		.map_err(|_| "Cannot save the update plan.".to_owned())?;
-		powershell()
+		let log = HelperLog::create(&directory.join("helper.log"))?;
+		let mut command = powershell();
+		command
 			.args([
 				"-NoProfile",
 				"-NonInteractive",
@@ -888,10 +1097,18 @@ pub(super) fn prepare_restart(
 			.arg(&script)
 			.current_dir(std::env::temp_dir())
 			.stdin(Stdio::null())
-			.stdout(Stdio::null())
-			.stderr(Stdio::null())
+			.stdout(Stdio::piped())
+			.stderr(Stdio::piped());
+		let mut child = command
 			.spawn()
-			.map_err(|_| "Cannot start the update helper.".to_owned())?
+			.map_err(|_| "Cannot start the update helper.".to_owned())?;
+		if let Some(stdout) = child.stdout.take() {
+			log_threads.push(spawn_helper_log_reader(stdout, Arc::clone(&log)));
+		}
+		if let Some(stderr) = child.stderr.take() {
+			log_threads.push(spawn_helper_log_reader(stderr, Arc::clone(&log)));
+		}
+		child
 	};
 	#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 	{
@@ -900,15 +1117,55 @@ pub(super) fn prepare_restart(
 	}
 	#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 	{
-		for _ in 0..200 {
+		let deadline = std::time::Instant::now() + HELPER_READY_TIMEOUT;
+		let mut exited = None;
+		let mut cancelled = false;
+		loop {
+			if cancel.load(Ordering::Relaxed) {
+				cancelled = true;
+				break;
+			}
+			if let Ok(Some(status)) = child.try_wait() {
+				exited = Some(status);
+				break;
+			}
 			if ready.is_file() {
-				return Ok(Prepared { marker, child });
+				return Ok(Prepared {
+					marker,
+					child,
+					#[cfg(windows)]
+					log_threads,
+				});
+			}
+			if std::time::Instant::now() >= deadline {
+				break;
 			}
 			std::thread::sleep(std::time::Duration::from_millis(10));
 		}
-		let _ = child.kill();
+		if exited.is_none() {
+			let _ = child.kill();
+		}
 		let _ = child.wait();
-		Err("The update helper did not start. Serein will remain open.".into())
+		#[cfg(windows)]
+		for thread in log_threads {
+			let _ = thread.join();
+		}
+		if cancelled {
+			return Err("Update cancelled.".into());
+		}
+		#[cfg(windows)]
+		{
+			let log_tail = helper_log_tail(&directory.join("helper.log"));
+			let (code, timeout_secs) = match exited {
+				Some(status) => (status.code(), None),
+				None => (None, Some(HELPER_READY_TIMEOUT.as_secs())),
+			};
+			Err(helper_failure_message(code, timeout_secs, &log_tail))
+		}
+		#[cfg(not(windows))]
+		{
+			Err("The update helper did not start. Serein will remain open.".into())
+		}
 	}
 }
 
@@ -930,6 +1187,7 @@ stage=$1
 installed=$2
 parent=$3
 commit=$4
+expected=$5
 printf '%s\n' "$$" > "$stage/helper-ready"
 count=0
 while [ ! -f "$commit" ]; do
@@ -946,6 +1204,18 @@ while /bin/kill -0 "$parent" 2>/dev/null; do
 done
 backup="$stage/previous.app"
 if ! /bin/mv "$installed" "$backup"; then
+  /usr/bin/open "$installed" || true
+  exit 1
+fi
+# A bundle copied into place since the check is put back. Reading it after the move
+# means it cannot change between the comparison and the replacement.
+read_key() {
+  /usr/libexec/PlistBuddy -c "Print :$1" "$backup/Contents/Info.plist" 2>/dev/null
+}
+short=$(read_key CFBundleShortVersionString) || short=
+build=$(read_key CFBundleVersion) || build=
+if [ "$short|$build" != "$expected" ]; then
+  /bin/mv "$backup" "$installed"
   /usr/bin/open "$installed" || true
   exit 1
 fi
@@ -967,7 +1237,8 @@ fi
 const LINUX_HELPER: &str = include_str!("updater_linux.sh");
 
 #[cfg(windows)]
-const WINDOWS_HELPER: &str = r#"$ErrorActionPreference = 'Stop'
+const WINDOWS_HELPER: &str = r#"[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$ErrorActionPreference = 'Stop'
 $stage = $PSScriptRoot
 $plan = Get-Content -LiteralPath (Join-Path $stage 'plan.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $installation = [string]$plan.installation
@@ -1040,11 +1311,19 @@ pub(super) fn debug_check() -> Result<(), String> {
 	header[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
 	header[8..11].copy_from_slice(b"AI\x02");
 	header[16] = 2;
-	header[18] = 62;
+	header[18] = if cfg!(target_arch = "aarch64") {
+		183
+	} else {
+		62
+	};
 	if !appimage_header(&header) || appimage_header(&header[..19]) {
 		return Err("AppImage header validation failed.".into());
 	}
-	header[18] = 183;
+	header[18] = if cfg!(target_arch = "aarch64") {
+		62
+	} else {
+		183
+	};
 	if appimage_header(&header) {
 		return Err("Wrong AppImage architecture accepted.".into());
 	}
@@ -1159,5 +1438,143 @@ mod tests {
 	#[test]
 	fn guarded_zip_reader_and_archive_limits() {
 		super::debug_check().unwrap();
+	}
+
+	// The release workflow strips the nightly suffix from `CFBundleShortVersionString`
+	// and stamps `CFBundleVersion` as `<run number>.<attempt>`.
+	#[cfg(target_os = "macos")]
+	#[test]
+	fn update_never_replaces_a_newer_installed_bundle() {
+		let root = std::env::temp_dir().join(format!("serein-downgrade-{}", std::process::id()));
+		let app = root.join("Serein.app");
+		std::fs::create_dir_all(app.join("Contents")).unwrap();
+		let check = |installed: &str, build: Option<&str>, offered: &str| {
+			let build = build.map_or_else(String::new, |build| {
+				format!("<key>CFBundleVersion</key><string>{build}</string>")
+			});
+			std::fs::write(
+				app.join("Contents/Info.plist"),
+				format!(
+					"<plist version=\"1.0\"><dict><key>CFBundleShortVersionString</key>\
+					<string>{installed}</string>{build}</dict></plist>"
+				),
+			)
+			.unwrap();
+			super::refuse_downgrade(&app, offered).is_ok()
+		};
+
+		assert!(!check("1.2.0", Some("150.1"), "1.1.0"));
+		assert!(!check("1.2.0", Some("150.1"), "1.1.0-nightly.20261224.160"));
+		assert!(!check("1.2.0", Some("150.1"), "1.2.0-nightly.20261224.143"));
+
+		assert!(check("1.2.0", Some("150.1"), "1.2.0"));
+		assert!(check("1.2.0", Some("150.1"), "1.3.0"));
+		assert!(check("1.2.0", Some("150.1"), "1.2.0-nightly.20261224.150"));
+		assert!(check("1.2.0", Some("150.1"), "1.2.0-nightly.20261225.151"));
+		assert!(check("1.2.0", Some("150.1"), "1.3.0-nightly.20261224.143"));
+		// Bundles without a build number can only be ordered by release version.
+		assert!(check("1.2.0", None, "1.2.0-nightly.20261224.143"));
+		std::fs::remove_file(app.join("Contents/Info.plist")).unwrap();
+		assert!(super::refuse_downgrade(&app, "9.0.0").is_err());
+
+		std::fs::remove_dir_all(root).unwrap();
+	}
+
+	// A newer bundle can be copied into place after the restart check and before Serein quits.
+	#[cfg(target_os = "macos")]
+	#[test]
+	fn update_helper_keeps_a_bundle_changed_after_the_check() {
+		use std::process::Command;
+
+		let root = std::env::temp_dir().join(format!("serein-helper-{}", std::process::id()));
+		let installed = root.join("installed/Serein.app");
+		let write = |app: &std::path::Path, version: &str, build: Option<&str>| {
+			let build = build.map_or_else(String::new, |build| {
+				format!("<key>CFBundleVersion</key><string>{build}</string>")
+			});
+			std::fs::create_dir_all(app.join("Contents")).unwrap();
+			std::fs::write(
+				app.join("Contents/Info.plist"),
+				format!(
+					"<plist version=\"1.0\"><dict><key>CFBundleShortVersionString</key>\
+					<string>{version}</string>{build}</dict></plist>"
+				),
+			)
+			.unwrap();
+		};
+		// Runs the helper as after Serein has quit, without launching anything.
+		let replaces = |build: Option<&str>, changed: Option<(&str, Option<&str>)>| {
+			let stage = root.join("stage");
+			let _ = std::fs::remove_dir_all(&root);
+			write(&installed, "1.2.0", build);
+			write(&stage.join("package/Serein.app"), "1.3.0", Some("160.1"));
+			let identity = super::refuse_downgrade(&installed, "1.3.0").unwrap();
+			if let Some((version, build)) = changed {
+				write(&installed, version, build);
+			}
+			let commit = stage.join("commit");
+			std::fs::write(&commit, "").unwrap();
+			let mut parent = Command::new("/usr/bin/true").spawn().unwrap();
+			parent.wait().unwrap();
+			Command::new("/bin/sh")
+				.arg("-c")
+				.arg(super::MAC_HELPER.replace("/usr/bin/open", "/usr/bin/true"))
+				.arg("helper")
+				.arg(&stage)
+				.arg(&installed)
+				.arg(parent.id().to_string())
+				.arg(&commit)
+				.arg(identity)
+				.status()
+				.unwrap();
+			let plist = std::fs::read_to_string(installed.join("Contents/Info.plist")).unwrap();
+			let replaced = plist.contains("<string>1.3.0</string>");
+			// A refused update is never put in place, so nothing has to be rolled back.
+			assert_eq!(stage.join("package/Serein.app").exists(), !replaced);
+			assert!(!stage.join("failed.app").exists());
+			replaced
+		};
+
+		assert!(replaces(Some("150.1"), None));
+		assert!(replaces(None, None));
+		assert!(!replaces(Some("150.1"), Some(("1.4.0", Some("170.1")))));
+		assert!(!replaces(Some("150.1"), Some(("1.2.0", Some("155.1")))));
+		assert!(!replaces(None, Some(("1.2.0", Some("155.1")))));
+
+		std::fs::remove_dir_all(root).unwrap();
+	}
+
+	#[test]
+	fn windows_helper_log_is_bounded_and_its_tail_is_flattened() {
+		ui::i18n::set_current(ui::i18n::Language::English);
+		let path =
+			std::env::temp_dir().join(format!("serein-helper-log-test-{}.log", std::process::id()));
+		let log = super::HelperLog::create(&path).unwrap();
+		log.append(&vec![b'a'; super::MAX_HELPER_LOG + 1024]);
+		assert_eq!(
+			std::fs::metadata(&path).unwrap().len() as usize,
+			super::MAX_HELPER_LOG
+		);
+		log.append(b" final error");
+		let tail = super::helper_log_tail(&path);
+		assert!(tail.ends_with("final error"));
+		drop(log);
+		std::fs::write(&path, format!("old {}\nline two\tend\n", "x".repeat(4096))).unwrap();
+		let tail = super::helper_log_tail(&path);
+		assert!(tail.ends_with("x line two end"));
+		assert!(tail.len() <= usize::try_from(super::MAX_HELPER_LOG_TAIL).unwrap());
+		let message = super::helper_failure_message(Some(1), None, &tail);
+		assert!(message.starts_with(
+			"The update helper exited before it was ready (exit code \u{2068}1\u{2069}). Serein will remain open. Helper output: \u{2068}"
+		));
+		assert_eq!(
+			super::helper_failure_message(None, None, ""),
+			"The update helper exited before it was ready. Serein will remain open."
+		);
+		assert_eq!(
+			super::helper_failure_message(None, Some(60), ""),
+			"The update helper did not start within \u{2068}60\u{2069} seconds. Serein will remain open."
+		);
+		let _ = std::fs::remove_file(&path);
 	}
 }

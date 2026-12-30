@@ -11,10 +11,89 @@ pub struct LogEntry {
 	pub sections: Vec<(String, Vec<String>)>,
 }
 
+/// Host-owned update status, kept semantic so changing the UI language also changes
+/// an already displayed status. Worker diagnostics remain data, not translation keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum UpdateStatus {
+	#[default]
+	NotChecked,
+	ChannelNotChecked,
+	DemoAvailable,
+	DemoReady,
+	DemoRestart,
+	DebugDisabled,
+	PreferencesRequired,
+	Downloaded,
+	Ready,
+	WorkerStopped,
+	Preparing,
+	RateLimited,
+	Checking,
+	UpToDate,
+	Downloading(String),
+	AvailableFlatpak(String),
+	AvailableNix(String),
+	AvailableCommand {
+		version: String,
+		command: String,
+	},
+	Available(String),
+	Failed(String),
+}
+
+impl UpdateStatus {
+	pub fn localized(&self) -> String {
+		use crate::i18n::{translate, translate_args};
+		let key = match self {
+			Self::NotChecked => "updates-not-checked",
+			Self::ChannelNotChecked => "updates-status-channel-not-checked",
+			Self::DemoAvailable => "updates-status-demo-available",
+			Self::DemoReady => "updates-status-demo-ready",
+			Self::DemoRestart => "updates-status-demo-restart",
+			Self::DebugDisabled => {
+				"updates-update-settings-update-checks-are-disabled-in-debug-builds"
+			}
+			Self::PreferencesRequired => "updates-status-preferences-required",
+			Self::Downloaded => "updates-status-downloaded",
+			Self::Ready => "updates-status-ready",
+			Self::WorkerStopped => "updates-status-worker-stopped",
+			Self::Preparing => "updates-status-preparing",
+			Self::RateLimited => "updates-status-rate-limited",
+			Self::Checking => "updates-status-checking",
+			Self::UpToDate => "updates-status-up-to-date",
+			Self::Downloading(version) => {
+				return translate_args("updates-status-downloading", &[("version", version)]);
+			}
+			Self::AvailableFlatpak(version) => {
+				return translate_args(
+					"updates-status-available-flatpak",
+					&[("version", version), ("command", "flatpak update")],
+				);
+			}
+			Self::AvailableNix(version) => {
+				return translate_args("updates-status-available-nix", &[("version", version)]);
+			}
+			Self::AvailableCommand { version, command } => {
+				return translate_args(
+					"updates-status-available-command",
+					&[("version", version), ("command", command)],
+				);
+			}
+			Self::Available(version) => {
+				return translate_args("updates-status-available", &[("version", version)]);
+			}
+			Self::Failed(detail) => {
+				return translate_args("updates-status-failed", &[("detail", detail)]);
+			}
+		};
+		translate(key)
+	}
+}
+
 pub struct Updates {
 	pub auto_update: bool,
 	pub nightly: bool,
-	pub status: String,
+	pub status: UpdateStatus,
 	pub busy: bool,
 	pub available: bool,
 	pub ready: bool,
@@ -26,6 +105,8 @@ pub struct Updates {
 	pub download_requested: bool,
 	pub restart_requested: bool,
 	pub copied_diagnostics: Option<f64>,
+	/// Feedback for the copy button of the update status in the settings page.
+	pub copied_status: Option<f64>,
 	/// Feedback for the copy button of the diagnostic log's recent lines.
 	pub copied_log: Option<f64>,
 	pub copied_command: Option<f64>,
@@ -43,7 +124,7 @@ impl Default for Updates {
 		Self {
 			auto_update: false,
 			nightly: true,
-			status: "Updates have not been checked yet.".into(),
+			status: UpdateStatus::default(),
 			busy: false,
 			available: false,
 			ready: false,
@@ -55,6 +136,7 @@ impl Default for Updates {
 			download_requested: false,
 			restart_requested: false,
 			copied_diagnostics: None,
+			copied_status: None,
 			copied_log: None,
 			copied_command: None,
 			banner_dismissed: None,
@@ -100,7 +182,7 @@ impl MessagingUi {
 			)
 		};
 		let label = crate::i18n::translate_if_key(label);
-		let status = self.updates.status.clone();
+		let status = self.updates.status.localized();
 		// Reserve the row and interact with it *before* the dismiss button below is added, so
 		// that button (registered after, "updates-shows-update-banner-on-top") keeps first claim on an overlapping click.
 		let (rect, response) =
@@ -144,10 +226,7 @@ impl MessagingUi {
 		});
 		response
 			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
-		let open = !dismiss
-			&& response
-				.on_hover_text(crate::i18n::translate_if_key(&status))
-				.clicked();
+		let open = !dismiss && response.on_hover_text(status).clicked();
 		if dismiss {
 			self.updates.banner_dismissed = Some(ready);
 		}
@@ -392,21 +471,51 @@ impl MessagingUi {
 					if self.updates.busy {
 						ui.add(egui::Spinner::new().size(16.0));
 					}
-					// Reserve the action's width before laying out the status beside it.
 					ui.vertical(|ui| {
 						ui.spacing_mut().item_spacing.y = 2.0;
 						ui.label(
 							design::semibold(ui, format!("Serein {}", self.build.version), 17.0)
 								.color(colors.text_strong),
 						);
-						ui.add(
-							egui::Label::new(
-								egui::RichText::new(&self.updates.status)
-									.size(13.0)
-									.color(colors.muted),
+						// The status can carry the helper's exit details and a long log tail,
+						// so it is truncated on screen but full on hover and copyable.
+						// Lay the button out first so the label truncates in the space
+						// left after the button instead of running underneath it.
+						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+							ui.spacing_mut().item_spacing.x = 8.0;
+							let status = self.updates.status.localized();
+							let copied = self
+								.updates
+								.copied_status
+								.is_some_and(|until| ui.input(|i| i.time) < until);
+							if design::button(
+								ui,
+								&crate::i18n::translate(if copied {
+									"updates-update-settings-copied"
+								} else {
+									"updates-update-settings-copy"
+								}),
+								design::ButtonKind::Outline,
 							)
-							.truncate(),
-						);
+							.clicked()
+							{
+								let now = ui.input(|i| i.time);
+								ui.ctx().copy_text(status.clone());
+								let until = now + 2.5;
+								self.updates.copied_status = Some(until);
+								ui.ctx()
+									.request_repaint_after(std::time::Duration::from_secs_f64(
+										(until - now).max(0.0),
+									));
+							}
+							ui.add(
+								egui::Label::new(
+									egui::RichText::new(&status).size(13.0).color(colors.muted),
+								)
+								.truncate(),
+							)
+							.on_hover_text(&status);
+						});
 					});
 				});
 			});
@@ -792,7 +901,69 @@ impl MessagingUi {
 
 #[cfg(test)]
 mod tests {
-	use crate::{MessagingUi, State, updates::LogEntry};
+	use super::UpdateStatus;
+	use crate::{MessagingUi, State, i18n, updates::LogEntry};
+
+	#[test]
+	fn existing_update_statuses_follow_language_changes_and_preserve_arguments() {
+		let version = "99.1.0-nightly.123.1";
+		let command = "sudo dnf upgrade serein";
+		let detail = "diagnostic { $version }: updates-not-checked";
+		let cases = [
+			(UpdateStatus::NotChecked, vec![]),
+			(UpdateStatus::ChannelNotChecked, vec![]),
+			(UpdateStatus::DemoAvailable, vec!["99.0.0"]),
+			(UpdateStatus::DemoReady, vec![]),
+			(UpdateStatus::DemoRestart, vec![]),
+			(UpdateStatus::DebugDisabled, vec![]),
+			(UpdateStatus::PreferencesRequired, vec![]),
+			(UpdateStatus::Downloaded, vec![]),
+			(UpdateStatus::Ready, vec![]),
+			(UpdateStatus::WorkerStopped, vec![]),
+			(UpdateStatus::Preparing, vec![]),
+			(UpdateStatus::RateLimited, vec![]),
+			(UpdateStatus::Checking, vec![]),
+			(UpdateStatus::UpToDate, vec![]),
+			(UpdateStatus::Downloading(version.into()), vec![version]),
+			(
+				UpdateStatus::AvailableFlatpak(version.into()),
+				vec![version, "flatpak update"],
+			),
+			(
+				UpdateStatus::AvailableNix(version.into()),
+				vec![version, "Nix"],
+			),
+			(
+				UpdateStatus::AvailableCommand {
+					version: version.into(),
+					command: command.into(),
+				},
+				vec![version, command],
+			),
+			(UpdateStatus::Available(version.into()), vec![version]),
+			(UpdateStatus::Failed(detail.into()), vec![detail]),
+		];
+		for (status, arguments) in cases {
+			i18n::set_current(i18n::Language::English);
+			let english = status.localized();
+			assert!(!english.starts_with("Unknown localization key:"));
+			for language in i18n::Language::ALL
+				.into_iter()
+				.filter(|l| !matches!(*l, i18n::Language::System | i18n::Language::English))
+			{
+				i18n::set_current(language);
+				let localized = status.localized();
+				assert_ne!(localized, english, "{language:?}: {status:?}");
+				assert!(!localized.trim().is_empty());
+				assert!(!localized.starts_with("Unknown localization key:"));
+				for arg in &arguments {
+					assert!(localized.contains(*arg), "{language:?}: {localized}");
+				}
+			}
+			i18n::set_current(i18n::Language::English);
+			assert_eq!(status.localized(), english);
+		}
+	}
 
 	/// Rectangles of the banner's text and icon shapes, in paint order.
 	fn scan(

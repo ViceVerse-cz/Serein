@@ -49,7 +49,7 @@ general-open-at-startup = 電腦啟動時開啟 Serein
 general-open-at-startup-description = Serein 會在背景登入並連線。
 general-start-minimized = 最小化啟動
 general-start-minimized-description = 在背景啟動，不佔用你的畫面。
-general-startup-unavailable = 自動啟動僅支援 Windows 和 macOS。
+general-startup-unavailable = Windows、macOS 與 Linux 均支援自動啟動。
 general-window = 視窗
 general-hide-decorations = 無標題列
 general-hide-decorations-description = 適用於平鋪式視窗管理員：移除所有標題列與邊框，包括 Serein 自己的標題列。請用視窗管理員移動、調整大小或關閉 Serein。
@@ -795,7 +795,6 @@ components-show-component-reveal-spoiler-media = 顯示遮罩媒體
 # Context: show_component
 components-show-component-submit-selection = 送出選取
 # Context: show_component
-components-show-component-unsupported-component-type = 不支援的元件類型
 # Context: show_media
 components-show-media-open-media = 開啟媒體
 # Context: show_media
@@ -861,6 +860,7 @@ dialog-module-this-cannot-be-undone = 這無法還原。
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = 不支援其他嵌入內容
 embeds-gallery-of = ／
 # Context: gallery
 embeds-gallery-open-embed-image = 開啟嵌入圖片
@@ -871,7 +871,6 @@ embeds-image-preview-image-actions = 圖片操作
 # Context: link
 embeds-link-open-link = 開啟連結…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = 不支援其他嵌入內容
 # Context: poll_result
 embeds-poll-result-winning-answer = 獲勝答案
 # Context: poll_result
@@ -4199,6 +4198,29 @@ toasts-show-dismiss = 關閉
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = 最上層
+# Host-owned updater status
+updates-not-checked = 尚未檢查更新。
+updates-status-channel-not-checked = 尚未檢查此頻道的更新。
+updates-status-demo-available = 測試預覽：Serein 99.0.0 已可供使用。未傳送網路請求。
+updates-status-demo-ready = 測試預覽：更新已準備就緒，可以重新啟動。未下載任何檔案。
+updates-status-demo-restart = 測試預覽：已模擬重新啟動。安裝未變更。
+updates-status-preferences-required = 請載入更新偏好設定或選擇更新設定以啟用檢查。
+updates-status-downloaded = 更新已下載並驗證。請在方便時重新啟動。
+updates-status-ready = 更新已準備就緒。請關閉 Serein 以安裝並重新啟動。
+updates-status-newer-copy = 即將被取代的 Serein 副本比此更新版本新。請結束目前的副本，開啟已安裝的副本。
+updates-status-version-check = 無法將此更新與已安裝的 Serein 副本進行比較。
+updates-status-worker-stopped = 更新程序已停止。請再試一次。
+updates-status-preparing = 正在準備重新啟動…
+updates-status-downloading = 正在下載 Serein { $version }…
+updates-status-rate-limited = 請間隔一分鐘再檢查更新。
+updates-status-checking = 正在檢查更新…
+updates-status-up-to-date = Serein 在此頻道已是最新版本。
+updates-status-available-flatpak = Serein { $version } 已可供使用。請使用 `{ $command }` 或軟體中心更新。
+updates-status-available-nix = Serein { $version } 已可供使用。請透過 Nix 更新。
+updates-status-available-command = Serein { $version } 已可供使用。請執行 `{ $command }` 更新。
+updates-status-available = Serein { $version } 已可供使用。
+updates-status-failed = 更新失敗：{ $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = 重啟以更新
 # Context: shows_update_banner
@@ -4221,6 +4243,8 @@ updates-update-settings-copy-command = 複製指令
 updates-update-settings-copy-system-and-client-environment-details-formatted-for-github-issue = 以 GitHub issue 格式複製系統與用戶端環境資訊。
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = 無法載入或儲存更新偏好。重啟後變更可能不會保留。
+# Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS 執行的是 Serein 的暫存副本，而不是「應用程式」資料夾中的副本。請結束 Serein，然後在 Finder 中將原始的 Serein.app（在「下載」資料夾或下載解壓的位置）移至「應用程式」資料夾；如果它已經在「應用程式」中，請用 Finder 將其移出再移回。也可以從 Serein 發布頁面下載一份新的副本並將其移至「應用程式」資料夾。不要用較舊的下載取代較新的安裝。之後從「應用程式」開啟 Serein。在 Serein 執行期間移動應用程式，或用終端機命令移動，都沒有幫助。
 # Context: update_settings
 updates-update-settings-download-update = 下載更新
 # Context: update_settings
@@ -4279,6 +4303,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = 在此更新中
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 除錯版已停用更新檢查。
+
+updates-helper-exited-with-code = 更新助手在準備就緒前已退出（結束代碼 { $code }）。Serein 將保持開啟。
+updates-helper-exited = 更新助手在準備就緒前已退出。Serein 將保持開啟。
+updates-helper-did-not-start-within-seconds = 更新助手未在 { $seconds } 秒內啟動。Serein 將保持開啟。
+updates-helper-output = 助手輸出：{ $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5594,6 +5623,7 @@ voice-turn-on-noise-suppression = 開啟噪音抑制
 voice-noise-suppression-detail = 噪音抑制會在本機減少鍵盤聲、呼吸聲與風扇聲。
 voice-noise-suppression-unavailable = 這個版本或預覽中無法使用噪音抑制。
 voice-fullscreen = 全螢幕
+voice-view-fullscreen = 以全螢幕檢視這個視訊
 voice-view-screen-share-fullscreen = 以全螢幕檢視這個螢幕分享
 voice-exit-fullscreen = 結束全螢幕
 voice-exit-fullscreen-esc = 結束全螢幕（Esc）
@@ -5718,10 +5748,38 @@ markdown-emoji-details = 顯示表情符號詳細資料：{ $name }
 mentions-role-label = @{ $name }，身分組
 mentions-emoji-from-server = 來自 { $server } 的 { $name }
 timeline-earlier-message-view-original = 較早的訊息 · 檢視原文
-timeline-unsupported-message-type = 不支援的訊息類型 { $kind } · 無法預覽
-timeline-poll-preview-unavailable = 投票 · 無法預覽
-timeline-sticker-preview-unavailable = 貼圖 · 無法預覽
-timeline-components-preview-unavailable = 元件 · 無法預覽
+timeline-unavailable-content = 無法預覽此訊息。
+hub-start = 新一輪排行榜競賽已開始。
+hub-winner = { $actor }贏得了排行榜競賽 · { $score }
+hub-change = { $actor }超越{ $target }，登上排行榜首位 · { $score }
+hub-lead = { $actor }登上了排行榜首位 · { $score }
+hub-song = 新登頂歌曲 · { $value }
+hub-artist = 新登頂藝人 · { $value }
+hub-listener = { $actor }成為收聽最多的使用者。
+hub-time = 遊戲時間 { $hours } 小時 { $minutes } 分鐘
+hub-days = 遊戲天數 · { $count }
+hub-games = 不同遊戲數 · { $count }
+timeline-preview-integration-added = 已新增整合
+timeline-preview-integration-removed = 已移除整合
+timeline-preview-referral = Nitro 推薦
+timeline-preview-prompt = 聊天話題
+timeline-preview-gift = 禮物
+timeline-preview-stats = 遊戲統計
+timeline-preview-voice-invite = 語音聊天邀請
+timeline-preview-changelog = 版本說明
+timeline-preview-nitro = Nitro 通知
+timeline-preview-lobby = 頻道已連結至大廳
+timeline-preview-gift-prompt = 禮物建議
+timeline-preview-in-game = 遊戲內訊息
+timeline-preview-join-accepted = 加入申請已通過
+timeline-preview-join-declined = 加入申請已拒絕
+timeline-preview-join-withdrawn = 加入申請已撤回
+timeline-preview-wallpaper-set = 已設定聊天桌布
+timeline-preview-wallpaper-removed = 已移除聊天桌布
+timeline-preview-emoji-added = 已新增表情符號
+timeline-preview-premium-invite = 進階群組邀請
+timeline-preview-media-mention = 媒體提及
+timeline-preview-hub = 伺服器中心動態
 keybinds-unassigned = 未指派
 local-time-a-few-seconds = 幾秒
 local-time-a-minute = 1 分鐘
@@ -5795,6 +5853,7 @@ server-audit-log-not-provided = 未提供
 voice-stop-watching-this-stream = 停止觀看這個直播
 voice-connecting-to-stream = 正在連線至直播…
 voice-screen-share-requirements = 螢幕分享需要已連線的通話、視訊權限以及支援的桌面系統。
+voice-screen-share-system-audio-failed = 系統音訊已停止；視訊將繼續不帶音訊共用。請檢查輸出裝置。
 markdown-unknown-game = 未知的遊戲（{ $id }）
 markdown-user-fallback = 使用者 { $id }
 markdown-copy-code = 複製程式碼
@@ -6346,6 +6405,7 @@ notification-settings-sound-viewer-joined-stream = 觀眾已加入直播
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = 顯示鍵盤快速鍵清單
+keybinds-action-open-settings = 開啟設定
 keybinds-action-switch-conversation = 切換對話
 keybinds-action-search-conversation = 搜尋目前的對話
 keybinds-action-close-overlay = 關閉設定或對話方塊
@@ -6431,6 +6491,9 @@ voice-camera-not-found = 未找到攝影機。檢查連線或虛擬攝影機安�
 voice-camera-loaded = 攝影機清單已載入
 voice-camera-discovery-stopped = 攝影機搜尋已停止
 voice-camera-discovery-failed = 攝影機搜尋失敗
+voice-camera-portal-unavailable = 使用預設攝影機需要桌面攝影機入口和 PipeWire。
+voice-camera-pipewire-failed = 無法透過 PipeWire 啟動攝影機。
+voice-camera-portal-denied = 攝影機存取要求已遭拒絕或取消。
 keybinds-status-ready = 全域語音快速鍵已啟用。
 keybinds-status-disabled = 全域快速鍵已關閉。Serein 視窗取得焦點時可用。
 keybinds-status-wayland-pending = 請在桌面對話方塊中核准全域語音快速鍵。
@@ -6445,6 +6508,7 @@ extensions-ui-description-clear-urls = 自動移除傳送的 URL 中的追蹤元
 extensions-ui-description-copy-emoji-markdown = 從表情符號選擇器和反應中將表情複製為 <:blobcatcozy:1026533070955872337> 等格式的文字。
 extensions-ui-description-reverse-image-search = 透過右鍵選單使用 Google Lens、Bing、Yandex、TinEye 或 SauceNAO 搜尋圖片。
 extensions-ui-description-thinner-dark-text = 繪製深色背景上的淺色文字時不加粗其邊緣，更接近網頁瀏覽器的效果。
+extensions-ui-description-light-text = 如果字型提供較細的字重，則在淺色和深色模式下用它繪製一般文字。
 extensions-ui-description-message-delete-protector = 本次工作階段中已查看的訊息刪除後仍以紅色顯示。停用或登出時清除。
 voice-settings-suppression-low = 低
 voice-settings-suppression-high = 高
@@ -6550,6 +6614,7 @@ sign-in-status-connecting = 正在連線至 Discord…
 sign-in-status-reconnecting = 正在重新連線至 Discord…
 sign-in-status-waiting = 正在等候登入 Discord
 sign-in-status-crashed = 登入視窗意外關閉。請再試一次。
+sign-in-status-webkit = 開啟此視窗需要 WebKitGTK 6.0。請安裝後再試一次。
 sign-in-status-incomplete = 登入未完成。請再試一次。
 sign-in-status-expired = 你的工作階段已過期。請重新登入。
 sign-in-status-challenged = Discord 要求進行 Serein 無法完成的安全性驗證。請在官方用戶端完成驗證。
@@ -6894,7 +6959,7 @@ channels-roles-new = 新
 channels-roles-choose-all = 選擇所有符合的項目。
 channels-roles-none = 此伺服器沒有需要回答的問題。
 channels-roles-tip-title = 選擇你的頻道
-channels-roles-tip-body = 自訂頻道清單，只看你在意的內容。
+channels-roles-tip-body = 自訂頻道清單，只顯示你需要的頻道。
 channels-roles-active = { $ago }活躍
 channels-roles-no-match = 沒有符合搜尋的頻道。
 onboarding-step = 第 { $current } 題，共 { $total } 題
@@ -6986,6 +7051,34 @@ role-permissions-voice-messages = 傳送語音訊息
 role-permissions-voice-messages-detail = 成員可以傳送語音訊息。
 role-permissions-voice-status = 設定語音頻道狀態
 role-permissions-voice-status-detail = 成員可以建立和變更語音頻道的狀態。
+
+watch-controls = 直播控制項
+watch-rate = 顯示影格速率（fps）
+watch-stats = 直播統計資料
+watch-dropped = 遺失影格數
+watch-fit = 符合視窗大小
+watch-detached = 在獨立視窗開啟
+watch-floating = 子母畫面
+watch-theater = 劇院模式
+watch-fullscreen = 全螢幕
+
+screen-audio-default = 預設
+screen-audio-apps = 所選應用程式
+screen-audio-process-tree = 也會分享所選應用程式的子處理程序音訊，包括稍後啟動的子處理程序。
+screen-audio-no-apps = 找不到應用程式。請開始播放並重新整理。
+screen-audio-select-all = 選取清單中的所有應用程式
+screen-audio-share = 分享聲音
+
+screen-private-preview = 私人預覽
+screen-private-paused = 分享已暫停
+screen-replacement-refused = 無法分享新來源。分享仍處於暫停狀態。
+screen-private-resume = 繼續分享
+screen-private-current = 仍在分享
+screen-private-silent = 不分享音訊
+screen-private-back = 返回
+screen-private-motion = 動作流暢
+screen-private-detail = 文字清晰
+
 active-threads-none = 此伺服器沒有活躍的討論串。
 channel-menu-context-move-to = 移動到…
 channel-menu-context-no-category = 無分類
@@ -7046,4 +7139,24 @@ server-file-image-prepare-error = 無法準備圖片。
 server-file-manage-denied = 你已無權管理此伺服器。
 server-guide-response-invalid = 伺服器指南的回應無效。
 server-guide-queue-error = 無法將伺服器指南請求加入佇列。請再試一次。
+server-guide-history-full = 本次工作階段已達安全歷史記錄上限，指南任務的自動完成已暫停。請在官方用戶端查看進度。
 server-members-ban-partial-error = Discord 未能封鎖部分選取的成員。
+
+channels-roles-discard = 捨棄變更
+channels-roles-preview = 所選答案可能授予的身分組
+channels-roles-unknown = 無法取得身分組資訊
+channels-roles-default = 預設頻道
+channels-roles-cache-full = 請在其他伺服器中儲存或捨棄變更，以開啟這些詳細資料。所有未儲存的草稿都會保留。
+
+# Native Inbox
+inbox-title = 收件匣
+inbox-empty = 沒有可顯示的項目。
+inbox-open-mention = 開啟已觀察到的提及
+inbox-open-conversation = 開啟對話
+inbox-preview-unavailable = 沒有可用的訊息預覽
+inbox-unavailable = 該項目已無法使用。
+inbox-read-failed = 無法確認標記為已讀。未讀標記可能未更新。
+inbox-mentions = 提及
+inbox-mention-count = { $count } 次提及
+inbox-unreads = 未讀
+inbox-mark-visible-read = 將可見項目標為已讀

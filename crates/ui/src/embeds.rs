@@ -107,6 +107,39 @@ fn source_fallback(
 	}
 	Some(url)
 }
+fn has_preview_content(embed: &Embed) -> bool {
+	let readable = |text: &str| !text.trim().is_empty();
+	let media = |m: &model::EmbedMedia| {
+		[m.url.as_deref(), m.proxy_url.as_deref()]
+			.into_iter()
+			.flatten()
+			.any(|url| external_url(url).is_some())
+	};
+	[
+		embed.title.as_deref(),
+		embed.description.as_deref(),
+		embed.timestamp.as_deref(),
+		embed.footer.as_ref().map(|f| f.text.as_str()),
+		embed.author.as_ref().map(|a| a.name.as_str()),
+		embed.provider.as_ref().map(|p| p.name.as_str()),
+	]
+	.into_iter()
+	.flatten()
+	.any(readable)
+		|| embed
+			.fields
+			.iter()
+			.any(|f| readable(&f.name) || readable(&f.value))
+		|| [
+			embed.image.as_ref(),
+			embed.thumbnail.as_ref(),
+			embed.video.as_ref(),
+			embed.author.as_ref().and_then(|a| a.icon.as_ref()),
+		]
+		.into_iter()
+		.flatten()
+		.any(media)
+}
 #[allow(clippy::too_many_arguments)]
 fn text(
 	ui: &mut egui::Ui,
@@ -279,8 +312,10 @@ fn artwork_preview(embed: &Embed) -> Option<(&str, model::Id, &str)> {
 	if !matches!(embed.kind.as_str(), "image" | "gifv") {
 		return None;
 	}
+	// The inline text/sticker renderer reconstructs public artwork itself; its
+	// identity must not depend on whether the embed's proxy can serve the image.
 	let url = embed.url.as_deref().or_else(|| {
-		let image = inline_image(embed)?;
+		let image = embed.image.as_ref().or(embed.thumbnail.as_ref())?;
 		image.url.as_deref().or(image.proxy_url.as_deref())
 	})?;
 	artwork_path(url)
@@ -350,17 +385,22 @@ pub(crate) fn message_emoji(ctx: &egui::Context, message: &Message) -> Option<mo
 	}
 }
 
+fn preview(media: &Option<model::EmbedMedia>) -> Option<&model::EmbedMedia> {
+	media
+		.as_ref()
+		.filter(|image| crate::media_proxy::preview_media(image))
+}
+
 fn inline_image(embed: &Embed) -> Option<&model::EmbedMedia> {
 	matches!(embed.kind.as_str(), "image" | "gifv")
 		.then(|| {
-			embed
-				.image
-				.as_ref()
-				.or(embed.thumbnail.as_ref())
+			preview(&embed.image)
+				.or_else(|| preview(&embed.thumbnail))
 				.or_else(|| {
 					(embed.kind == "gifv")
 						.then_some(embed.video.as_ref())
 						.flatten()
+						.filter(|video| crate::media_proxy::has_clip_source(video))
 				})
 		})
 		.flatten()
@@ -371,9 +411,9 @@ fn inline_image(embed: &Embed) -> Option<&model::EmbedMedia> {
 /// an empty page; without a proxied file to play, playback opens in the browser.
 fn clip_media(embed: &Embed) -> Option<&model::EmbedMedia> {
 	let clip = embed.video.as_ref()?;
-	(embed.image.is_none()
-		&& embed.thumbnail.is_none()
-		&& (clip.url.is_some() || clip.proxy_url.is_some()))
+	(preview(&embed.image).is_none()
+		&& preview(&embed.thumbnail).is_none()
+		&& crate::media_proxy::has_clip_source(clip))
 	.then_some(clip)
 }
 
@@ -412,13 +452,14 @@ pub(crate) fn video_attachment(embed: &Embed) -> Option<model::Attachment> {
 	}
 	let video = embed.video.as_ref()?;
 	let proxy = video.proxy_url.as_deref().filter(|proxy| {
-		proxied_name(proxy)
-			.rsplit_once('.')
-			.is_some_and(|(_, extension)| {
-				["mp4", "mov", "m4v", "webm", "mkv"]
-					.iter()
-					.any(|kind| extension.eq_ignore_ascii_case(kind))
-			})
+		crate::media_proxy::embed_media_url(proxy).is_some()
+			&& proxied_name(proxy)
+				.rsplit_once('.')
+				.is_some_and(|(_, extension)| {
+					["mp4", "mov", "m4v", "webm", "mkv"]
+						.iter()
+						.any(|kind| extension.eq_ignore_ascii_case(kind))
+				})
 	})?;
 	let mut hasher = DefaultHasher::new();
 	proxy.hash(&mut hasher);
@@ -456,6 +497,7 @@ pub(crate) fn video_attachment(embed: &Embed) -> Option<model::Attachment> {
 pub fn audio_link(embed: &Embed) -> Option<model::Attachment> {
 	let media = embed.audio.as_ref()?;
 	let proxy = media.proxy_url.as_deref()?;
+	crate::media_proxy::embed_media_url(proxy)?;
 	let mut hasher = DefaultHasher::new();
 	("audio", proxy).hash(&mut hasher);
 	Some(model::Attachment {
@@ -533,7 +575,7 @@ fn gallery_len(embeds: &[Embed], split_kinds: bool) -> usize {
 		return 0;
 	};
 	let eligible = |e: &Embed| {
-		e.image.is_some()
+		preview(&e.image).is_some()
 			&& e.video.is_none()
 			&& matches!(e.kind.as_str(), "rich" | "article" | "link" | "image")
 	};
@@ -864,8 +906,8 @@ pub(crate) fn gif_for_media(
 /// whose thumbnail is the poster or the artwork. Bot (`rich`) embeds keep their explicit side
 /// thumbnail.
 fn large_thumbnail(embed: &Embed) -> Option<&model::EmbedMedia> {
-	embed.thumbnail.as_ref().filter(|thumbnail| {
-		embed.image.is_none()
+	preview(&embed.thumbnail).filter(|thumbnail| {
+		preview(&embed.image).is_none()
 			&& matches!(embed.kind.as_str(), "article" | "link" | "video" | "audio")
 			&& thumbnail.width >= 300
 			&& (matches!(embed.kind.as_str(), "video" | "audio")
@@ -1197,9 +1239,10 @@ pub fn show(
 	card_surface: crate::design::MessageCardSurface,
 	body_revealed: Option<u32>,
 	linked_sticker: Option<model::Id>,
-) -> (Option<Gif>, Option<egui::Rect>) {
+) -> (Option<Gif>, Option<egui::Rect>, bool) {
+	let mut incomplete = false;
 	if message.embeds_suppressed {
-		return (None, None);
+		return (None, None, false);
 	}
 	if matches!(
 		card_surface,
@@ -1219,7 +1262,7 @@ pub fn show(
 				);
 			})
 			.response;
-		return (None, Some(response.rect));
+		return (None, Some(response.rect), false);
 	}
 	let source = crate::mentions::MentionSource {
 		state,
@@ -1244,6 +1287,20 @@ pub fn show(
 			index += count;
 			continue;
 		}
+		let source_url = source_fallback(message, embed, cache, body_revealed.is_some());
+		if !matches!(
+			embed.kind.as_str(),
+			"rich" | "article" | "link" | "image" | "video" | "gifv"
+		) && soundcloud_track(embed)
+			.or_else(|| audio_link(embed))
+			.is_none()
+		{
+			incomplete = true;
+			if !has_preview_content(embed) && source_url.is_none() {
+				index += count;
+				continue;
+			}
+		}
 		if crate::folded_media::folded(ui.ctx(), fold_kind(embed), message.id, || {
 			crate::folded_media::Item::embeds(index, group)
 		}) {
@@ -1253,7 +1310,6 @@ pub fn show(
 			index += count;
 			continue;
 		}
-		let source_url = source_fallback(message, embed, cache, body_revealed.is_some());
 		ui.push_id(("embed", index), |ui| {
 			if count > 1 && inline_image(embed).is_some() {
 				gallery(ui, group, images, message.id, download, demo);
@@ -1367,8 +1423,8 @@ pub fn show(
 								large_thumbnail(embed).filter(|_| count == 1 && playable.is_none());
 							// A played card's artwork is its player's face, whatever its size.
 							let artwork =
-								large.or_else(|| track.as_ref().and(embed.thumbnail.as_ref()));
-							let thumbnail = embed.thumbnail.as_ref().filter(|_| {
+								large.or_else(|| track.as_ref().and(preview(&embed.thumbnail)));
+							let thumbnail = preview(&embed.thumbnail).filter(|_| {
 								playable.is_none()
 									&& track.is_none()
 									&& large.is_none()
@@ -1540,7 +1596,7 @@ pub fn show(
 									opening,
 									demo,
 								);
-							} else if let Some(image) = embed.image.as_ref().or(large) {
+							} else if let Some(image) = preview(&embed.image).or(large) {
 								image_preview(
 									ui,
 									message.id,
@@ -1560,7 +1616,7 @@ pub fn show(
 								&& track.is_none()
 								&& thumbnail.is_none()
 								&& large.is_none()
-								&& let Some(image) = &embed.thumbnail
+								&& let Some(image) = preview(&embed.thumbnail)
 							{
 								image_preview(
 									ui,
@@ -1672,16 +1728,6 @@ pub fn show(
 									"embeds-show-embed-display-limited",
 								));
 							}
-							// An audio card is supported once it holds a playable file.
-							if !matches!(
-								embed.kind.as_str(),
-								"rich" | "article" | "link" | "image" | "video" | "gifv"
-							) && track.is_none()
-							{
-								ui.small(crate::i18n::translate(
-									"embeds-show-additional-embed-content-is-not-supported",
-								));
-							}
 						});
 				});
 			if first_card_rect.is_none() {
@@ -1698,7 +1744,7 @@ pub fn show(
 		});
 		index += count;
 	}
-	(favorite_action, first_card_rect)
+	(favorite_action, first_card_rect, incomplete)
 }
 pub fn estimated_height(
 	message: &Message,
@@ -1729,7 +1775,10 @@ pub fn estimated_height(
 			crate::avatars::media::MEDIA_MAX_HEIGHT + TRACK_PLAYER_HEIGHT
 		} else if let Some(video) = &video {
 			crate::video::estimated_height(video, 456.0)
-		} else if e.image.is_some() || large_thumbnail(e).is_some() || clip_media(e).is_some() {
+		} else if preview(&e.image).is_some()
+			|| large_thumbnail(e).is_some()
+			|| clip_media(e).is_some()
+		{
 			200.0
 		} else {
 			0.0
@@ -1986,7 +2035,7 @@ mod tests {
 			video: Some(model::EmbedMedia {
 				url: Some("https://example.org/reels/synthetic/clip.mp4".into()),
 				proxy_url: Some(
-					"https://images-ext-1.discordapp.net/external/synthetic/https/example.org/reels/synthetic/clip.mp4"
+					"https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/example.org/reels/synthetic/clip.mp4"
 						.into(),
 				),
 				width: 640,
@@ -2003,37 +2052,43 @@ mod tests {
 			message.embeds = vec![embed.clone()];
 			let mut images = Avatars::default();
 			let mut video = crate::video::VideoUi::default();
-			egui::Context::default()
-				.run_ui(egui::RawInput::default(), |ui| {
-					show(
-						ui,
-						&message,
-						&mut FormatCache::default(),
-						&mut images,
-						&mut None,
-						&mut None,
-						&mut DownloadUi::default(),
-						&mut crate::audio::AudioUi::default(),
-						Some(&mut video),
-						&mut crate::profiles::ProfileSession::default(),
-						&client_core::State::default(),
-						crate::design::MessageCardSurface::Conversation,
-						Some(0),
-						None,
-					);
-				})
-				.drop_without_applying_deltas();
+			let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+				show(
+					ui,
+					&message,
+					&mut FormatCache::default(),
+					&mut images,
+					&mut None,
+					&mut None,
+					&mut DownloadUi::default(),
+					&mut crate::audio::AudioUi::default(),
+					Some(&mut video),
+					&mut crate::profiles::ProfileSession::default(),
+					&client_core::State::default(),
+					crate::design::MessageCardSurface::Conversation,
+					Some(0),
+					None,
+				);
+			});
+			let open_video = crate::i18n::translate("embeds-open-video");
+			let has_browser_link = output
+				.shapes
+				.iter()
+				.any(|shape| text_bounds(&shape.shape, &open_video).is_some());
+			output.drop_without_applying_deltas();
 			(
 				images.take_requests(),
 				std::mem::take(&mut video.poster_queue),
+				has_browser_link,
 			)
 		};
 		// The proxied file is the card's player: one idle poster request, no image fetch.
 		let player = video_attachment(&embed).expect("a proxied file plays inline");
 		assert_eq!((player.media.width, player.media.height), (640, 1136));
 		assert_eq!(player.filename, "clip.mp4");
-		let (requests, posters) = render(&embed);
+		let (requests, posters, browser_link) = render(&embed);
 		assert_eq!(posters, [(player, crate::video::VideoOrigin::Embed)]);
+		assert!(!browser_link);
 		assert!(!requests.iter().any(|request| request.ends_with("clip.mp4")));
 		// The player's "Open original…" replaces the card's browser link, so a clip without its
 		// own URL still opens the linked page.
@@ -2060,7 +2115,7 @@ mod tests {
 		let track = Embed {
 			audio: Some(model::EmbedMedia {
 				proxy_url: Some(
-					"https://media.discordapp.net/external/synthetic/https/example.org/track.mp3"
+					"https://media.discordapp.net/external/synthetic-proxy-hash/https/example.org/track.mp3"
 						.into(),
 				),
 				..Default::default()
@@ -2072,7 +2127,7 @@ mod tests {
 		let proxied = |path: &str| {
 			let mut embed = embed.clone();
 			embed.video.as_mut().unwrap().proxy_url = Some(format!(
-				"https://images-ext-1.discordapp.net/external/synthetic/https/{path}"
+				"https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/{path}"
 			));
 			video_attachment(&embed).is_some()
 		};
@@ -2085,19 +2140,45 @@ mod tests {
 		assert!(proxied(
 			"packaged-media.example/abc/pb/m2-res_1080p.mp4%3Fm%3DDASHPlaylist.mpd%26v%3D1"
 		));
-		// Without a proxied file the card asks the media worker for the clip's frames.
-		embed.video.as_mut().unwrap().proxy_url = None;
+		// The origin itself is not a permitted frame source. Keep the browser link, not
+		// a player which fails or a media request the worker would discard.
+		for proxy in [
+			None,
+			Some("https://www.youtube.com/embed/synthetic.mp4"),
+			Some(
+				"https://images-ext-1.discordapp.net.evil.test/external/abcdefghijklmnop/https/a/b.mp4",
+			),
+			Some("https://media.discordapp.net/api/v10/clip.mp4"),
+			Some("https://media.discordapp.net/external/short/https/example.org/clip.mp4"),
+			Some("https://user@media.discordapp.net/attachments/1/2/clip.mp4"),
+			Some("https://media.discordapp.net/attachments/1/2/clip.mp4#fragment"),
+		] {
+			embed.video.as_mut().unwrap().proxy_url = proxy.map(str::to_owned);
+			assert!(video_attachment(&embed).is_none(), "{proxy:?}");
+			assert!(clip_media(&embed).is_none(), "{proxy:?}");
+			let (requests, posters, browser_link) = render(&embed);
+			assert!(requests.is_empty() && posters.is_empty(), "{proxy:?}");
+			assert!(browser_link, "{proxy:?}");
+		}
+		// A malformed gifv without an image must not hide the message link or start a clip.
+		embed.kind = "gifv".into();
+		assert!(inline_image(&embed).is_none());
+		let (requests, posters, browser_link) = render(&embed);
+		assert!(requests.is_empty() && posters.is_empty() && browser_link);
+		embed.kind = "video".into();
+		// An allowed GIF-provider clip still has a frame preview without a Discord proxy.
+		let video = embed.video.as_mut().unwrap();
+		video.proxy_url = None;
+		video.url = Some("https://media.tenor.com/synthetic/clip.mp4".into());
 		assert!(video_attachment(&embed).is_none());
-		let (requests, posters) = render(&embed);
+		assert!(clip_media(&embed).is_some());
+		let (requests, posters, browser_link) = render(&embed);
 		assert!(posters.is_empty());
-		assert!(
-			requests
-				.iter()
-				.any(|request| request.starts_with("media:") && request.ends_with("clip.mp4"))
-		);
+		assert!(browser_link);
+		assert!(requests.iter().any(|request| request.ends_with("clip.mp4")));
 		// A card with a picture keeps its poster or bot thumbnail instead.
 		embed.thumbnail = Some(model::EmbedMedia {
-			url: Some("https://example.org/reels/synthetic/poster.png".into()),
+			url: Some("https://media.discordapp.net/attachments/1/2/poster.png".into()),
 			..Default::default()
 		});
 		assert!(clip_media(&embed).is_none());
@@ -2105,6 +2186,193 @@ mod tests {
 		// Nothing to fetch is not a preview area.
 		embed.video = Some(model::EmbedMedia::default());
 		assert!(clip_media(&embed).is_none());
+	}
+
+	#[test]
+	fn rejected_motion_file_in_an_image_card_keeps_its_source_link() {
+		let rejected = model::EmbedMedia {
+			url: Some("https://example.org/clip.mp4".into()),
+			proxy_url: Some(
+				"https://media.discordapp.net/external/short/https/example.org/clip.mp4".into(),
+			),
+			width: 640,
+			height: 320,
+			..Default::default()
+		};
+		let valid = model::EmbedMedia {
+			url: Some("https://media.discordapp.net/attachments/1/2/poster.png".into()),
+			..rejected.clone()
+		};
+		let embed = Embed {
+			kind: "image".into(),
+			url: Some("https://example.org/clip.mp4".into()),
+			image: Some(rejected.clone()),
+			..Default::default()
+		};
+		let render = |embed: &Embed, animate: bool| {
+			let mut message = test_support::message(1, model::Id(2));
+			message.content = "A caption".into();
+			message.embeds = vec![embed.clone()];
+			let mut images = Avatars::default();
+			images.set_animation(animate);
+			let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+				show(
+					ui,
+					&message,
+					&mut FormatCache::default(),
+					&mut images,
+					&mut None,
+					&mut None,
+					&mut DownloadUi::default(),
+					&mut crate::audio::AudioUi::default(),
+					None,
+					&mut crate::profiles::ProfileSession::default(),
+					&client_core::State::default(),
+					crate::design::MessageCardSurface::Conversation,
+					Some(0),
+					None,
+				);
+			});
+			let key = if embed.kind == "gifv" {
+				"embeds-open-video"
+			} else {
+				"embeds-link-open-link"
+			};
+			let label = crate::i18n::translate(key);
+			let browser_link = output
+				.shapes
+				.iter()
+				.any(|shape| text_bounds(&shape.shape, &label).is_some());
+			output.drop_without_applying_deltas();
+			(images.take_requests(), browser_link)
+		};
+		for animate in [false, true] {
+			for rejected_card in [
+				embed.clone(),
+				Embed {
+					image: None,
+					thumbnail: Some(rejected.clone()),
+					..embed.clone()
+				},
+				Embed {
+					image: Some(model::EmbedMedia {
+						url: Some("https://example.org/unsupported.png".into()),
+						proxy_url: None,
+						..rejected.clone()
+					}),
+					..embed.clone()
+				},
+			] {
+				assert!(inline_image(&rejected_card).is_none());
+				assert_eq!(render(&rejected_card, animate), (Vec::new(), true));
+			}
+			let with_poster = Embed {
+				thumbnail: Some(valid.clone()),
+				..embed.clone()
+			};
+			assert!(inline_image(&with_poster).is_some());
+			let (requests, _) = render(&with_poster, animate);
+			assert_eq!(requests.len(), 1);
+			assert!(requests[0].ends_with("/poster.png"));
+		}
+		// A short raw proxy URL can grow beyond the rendition limit after encoding.
+		// Reject it at card admission, not only when building the media request.
+		let prefix =
+			"https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/example.org/";
+		let oversized_path = "a ".repeat(800);
+		for (kind, extension) in [("image", "png"), ("gifv", "mp4")] {
+			let media = |tail: &str| model::EmbedMedia {
+				url: None,
+				proxy_url: Some(format!("{prefix}{tail}.{extension}")),
+				..rejected.clone()
+			};
+			let card = |media: model::EmbedMedia| Embed {
+				kind: kind.into(),
+				image: (kind == "image").then(|| media.clone()),
+				video: (kind == "gifv").then_some(media),
+				..embed.clone()
+			};
+			for animate in [false, true] {
+				let overlong = card(media(&oversized_path));
+				assert!(inline_image(&overlong).is_none());
+				assert_eq!(render(&overlong, animate), (Vec::new(), true));
+				let short = card(media("a b"));
+				assert!(inline_image(&short).is_some());
+				let (requests, _) = render(&short, animate);
+				assert_eq!(requests.len(), 1);
+				assert!(requests[0].ends_with(&format!("a%20b.{extension}")));
+				// Parsing is longer than 2048 bytes, but the rendition removes sizing.
+				let mut sized = media("a b");
+				sized
+					.proxy_url
+					.as_mut()
+					.unwrap()
+					.push_str(&format!("?width={}", "a ".repeat(800)));
+				let (requests, _) = render(&card(sized), animate);
+				assert_eq!(requests.len(), 1);
+				assert!(requests[0].ends_with(&format!("a%20b.{extension}")));
+			}
+		}
+		// A direct provider clip has a narrower limit than a Discord proxy.
+		// Its raw URL passes provider validation but the encoded rendition does not.
+		let provider = Embed {
+			kind: "gifv".into(),
+			image: None,
+			video: Some(model::EmbedMedia {
+				url: Some(format!("https://c.tenor.com/{}.mp4", "<".repeat(170))),
+				proxy_url: None,
+				..rejected.clone()
+			}),
+			..embed.clone()
+		};
+		for animate in [false, true] {
+			assert!(inline_image(&provider).is_none());
+			assert_eq!(render(&provider, animate), (Vec::new(), true));
+			let mut with_proxy = provider.clone();
+			with_proxy.video.as_mut().unwrap().proxy_url = Some(format!("{prefix}clip.mp4"));
+			let (requests, _) = render(&with_proxy, animate);
+			assert_eq!(requests.len(), 1);
+			assert!(requests[0].ends_with(&format!("{prefix}clip.mp4")));
+			let mut short = provider.clone();
+			short.video.as_mut().unwrap().url = Some("https://c.tenor.com/a<b.mp4".into());
+			let (requests, _) = render(&short, animate);
+			assert_eq!(requests.len(), 1);
+			assert!(requests[0].ends_with("https://c.tenor.com/a%3Cb.mp4"));
+		}
+		// Raw service artwork embeds, without special inline body reconstruction.
+		for (kind, source) in [
+			("image", "https://cdn.discordapp.com/stickers/7.gif"),
+			("gifv", "https://media.discordapp.net/emojis/123.gif"),
+		] {
+			let artwork = Embed {
+				kind: kind.into(),
+				image: Some(model::EmbedMedia {
+					url: Some(source.into()),
+					proxy_url: None,
+					..rejected.clone()
+				}),
+				..embed.clone()
+			};
+			assert!(inline_image(&artwork).is_some());
+			for animate in [false, true] {
+				let (requests, _) = render(&artwork, animate);
+				assert_eq!(requests.len(), 1);
+				assert!(requests[0].ends_with(source));
+				assert!(requests[0].starts_with(if animate { "media:ia:" } else { "media:is:" }));
+			}
+		}
+		// A valid original still must win over an invalid proxy.
+		let malformed_proxy = Embed {
+			image: Some(model::EmbedMedia {
+				url: Some("https://cdn.discordapp.com/attachments/1/2/3/poster.png".into()),
+				proxy_url: Some("https://example.org/unsupported.png".into()),
+				..rejected
+			}),
+			..embed
+		};
+		let (requests, _) = render(&malformed_proxy, false);
+		assert_eq!(requests.len(), 1);
+		assert!(requests[0].ends_with("/attachments/1/2/3/poster.png"));
 	}
 
 	/// A SoundCloud link arrives as a `video` card whose "video" is the hosted player page and
@@ -2213,18 +2481,18 @@ mod tests {
 		};
 		let bare_video = model::Embed {
 			kind: "video".into(),
-			video: media("https://example.org/clip.mp4"),
+			video: media("https://media.tenor.com/synthetic/clip.mp4"),
 			..Default::default()
 		};
 		let hosted_player = model::Embed {
 			kind: "video".into(),
-			thumbnail: media("https://example.org/thumbnail.jpg"),
+			thumbnail: media("https://media.discordapp.net/attachments/1/2/thumbnail.jpg"),
 			..bare_video.clone()
 		};
 		assert!(linked_media(&soundcloud) && linked_media(&bare_video));
 		assert_eq!(
 			folded_target(&bare_video),
-			Some("https://example.org/clip.mp4")
+			Some("https://media.tenor.com/synthetic/clip.mp4")
 		);
 		// The card draws a clip or plays a proxied file whatever the embed's kind.
 		let mut untagged = Embed {
@@ -2232,9 +2500,9 @@ mod tests {
 			..bare_video.clone()
 		};
 		assert!(linked_media(&untagged));
-		untagged.thumbnail = media("https://example.org/thumbnail.jpg");
+		untagged.thumbnail = media("https://media.discordapp.net/attachments/1/2/thumbnail.jpg");
 		untagged.video.as_mut().unwrap().proxy_url = Some(
-			"https://images-ext-1.discordapp.net/external/x/https/example.org/clip.mp4".into(),
+			"https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/example.org/clip.mp4".into(),
 		);
 		assert!(linked_media(&untagged));
 		assert!(!linked_media(&hosted_player));
@@ -2296,7 +2564,7 @@ mod tests {
 				..Default::default()
 			})
 		};
-		let proxy = "https://media.discordapp.net/external/hash/https/cdn.example.com/a/mix.mp3";
+		let proxy = "https://media.discordapp.net/external/synthetic-audio-hash/https/cdn.example.com/a/mix.mp3";
 		let clip = card(Some(proxy.to_owned())).unwrap();
 		assert_eq!(clip.filename, "mix.mp3");
 		assert_eq!(clip.media.proxy_url.as_deref(), Some(proxy));
@@ -2318,6 +2586,26 @@ mod tests {
 		// Nothing plays without a proxied audio file.
 		assert_eq!(card(None), None);
 		assert_eq!(card(Some(proxy.replace("mix.mp3", "mix.pdf"))), None);
+		assert_eq!(card(Some("https://cdn.example.com/a/mix.mp3".into())), None);
+		assert_eq!(
+			card(Some(
+				"https://media.discordapp.net/avatars/1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp3"
+					.into()
+			)),
+			None
+		);
+		assert_eq!(
+			card(Some(
+				"https://media.discordapp.net/external/short/https/a/mix.mp3".into()
+			)),
+			None
+		);
+		assert!(
+			card(Some(
+				"https://cdn.discordapp.com/attachments/1/2/mix.mp3?ex=abc&hm=def".into()
+			))
+			.is_some()
+		);
 	}
 
 	#[test]
@@ -2919,6 +3207,57 @@ mod tests {
 			height,
 			estimated_height(&message, None, &mut cache, Some(0))
 		);
+	}
+
+	#[test]
+	fn unknown_embed_needs_visible_content() {
+		let mut embed = Embed {
+			title: Some("  ".into()),
+			fields: vec![model::EmbedField::default()],
+			image: Some(model::EmbedMedia::default()),
+			footer: Some(model::EmbedFooter::default()),
+			..Default::default()
+		};
+		assert!(!has_preview_content(&embed));
+		// Folding must not offer to open an embed that draws nothing.
+		let ctx = egui::Context::default();
+		crate::folded_media::publish(
+			&ctx,
+			model::LinkMediaPreferences {
+				link_previews: false,
+				..Default::default()
+			},
+		);
+		let mut message = test_support::message(1, model::Id(1));
+		message.embeds = vec![embed.clone()];
+		let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+			show(
+				ui,
+				&message,
+				&mut FormatCache::default(),
+				&mut Avatars::default(),
+				&mut None,
+				&mut None,
+				&mut DownloadUi::default(),
+				&mut crate::audio::AudioUi::default(),
+				None,
+				&mut crate::profiles::ProfileSession::default(),
+				&client_core::State::default(),
+				crate::design::MessageCardSurface::Conversation,
+				Some(0),
+				None,
+			);
+		});
+		let button = crate::i18n::translate("folded-media-show-preview");
+		assert!(
+			output
+				.shapes
+				.iter()
+				.all(|shape| text_bounds(&shape.shape, &button).is_none())
+		);
+		output.drop_without_applying_deltas();
+		embed.timestamp = Some("2026-01-01T00:00:00Z".into());
+		assert!(has_preview_content(&embed));
 	}
 
 	#[test]

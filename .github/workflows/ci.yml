@@ -7,16 +7,52 @@ on:
     # Main pushes are unfiltered.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - ".agents/**"
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/pull_request_template.md"
-      - "AGENTS.md"
-      - "CONTRIBUTING.md"
-      - "README.md"
-      - "SECURITY.md"
-      - "docs/**"
-      - "crates/ui/locales/**"
+    # Positive allowlist, not paths-ignore: GitHub cannot negate inside
+    # paths-ignore, and some files under otherwise-skipped trees are compiled
+    # into the binary (include_str!/include_bytes!/build.rs/.cargo/config.toml).
+    # Packaging-only PRs run packaging.yml instead, docs-only
+    # PRs skip, and locales run the narrow fluent.yml. Main pushes unfiltered.
+    # Rust-compiled packaging files stay listed explicitly below.
+    paths:
+      - "apps/**"
+      - "assets/**"
+      - "crates/**"
+      - "!crates/ui/locales/**"
+      - "examples/**"
+      - "extensions/**"
+      - "fuzz/**"
+      - "patches/**"
+      - "scripts/**"
+      - "tests/**"
+      - "tools/**"
+      - "vendor/**"
+      - ".cargo/**"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/fluent.yml"
+      - ".github/workflows/release.yml"
+      - ".github/release/**"
+      - ".gitignore"
+      - ".gitattributes"
+      - ".alejandra.toml"
+      - "Casks/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "LICENSE-APACHE"
+      - "LICENSE-MIT"
+      - "THIRD_PARTY_NOTICES.md"
+      - "deny.toml"
+      - "flake.lock"
+      - "flake.nix"
+      - "rust-toolchain.toml"
+      - "rustfmt.toml"
+      # Compiled into the binary from packaging/ (see comment above):
+      - "packaging/linux/serein.desktop"
+      - "packaging/linux/hicolor/256x256/apps/serein.png"
+      - "packaging/macos/Info.plist"
+      - "packaging/windows/Serein.ico"
+      - "packaging/windows/serein.png"
+      - "packaging/windows/serein.rc"
+      - "packaging/windows/boringssl-arm64-msvc.cmake"
   workflow_dispatch:
 concurrency:
   group: native-client-${{ github.workflow }}-${{ github.ref }}

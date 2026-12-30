@@ -408,7 +408,7 @@ pub fn highlight(ui: &egui::Ui) -> Color32 {
 	design::mix(fill(ui.ctx()), colors.text_strong, 0.075)
 }
 
-/// Menus sit one step above the page: raised in dark appearances, the page's own white in light.
+/// Menus sit one step above the page: raised in dark appearances, the page's own near-white in light.
 fn fill(ctx: &egui::Context) -> Color32 {
 	let colors = design::palette_for(ctx);
 	let raised = if ctx.theme() == egui::Theme::Dark {

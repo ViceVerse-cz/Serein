@@ -394,7 +394,13 @@ fn groups<'a>(
 		.filter(|c| c.guild == Some(guild) && c.kind == 4 && state.can_view(c.id))
 		.collect();
 	categories.sort_unstable_by_key(|c| (c.position, c.id));
-	let matches = |c: &Channel| query.is_empty() || c.name.to_lowercase().contains(&query);
+	let matches = |c: &Channel| {
+		query.is_empty()
+			|| c.name.to_lowercase().contains(&query)
+			|| c.topic
+				.as_ref()
+				.is_some_and(|t| t.to_lowercase().contains(&query))
+	};
 	let channels: Vec<_> = state
 		.channels
 		.iter()
@@ -742,6 +748,11 @@ impl MessagingUi {
 						.truncate()
 						.selectable(false),
 					);
+					if !self.shows_title_bar() {
+						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+							self.inbox.button(ui, state)
+						});
+					}
 				});
 			});
 		if page == Page::Members {
@@ -769,7 +780,13 @@ impl MessagingUi {
 				let width = ui.available_width() - side * 2.0;
 				ui.add_space(16.0);
 				ui.horizontal_top(|ui| {
-					ui.add_space(side - ui.spacing().item_spacing.x);
+					// A spacer does not receive the horizontal item gap.
+					let left = if tab {
+						side
+					} else {
+						side - ui.spacing().item_spacing.x
+					};
+					ui.add_space(left);
 					ui.vertical(|ui| {
 						ui.set_width(width);
 						match page {
@@ -866,6 +883,13 @@ impl MessagingUi {
 			self.server_menu.open_invite(state, guild, channel);
 		}
 		ui.add_space(20.0);
+		if state.server_guide_cache_blocked(guild) {
+			design::notice(ui, design::Level::Warning, "channels-roles-cache-full");
+			return;
+		}
+		if state.guide_completion_history_full(guild) {
+			design::notice(ui, design::Level::Warning, "server-guide-history-full");
+		}
 		let entry = state.server_guide(guild);
 		let error = entry.and_then(|entry| entry.guide_error);
 		if let Some(error) = error {
@@ -1303,8 +1327,11 @@ impl MessagingUi {
 			ui.add_space(16.0);
 		}
 		if page == Page::Customize {
-			self.questions(ui, state, guild);
+			self.questions(ui, state, guild, commands);
 			return;
+		}
+		if state.member_questions_allowed(guild) && state.server_guide_cache_blocked(guild) {
+			design::notice(ui, design::Level::Warning, "channels-roles-cache-full");
 		}
 		let mut change = None;
 		let mut open = None;
@@ -1328,21 +1355,53 @@ impl MessagingUi {
 		}
 	}
 
-	fn questions(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) {
+	fn questions(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		guild: Id,
+		commands: &mut Vec<Command>,
+	) {
+		if !state.member_questions_allowed(guild) {
+			design::empty_state(
+				ui,
+				icons::Icon::Sliders,
+				"channels-roles-title",
+				"channels-roles-none",
+			);
+			return;
+		}
 		let colors = design::palette(ui);
 		let demo = state.demo;
+		if state.server_guide_cache_blocked(guild) {
+			design::notice(ui, design::Level::Warning, "channels-roles-cache-full");
+			return;
+		}
 		let entry = state.server_guide(guild);
 		let error = entry.and_then(|entry| entry.prompts_error);
 		let mut retry = false;
 		if let Some(error) = error {
 			design::notice(ui, design::Level::Error, guide_notice(error));
-			if entry.is_none_or(|entry| entry.prompts.is_none()) {
+			if entry.is_none_or(|entry| {
+				entry.prompts.is_none()
+					|| entry
+						.prompts
+						.as_ref()
+						.and_then(Option::as_ref)
+						.is_some_and(|p| !p.responses_known)
+			}) {
 				ui.add_space(8.0);
 				retry =
 					design::button(ui, "onboarding-show-try-again", design::ButtonKind::Outline)
 						.clicked();
 			}
 			ui.add_space(8.0);
+		}
+		if entry.is_some_and(|e| e.has_suspended_draft())
+			&& design::button(ui, "channels-roles-discard", design::ButtonKind::Outline).clicked()
+		{
+			state.discard_answers(guild);
+			return;
 		}
 		if retry {
 			state.retry_server_guide(guild);
@@ -1375,7 +1434,10 @@ impl MessagingUi {
 			return;
 		};
 		let chosen = entry.map_or(&[][..], |entry| &entry.chosen);
+		let busy = entry.is_some_and(|e| e.saving);
+		let editable = onboarding.responses_known && !busy;
 		let mut picked = None;
+		let roles = state.guild_roles(guild).unwrap_or_default();
 		let mut section = |ui: &mut egui::Ui, fresh: bool, avatars: &mut Avatars| {
 			let mut first = true;
 			for prompt in onboarding.prompts.iter().filter(|p| p.fresh == fresh) {
@@ -1397,22 +1459,86 @@ impl MessagingUi {
 					}
 					ui.add_space(8.0);
 				}
-				if let Some(option) = question_card(ui, avatars, prompt, chosen, demo) {
+				if let Some(option) = question_card(ui, avatars, prompt, chosen, guild, roles, demo)
+				{
 					picked = Some((prompt.id, option));
 				}
 				ui.add_space(14.0);
 			}
 			!first
 		};
-		if section(ui, true, &mut self.avatars) {
-			ui.separator();
-			ui.add_space(12.0);
+		ui.add_enabled_ui(editable, |ui| {
+			if section(ui, true, &mut self.avatars) {
+				ui.separator();
+				ui.add_space(12.0);
+			}
+			section(ui, false, &mut self.avatars);
+		});
+		ui.separator();
+		ui.add_space(12.0);
+		let (mut save, mut discard) = (false, false);
+		ui.horizontal_wrapped(|ui| {
+			ui.add_enabled_ui(state.can_save_answers(guild), |ui| {
+				save = design::button(ui, "server-admin-dialog-save", design::ButtonKind::Primary)
+					.clicked();
+			});
+			ui.add_enabled_ui(editable && entry.is_some_and(|e| e.unsaved()), |ui| {
+				discard = design::button(ui, "channels-roles-discard", design::ButtonKind::Neutral)
+					.clicked();
+			});
+			if busy {
+				ui.label(translate("channel-browser-saving"));
+			}
+		});
+		if discard {
+			state.discard_answers(guild);
 		}
-		section(ui, false, &mut self.avatars);
+		if save && let Some(command) = state.save_answers(guild) {
+			commands.push(command);
+		}
 		if let Some((prompt, option)) = picked {
 			state.choose_answer(guild, prompt, option);
 			ui.ctx().request_repaint();
 		}
+	}
+}
+
+/// Shows which roles the selected answers in this question could grant.
+fn preview_question_roles(
+	ui: &mut egui::Ui,
+	guild: Id,
+	known: &[model::permissions::Role],
+	prompt: &Prompt,
+	chosen: &[Id],
+) {
+	let selected: std::collections::BTreeSet<_> = prompt
+		.options
+		.iter()
+		.filter(|option| chosen.contains(&option.id))
+		.flat_map(|option| option.roles.iter().copied())
+		.filter(|id| *id != guild)
+		.collect();
+	if selected.is_empty() {
+		return;
+	}
+	let names: Vec<_> = known
+		.iter()
+		.filter(|role| selected.contains(&role.id))
+		.map(|role| role.name.trim())
+		.filter(|name| !name.is_empty())
+		.collect();
+	let colors = design::palette(ui);
+	ui.add_space(8.0);
+	ui.label(
+		RichText::new(translate("channels-roles-preview"))
+			.color(colors.muted)
+			.size(12.5),
+	);
+	if !names.is_empty() {
+		ui.label(names.join(" · "));
+	}
+	if names.len() < selected.len() {
+		ui.label(translate("channels-roles-unknown"));
 	}
 }
 
@@ -1421,6 +1547,8 @@ fn question_card(
 	avatars: &mut Avatars,
 	prompt: &Prompt,
 	chosen: &[Id],
+	guild: Id,
+	roles: &[model::permissions::Role],
 	demo: bool,
 ) -> Option<Id> {
 	let colors = design::palette(ui);
@@ -1459,6 +1587,7 @@ fn question_card(
 						.color(colors.muted),
 				);
 			}
+			preview_question_roles(ui, guild, roles, prompt, chosen);
 			picked
 		});
 	if prompt.fresh {
@@ -1484,7 +1613,7 @@ fn tabs(ui: &mut egui::Ui, page: Page, count: Option<usize>) -> Option<Page> {
 	let colors = design::palette(ui);
 	let mut chosen = None;
 	let line = ui
-		.horizontal(|ui| {
+		.horizontal_wrapped(|ui| {
 			ui.spacing_mut().item_spacing.x = 32.0;
 			for (tab, label) in [
 				(Page::Customize, "channels-roles-customize"),
@@ -1669,6 +1798,24 @@ fn browse(
 	}
 }
 
+/// One bounded line, including pasted CR/LF and Unicode line separators.
+fn topic_preview(topic: &str) -> String {
+	let mut result = String::new();
+	let mut separate = false;
+	for c in topic.chars().take(1024) {
+		if c.is_whitespace() {
+			separate = !result.is_empty();
+		} else {
+			if separate {
+				result.push(' ');
+				separate = false;
+			}
+			result.push(c);
+		}
+	}
+	result
+}
+
 fn browse_row(
 	ui: &mut egui::Ui,
 	state: &State,
@@ -1725,7 +1872,23 @@ fn browse_row(
 			let ago = crate::local_time::ago(at);
 			translate_args("channels-roles-active", &[("ago", &ago)])
 		});
-	let y = rect.center().y - if active.is_some() { 9.0 } else { 0.0 };
+	let default = channel
+		.guild
+		.is_some_and(|g| state.onboarding_default_channel(g, channel.id));
+	let details = [
+		default.then(|| translate("channels-roles-default")),
+		channel
+			.topic
+			.as_deref()
+			.map(topic_preview)
+			.filter(|s| !s.is_empty()),
+		active,
+	]
+	.into_iter()
+	.flatten()
+	.collect::<Vec<_>>()
+	.join(" · ");
+	let y = rect.center().y - if details.is_empty() { 0.0 } else { 9.0 };
 	icons::paint(
 		painter,
 		icons::channel(channel.kind),
@@ -1738,11 +1901,11 @@ fn browse_row(
 			.intersect(ui.clip_rect()),
 	);
 	clip.galley(pos2(rect.left() + 40.0, y - name.size().y * 0.5), name, ink);
-	if let Some(active) = active {
+	if !details.is_empty() {
 		clip.text(
 			pos2(rect.left() + 15.0, y + 20.0),
 			Align2::LEFT_CENTER,
-			active,
+			details,
 			FontId::proportional(12.0),
 			colors.muted,
 		);
@@ -1943,4 +2106,336 @@ fn guide_row(ui: &mut egui::Ui, avatars: &mut Avatars, row: Row<'_>, demo: bool)
 	response
 		.on_hover_cursor(egui::CursorIcon::PointingHand)
 		.clicked()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use client_core::{
+		Envelope, Event,
+		onboarding::Event as OnboardingEvent,
+		server_guide::{Action, Outcome},
+	};
+	use model::onboarding::{Features, GuildGate, Onboarding, PromptOption};
+
+	#[test]
+	fn customization_controls_save_and_discard_without_granting_local_roles() {
+		let mut state = test_support::chat_demo_state();
+		let guild = state.guilds[0].id;
+		let generation = state.generation;
+		state.apply(Envelope {
+			generation,
+			event: Event::Onboarding(OnboardingEvent::Gates {
+				snapshot: false,
+				gates: vec![GuildGate {
+					guild,
+					features: Some(Features {
+						community: true,
+						onboarding: true,
+						..Default::default()
+					}),
+					level: None,
+					member: None,
+					look: None,
+				}],
+			}),
+		});
+		let Some(Command::Onboarding { request, .. }) =
+			state.poll_server_guide(Some(guild), Some(Page::Customize))
+		else {
+			panic!("load")
+		};
+		let role = Id(101);
+		let current_role = Id(102);
+		let other_role = Id(103);
+		let mut snapshot = test_support::permission_snapshot(&state);
+		let row = snapshot.guilds.iter_mut().find(|g| g.id == guild).unwrap();
+		let mut existing = row.roles.as_ref().unwrap()[0].clone();
+		existing.id = current_role;
+		existing.name = "Confirmed fixture role".into();
+		let mut possible = existing.clone();
+		possible.id = role;
+		possible.name = "Possible fixture role".into();
+		let mut other = possible.clone();
+		other.id = other_role;
+		other.name = "Other question role".into();
+		let mut blank = other.clone();
+		blank.id = Id(999);
+		blank.name = " ".into();
+		row.roles
+			.as_mut()
+			.unwrap()
+			.extend([existing, possible, other, blank]);
+		row.member.as_mut().unwrap().roles = vec![current_role];
+		for channel in &mut snapshot.channels {
+			if channel.id == Id(21) {
+				channel.overwrites = Some(vec![model::permissions::Overwrite {
+					id: guild,
+					kind: 0,
+					allow: 0,
+					deny: model::permissions::VIEW_CHANNEL,
+				}]);
+			}
+		}
+		state.apply(Envelope {
+			generation,
+			event: Event::Permissions(client_core::permissions::Event::Snapshot(snapshot)),
+		});
+		state.apply(Envelope {
+			generation,
+			event: Event::NotificationPreferences(client_core::notifications::Event::Settings {
+				entries: vec![client_core::notifications::Setting {
+					guild: Some(guild),
+					flags: Some(client_core::channel_list::OPT_IN_CHANNELS_ON),
+					overrides_known: true,
+					..Default::default()
+				}],
+				replace: true,
+			}),
+		});
+		state.apply(Envelope {
+			generation,
+			event: Event::Onboarding(OnboardingEvent::Guide {
+				guild,
+				request,
+				result: Ok(Outcome::Prompts(Some(Box::new(Onboarding {
+					prompts: vec![
+						Prompt {
+							id: Id(1),
+							title: "Pick".into(),
+							single_select: false,
+							required: false,
+							joining: false,
+							fresh: false,
+							options: vec![PromptOption {
+								id: Id(2),
+								title: "Synthetic option".into(),
+								description: None,
+								emoji: None,
+								roles: vec![role, role, guild],
+								channels: vec![],
+								members: None,
+							}],
+						},
+						Prompt {
+							id: Id(3),
+							title: "Another question".into(),
+							single_select: true,
+							required: false,
+							joining: false,
+							fresh: false,
+							options: vec![PromptOption {
+								id: Id(4),
+								title: "Another option".into(),
+								description: None,
+								emoji: None,
+								roles: vec![other_role, Id(999)],
+								channels: vec![],
+								members: None,
+							}],
+						},
+					],
+					responses: vec![],
+					responses_known: true,
+					default_channels: vec![Id(20), Id(21)],
+				})))),
+			}),
+		});
+		let before = state.onboarding_member_roles(guild).map(<[Id]>::to_vec);
+		assert_eq!(before.as_deref(), Some(&[current_role][..]));
+		assert!(state.onboarding_default_channel(guild, Id(20)));
+		assert!(!state.onboarding_default_channel(guild, Id(21)));
+		assert!(!state.channel_followed(state.channel(Id(20)).unwrap()));
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		design::apply(&ctx);
+		let mut view = MessagingUi::default();
+		let mut commands = vec![];
+		let mut frame =
+			|state: &mut State, commands: &mut Vec<Command>, events: Vec<egui::Event>| {
+				let mut output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(880., 900.))),
+						focused: true,
+						events,
+						..Default::default()
+					},
+					|ui| view.questions(ui, state, guild, commands),
+				);
+				let nodes = output
+					.platform_output
+					.accesskit_update
+					.take()
+					.unwrap()
+					.nodes;
+				output.drop_without_applying_deltas();
+				nodes
+			};
+		let click = |nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)], label: &str| {
+			let (id, _) = nodes
+				.iter()
+				.find(|(_, n)| n.label() == Some(label) && !n.is_disabled())
+				.expect(label);
+			vec![egui::Event::AccessKitActionRequest(
+				egui::accesskit::ActionRequest {
+					action: egui::accesskit::Action::Click,
+					target_tree: egui::accesskit::TreeId::ROOT,
+					target_node: *id,
+					data: None,
+				},
+			)]
+		};
+		frame(&mut state, &mut commands, vec![]);
+		let nodes = frame(&mut state, &mut commands, vec![]);
+		frame(&mut state, &mut commands, click(&nodes, "Synthetic option"));
+		assert!(commands.is_empty());
+		assert_eq!(state.server_guide(guild).unwrap().chosen, [Id(2)]);
+		let nodes = frame(&mut state, &mut commands, vec![]);
+		let labels: Vec<_> = nodes
+			.iter()
+			.filter_map(|(_, n)| n.label().or_else(|| n.value()))
+			.collect();
+		assert!(!labels.contains(&"Confirmed fixture role"));
+		assert!(!labels.contains(&"Other question role"));
+		let position = |nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)], label| {
+			nodes
+				.iter()
+				.find_map(|(_, node)| {
+					(node.label().or_else(|| node.value()) == Some(label))
+						.then(|| node.bounds().map(|bounds| bounds.y0))
+						.flatten()
+				})
+				.expect(label)
+		};
+		assert!(position(&nodes, "Synthetic option") < position(&nodes, "Possible fixture role"));
+		assert!(position(&nodes, "Possible fixture role") < position(&nodes, "Another question"));
+		frame(&mut state, &mut commands, click(&nodes, "Another option"));
+		let nodes = frame(&mut state, &mut commands, vec![]);
+		assert!(position(&nodes, "Another option") < position(&nodes, "Other question role"));
+		assert!(
+			position(&nodes, "Other question role")
+				< position(&nodes, &translate("channels-roles-unknown"))
+		);
+		frame(
+			&mut state,
+			&mut commands,
+			click(&nodes, &translate("channels-roles-discard")),
+		);
+		assert!(state.server_guide(guild).unwrap().chosen.is_empty());
+		assert!(commands.is_empty());
+		let nodes = frame(&mut state, &mut commands, vec![]);
+		frame(&mut state, &mut commands, click(&nodes, "Synthetic option"));
+		let nodes = frame(&mut state, &mut commands, vec![]);
+		frame(
+			&mut state,
+			&mut commands,
+			click(&nodes, &translate("server-admin-dialog-save")),
+		);
+		let [
+			Command::Onboarding {
+				action: client_core::onboarding::Action::Guide(Action::Answer { chosen, .. }),
+				..
+			},
+		] = commands.as_slice()
+		else {
+			panic!("expected exactly one saving command")
+		};
+		assert_eq!(chosen.as_slice(), [Id(2)]);
+		assert_eq!(state.onboarding_member_roles(guild), before.as_deref());
+		assert!(state.server_guide(guild).unwrap().saving);
+	}
+	#[test]
+	fn both_community_tabs_are_reachable_in_a_narrow_body() {
+		let mut state = test_support::chat_demo_state();
+		let guild = state.guilds[0].id;
+		state.onboarding.gates.insert(
+			guild,
+			client_core::onboarding::Gate {
+				features: Features {
+					community: true,
+					onboarding: true,
+					..Default::default()
+				},
+				..Default::default()
+			},
+		);
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		design::apply(&ctx);
+		let mut view = MessagingUi::default();
+		let mut output = ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(260.0, 700.0))),
+				..Default::default()
+			},
+			|ui| view.show_server_page(ui, &mut state, (guild, Page::Browse), &mut Vec::new()),
+		);
+		let update = output.platform_output.accesskit_update.take().unwrap();
+		output.drop_without_applying_deltas();
+		for key in ["channels-roles-customize", "channel-browser-title"] {
+			let label = translate(key);
+			let bounds = update
+				.nodes
+				.iter()
+				.find(|(_, node)| {
+					node.role() == egui::accesskit::Role::Tab
+						&& !node.is_disabled()
+						&& node.label() == Some(label.as_str())
+				})
+				.and_then(|(_, node)| node.bounds())
+				.expect(&label);
+			assert!(
+				bounds.x0 >= 0.0 && bounds.x1 <= 260.0,
+				"{label} clipped: {bounds:?}"
+			);
+		}
+	}
+
+	#[test]
+	fn browse_topic_preview_paints_one_line_inside_the_row() {
+		let state = test_support::chat_demo_state();
+		let mut channel = state.channel(Id(20)).unwrap().clone();
+		channel.topic = Some("  Topic first\r\nTopic second\u{2028}Topic third\n  ".into());
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let row = std::cell::Cell::new(Rect::NOTHING);
+		let output = ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(550., 250.))),
+				..Default::default()
+			},
+			|ui| {
+				let start = ui.cursor().top();
+				browse_row(ui, &state, &channel, (false, false), (&mut None, &mut None));
+				row.set(Rect::from_min_max(
+					pos2(ui.min_rect().left(), start),
+					pos2(ui.min_rect().right(), start + 56.0),
+				));
+			},
+		);
+		let detail = output
+			.shapes
+			.iter()
+			.find_map(|shape| {
+				if let egui::Shape::Text(text) = &shape.shape
+					&& text.galley.job.text.contains("Topic first")
+				{
+					Some(text)
+				} else {
+					None
+				}
+			})
+			.map(|detail| {
+				(
+					detail.galley.job.text.clone(),
+					detail.galley.rows.len(),
+					detail.visual_bounding_rect(),
+				)
+			});
+		output.drop_without_applying_deltas();
+		let (text, lines, bounds) = detail.expect("painted topic");
+		assert!(text.starts_with("Topic first Topic second Topic third · "));
+		assert_eq!(lines, 1);
+		assert!(row.get().contains_rect(bounds));
+	}
 }

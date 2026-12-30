@@ -382,14 +382,16 @@ struct WireOnboarding {
 	enabled: bool,
 	#[serde(default, deserialize_with = "null_default")]
 	prompts: List<WirePrompt, { m::MAX_PROMPTS }>,
+	#[serde(default)]
+	responses: Option<List<Id, { m::MAX_RESPONSES }>>,
 	#[serde(default, deserialize_with = "null_default")]
-	responses: List<Id, 750>,
+	default_channel_ids: List<Id, { m::MAX_DEFAULT_CHANNELS }>,
 	/// Question IDs this account has seen, with when.
 	#[serde(default)]
 	onboarding_prompts_seen: Option<BTreeMap<Id, IgnoredAny>>,
 }
 /// `GET /guilds/{id}/onboarding`: every question, asked while joining or later; disabled
-/// onboarding or no questions means nothing to ask.
+/// onboarding returns None; enabled onboarding without questions still has default channels.
 pub fn onboarding(bytes: &[u8]) -> Result<Option<m::Onboarding>, DecodeError> {
 	if bytes.len() > MAX_FORM_WIRE {
 		return Err(DecodeError);
@@ -429,12 +431,17 @@ pub fn onboarding(bytes: &[u8]) -> Result<Option<m::Onboarding>, DecodeError> {
 		})
 		.filter(|p| !p.options.is_empty())
 		.collect();
-	if prompts.is_empty() {
-		return Ok(None);
-	}
 	let mut onboarding = m::Onboarding {
 		prompts,
-		responses: wire.responses.0,
+		responses_known: wire.responses.is_some(),
+		responses: wire.responses.map_or_else(Vec::new, |r| r.0),
+		default_channels: wire
+			.default_channel_ids
+			.0
+			.into_iter()
+			.collect::<BTreeSet<_>>()
+			.into_iter()
+			.collect(),
 	};
 	onboarding.keep_known_responses();
 	Ok(Some(onboarding))
@@ -592,6 +599,8 @@ mod tests {
 			{"id":"6","type":0,"title":"Later","single_select":false,"required":false,"in_onboarding":false,"options":[{"id":"7","title":"X"}]}
 		],"responses":["7","99"],"onboarding_prompts_seen":{"2":5}}"#).unwrap().unwrap();
 		assert_eq!(onboarding.prompts.len(), 2);
+		assert!(onboarding.responses_known);
+		assert_eq!(onboarding.default_channels, [Id(5)]);
 		// Discord keeps reporting an answer whose option was deleted; sending it back is refused.
 		assert_eq!(onboarding.responses, [Id(7)]);
 		let chess = &onboarding.prompts[0].options[0];
@@ -612,6 +621,30 @@ mod tests {
 		);
 	}
 
+	#[test]
+	fn onboarding_default_channels_and_response_presence_are_bounded() {
+		let explicit = onboarding(
+			br#"{ "enabled":true, "default_channel_ids":["5","5","7"], "responses":[] }"#,
+		)
+		.unwrap()
+		.unwrap();
+		assert_eq!(explicit.default_channels, [Id(5), Id(7)]);
+		assert!(
+			explicit.responses_known
+				&& explicit.responses.is_empty()
+				&& explicit.joining().is_none()
+		);
+		for value in [
+			br#"{"enabled":true}"#.as_slice(),
+			br#"{"enabled":true,"responses":null}"#.as_slice(),
+		] {
+			assert!(!onboarding(value).unwrap().unwrap().responses_known);
+		}
+		assert!(onboarding(br#"{"enabled":true,"default_channel_ids":["0"]}"#).is_err());
+		let oversized =
+			json!({"enabled":true,"default_channel_ids":vec!["5";m::MAX_DEFAULT_CHANNELS+1]});
+		assert!(onboarding(&serde_json::to_vec(&oversized).unwrap()).is_err());
+	}
 	#[test]
 	fn guild_gate_decodes_over_four_mib_payload() {
 		let pad = "x".repeat(crate::MAX_WIRE + 1024);

@@ -60,6 +60,16 @@ impl Cards {
 				ui.label(
 					crate::design::semibold(ui, &poll.question, 18.0).color(colors.text_strong),
 				);
+				if poll.layout != 1 {
+					for a in &poll.answers {
+						let label = a.media.emoji.as_ref().map_or_else(
+							|| a.media.text.clone(),
+							|emoji| format!("{} {}", emoji.label(), a.media.text),
+						);
+						ui.label(format!("• {label}"));
+					}
+					return;
+				}
 				ui.label(
 					RichText::new(translate(if ended {
 						"polls-card-ended"
@@ -320,6 +330,7 @@ pub fn show_voters(
 		|| answer.media.text.clone(),
 		|emoji| format!("{} {}", emoji.label(), answer.media.text),
 	);
+	let can_page = state.readable_poll_voters_source(voters.message).is_some();
 	let mut more = false;
 	let mut close = false;
 	let mut profile = None;
@@ -339,6 +350,7 @@ pub fn show_voters(
 						exhausted: voters.exhausted,
 						limited: voters.limited,
 						error: voters.error,
+						can_page,
 						first_page,
 						loading_key: "polls-voters-loading",
 						empty_key: "polls-voters-none",

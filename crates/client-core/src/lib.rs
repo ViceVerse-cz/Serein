@@ -104,6 +104,9 @@ pub enum Command {
 	ApplicationCommands {
 		channel: Id,
 		guild: Option<Id>,
+		/// Whether a guild/channel index exists for this conversation (guild or
+		/// bot DM). Regular and group DMs fetch only the account index.
+		channel_index: bool,
 		request: u64,
 	},
 	MemberSearch(member_search::Request),
@@ -548,7 +551,15 @@ pub enum Event {
 	ApplicationCommands {
 		channel: Id,
 		request: u64,
-		result: Result<Vec<model::application_commands::Command>, auth::Failure>,
+		/// Commands plus an optional partial-failure: one index answered, the
+		/// other failed without ending the session.
+		result: Result<
+			(
+				Vec<model::application_commands::Command>,
+				Option<auth::Failure>,
+			),
+			auth::Failure,
+		>,
 	},
 	ApplicationCommandsChanged {
 		guild: Option<Id>,
@@ -855,6 +866,7 @@ pub struct NavigationIndex {
 	channel_stamp: std::cell::Cell<Option<(usize, usize)>>,
 	guilds: std::cell::RefCell<BTreeMap<Id, usize>>,
 	guild_stamp: std::cell::Cell<Option<(usize, usize)>>,
+	direct_recipients: std::cell::RefCell<presence::DirectRecipients>,
 }
 
 /// The largest file Discord accepts in a channel, and what sets it.
@@ -1350,6 +1362,7 @@ impl State {
 		self.navigation_index.channel_stamp.set(None);
 		self.navigation_index.guild_stamp.set(None);
 		self.navigation_index.guilds.borrow_mut().clear();
+		self.navigation_index.direct_recipients.take();
 		self.navigation_index.bytes.set(None);
 	}
 
@@ -3403,6 +3416,7 @@ impl State {
 					| permissions::Event::Member { guild, .. }
 					| permissions::Event::Owner { guild, .. }
 					| permissions::Event::UnavailableGuild(guild)
+					| permissions::Event::TemporarilyUnavailableGuild(guild)
 						if !known(*guild) =>
 					{
 						return;
@@ -3421,7 +3435,14 @@ impl State {
 						*guild = actual;
 					}
 				}
-				if let permissions::Event::UnavailableGuild(guild) = &event {
+				if let permissions::Event::UnavailableGuild(guild)
+				| permissions::Event::TemporarilyUnavailableGuild(guild) = &event
+				{
+					if matches!(&event, permissions::Event::TemporarilyUnavailableGuild(_)) {
+						self.suspend_server_onboarding(*guild);
+					} else {
+						self.forget_server_onboarding(*guild);
+					}
 					self.voice
 						.stage_instances
 						.retain(|inst| inst.guild_id != *guild);
@@ -4088,6 +4109,7 @@ impl State {
 				{
 					self.cancel_history();
 					self.auth = auth::AuthState::Failed;
+					self.reset_onboarding();
 					self.status = "Different account rejected; log out before switching accounts";
 					return;
 				}
@@ -4177,7 +4199,17 @@ impl State {
 				self.channel_list.reset();
 				self.channel_actions.reset();
 				self.server_settings.reset();
-				self.reset_onboarding();
+				if !self.cached_startup
+					&& self.auth == auth::AuthState::Authenticated
+					&& self
+						.user
+						.as_ref()
+						.is_some_and(|previous| previous.id == user.id)
+				{
+					self.reconnect_onboarding(&guilds);
+				} else {
+					self.reset_onboarding();
+				}
 				self.server_admin.reset();
 				self.server_admin.preserve_cancelled_nickname();
 				self.group_actions.reset();
@@ -5058,15 +5090,18 @@ impl Event {
 		size_of::<Self>()
 			+ match self {
 				Self::Interaction(event) => event.bytes(),
-				Self::ApplicationCommands { result, .. } => result.as_ref().map_or(0, |commands| {
-					commands.capacity() * size_of::<model::application_commands::Command>()
-						+ commands
-							.iter()
-							.map(|command| {
-								command.bytes() - size_of::<model::application_commands::Command>()
-							})
-							.sum::<usize>()
-				}),
+				Self::ApplicationCommands { result, .. } => {
+					result.as_ref().map_or(0, |(commands, _)| {
+						commands.capacity() * size_of::<model::application_commands::Command>()
+							+ commands
+								.iter()
+								.map(|command| {
+									command.bytes()
+										- size_of::<model::application_commands::Command>()
+								})
+								.sum::<usize>()
+					})
+				}
 				Self::Startup(startup) => startup.bytes(),
 				Self::MessagingPermissions { result, .. } => result
 					.as_ref()
@@ -6585,6 +6620,16 @@ mod tests {
 			}),
 		);
 		assert_eq!(state.timeline.get(id).unwrap().content, original_content);
+		assert!(state.timeline.get(id).unwrap().reactions.is_none());
+		assert!(
+			state
+				.reactions
+				.display(state.timeline.get(id).unwrap())
+				.is_some()
+		);
+		assert!(state.can_react(id, None, true));
+		assert!(!state.can_react(id, Some(&emoji), true));
+		assert!(state.prepare_reaction(id, emoji.clone()).is_none());
 		let Command::Reactions(R::Read { request, .. }) = state.next_reaction_read().unwrap()
 		else {
 			panic!()

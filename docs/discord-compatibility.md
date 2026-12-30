@@ -312,9 +312,8 @@ changes save one URL using a fresh read and `required_data_version`. Failed,
 conflicting or unconfirmed writes are never automatically retried; Refresh from
 Discord restores synchronization. Existing local favorites remain a bounded
 fallback and are never uploaded in bulk. Previously loaded remote favorites that
-disappear on refresh are removed locally. The native list displays at most 100
-entries; writes preserve unseen entries rather than replacing the list with that
-projection.
+disappear on refresh are removed locally. The client accepts a complete favorites map of up to 4,000 entries and 1 MiB.
+These are local limits. Writes preserve unseen entries and unknown fields.
 
 The [primary FrecencyUserSettings schema](https://github.com/dolfies/discord-protos/blob/f5c06d6f5764a66302f7eede675fd703c31be08a/discord_protos/discord_users/v1/FrecencyUserSettings.proto)
 establishes the URL-keyed favorite map, source, format, dimensions and order.
@@ -406,11 +405,25 @@ error and retain fields behind Edit again; retries require another explicit subm
 
 Application discovery uses the unofficial normal-account
 `GET /guilds/{guild}/application-command-index` route for guild conversations and
-`GET /channels/{channel}/application-command-index` for DMs and group DMs (bot DMs and
-regular DMs alike; only `PRIVATE_CHANNEL`-context commands are offered outside bot DMs,
-and guild-only commands stay excluded). As before, omitted `contexts` metadata is treated
-as allowed everywhere and `integration_types`/`USER_INSTALL` is not separately verified;
-Discord remains authoritative for private-channel eligibility.
+`GET /channels/{channel}/application-command-index` only for one-to-one bot/app DMs.
+Regular and group DMs have no channel index: Discord refuses that route there, so they
+ask only for the account index below (only `PRIVATE_CHANNEL`-context commands are offered
+outside bot DMs, and guild-only commands stay excluded). A refused channel index in a
+bot DM likewise falls back to the account index instead of discarding it; that partial
+catalog carries the failure separately, stays usable, and does not auto-refetch, so
+the picker offers Refresh without losing the commands that did load. A partial catalog
+in a guild leaves either index missing, so guild-scoped definitions or permission
+overrides are unknown: its commands stay listed with the warning and Refresh, but slash
+submission, autocomplete and attachment staging wait for a clean refresh first. A partial
+catalog outside a guild (the DM fallback) stays submittable. A one-to-one DM
+with unreadable recipient metadata is treated as unknown, not human, and still attempts
+the channel index; BOT_DM-context commands Discord returned from that channel index
+stay usable there, while account-index copies gain no such eligibility. Hovering a
+message never auto-retries a partial catalog; context menus offer Refresh instead.
+As before,
+omitted `contexts` metadata is treated as allowed everywhere and
+`integration_types`/`USER_INSTALL` is not separately verified; Discord remains
+authoritative for private-channel eligibility.
 The [maintained client implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py#L2403-L2457)
 establishes these routes and their rate-limit sensitivity. The active conversation's
 catalog loads on demand and is reused until navigation, invalidation or explicit refresh;
@@ -1302,13 +1315,16 @@ already requests periodic PipeWire keepalive frames. Subsequent sender RTX/rate 
 and incoming packet repair are described above; those changes do not establish universal
 native/live video quality.
 
-Up to two shares from the connected call can be watched together. Each watch negotiates a
+Up to four shares from the connected call can be watched together. Each watch negotiates a
 separate receive-only connection. Ending one releases only its own connection and tile.
-The session-only 0–200% volume and mute apply to both watched streams independently of
-participant voice levels. Each stream/call audio bridge retains at most eight 20 ms frames
+The session-only 0–200% stream volume applies to all watches independently of
+participant voice levels. Each watch also has its own 0–100% gain. A detached
+window reuses that watch. Adaptive frame limits affect decoded pictures before
+upload. They do not request a different bitrate from Discord. The displayed
+bitrate estimates encoded video submitted to the decoder, excluding audio,
+transport overhead and retransmissions. Drops count local skips after decoding. Each stream/call audio bridge retains at most eight 20 ms frames
 and starts with 40 ms of scheduling headroom. Each stream gets its own playback-clock
-feedback from the shared device output. Simultaneous watching is verified with synthetic
-events and media fixtures.
+feedback from the shared device output. Four live connections and interoperability with other clients remain unverified.
 Decoder input is bounded to 16 pictures and 16 MiB, with a 150 ms age limit and keyframe
 recovery. The October 22 receiver also uses authenticated sender reports and an OS device-time
 estimate for A/V scheduling, with bounds described in `voice.md`. This does not establish
@@ -1512,7 +1528,7 @@ Buttons and form submits use the unofficial normal-account `POST /interactions` 
 with the active Gateway session, a unique nonce, and no automatic write replay. Gateway
 success/failure/modal events are correlated; an HTTP acceptance alone is not completion.
 Private replies are session-only and never saved with channel history. Premium purchase
-buttons are omitted; unknown component types retain a visible marker. Media links use
+buttons and unknown controls contribute to one fallback per timeline message. Media links use
 the existing safe preview and destination-confirmation policy.
 
 Select menus show selected labels, option descriptions and emoji. Single selections
@@ -1528,6 +1544,7 @@ This is not full Discord component parity: premium purchases are unavailable, an
 synthetic checks do not verify live application responses, modal uploads or purchases.
 Normal-account interoperability and Windows/Linux visual equivalence remain unverified.
 Stickers and unsupported future poll layouts retain presence markers and an Open in Discord fallback. Supported polls now have native cards, as described below.
+Unknown sticker formats retain their names when available.
 Old cached component markers acquire controls only after normal history refresh.
 
 Run the offline native component preview with:
@@ -1977,9 +1994,25 @@ Normal-user Create DM interoperability remains unofficial and live-unverified. T
 UI state and never enters message content, REST requests or SQLite. Headless keyboard/IME checks
 are synthetic; real platform input, screen readers and live navigation remain unverified.
 
+## Rich timeline previews (December 27, 2026)
+
+[Discord documents Server Hub announcements](https://support.discord.com/hc/en-us/articles/44666406599831-How-to-Set-Up-and-Use-Server-Hub).
+The wire mapping is **unofficial**, based on the [Discord Web snapshot](https://github.com/Discord-Datamining/Discord-Datamining/blob/72ae48df4bcf562c787cc445a6c67674ef464944/current.js)
+(message enum and modules 518782, 523154, 825476 and 72216). Type 69 carries
+`guild_space_data`. Leaderboard events 1/2/3 indicate a winner, a start or a lead
+change. Stats 1/2/3 measure time, days or distinct games. For time, convert positive
+`secondary_value` or otherwise `value` from milliseconds to whole minutes. Resolve
+`user_id` and `secondary_user_id` by identity. Music events identify the top song,
+artist or listener. The timeline offers the original message in Discord because
+Server Hub navigation is unavailable in Serein. No live account verification.
+
+Missing parts of nested components, embeds, polls, stickers and references share
+that action. The action requires a viewable channel and browser confirmation.
+Known message categories can label empty previews without enabling new actions.
+
 ## September 10: native system-message descriptions
 
-Discord's [documented message type IDs](https://docs.discord.com/developers/resources/message#message-types) were checked on 2026-09-10. The decoder now retains the type through REST/Gateway messages and the local history cache. The timeline describes joins/welcomes, recipient changes, calls, channel name/icon changes, pins, boosts/tiers, channel follows, discovery notices, threads, invite reminders, AutoMod, subscriptions/offers, Stage events, incident alerts, purchases and poll results. Original content/embeds/attachments still render separately. Copy and loaded reply previews include the description. Unknown types keep an explicit placeholder; legacy cached unsupported rows remain unknown until history revalidation.
+Discord's [documented message type IDs](https://docs.discord.com/developers/resources/message#message-types) were checked on 2026-09-10. The decoder now retains the type through REST/Gateway messages and the local history cache. The timeline describes joins/welcomes, recipient changes, calls, channel name/icon changes, pins, boosts/tiers, channel follows, discovery notices, threads, invite reminders, AutoMod, subscriptions/offers, Stage events, incident alerts, purchases and poll results. Original content/embeds/attachments still render separately. Copy and loaded reply previews include the description. Unknown types keep readable content and one confirmed link to the original message where permitted. Empty rows show a localized category or explanation.
 
 These are native textual descriptions, not full interactive cards or proof of normal-user protocol compatibility. Call outcome/duration, subscription details, missing thread content and poll votes are not inferred. Search/pins snapshot excerpts remain their existing content-only previews; opening a hit loads the described timeline message. No live account, call or microphone validation was performed. Open PR #27 adds the external fallback and #28 adds unsupported payload markers; neither implemented these descriptions. Integration must retain their controls/markers without restoring a generic system placeholder for recognized types.
 
@@ -2226,14 +2259,17 @@ Discord client may win the game's connection. Games without IPC integration rema
 Supported: v1 handshake/READY, SET_ACTIVITY, null or omitted clear, PING/PONG, disconnect cleanup,
 name/application ID, activity type, status display type (which of name/state/details the member
 list shows; values other than 0-2 are dropped), details/state, timestamps and registered
-large/small artwork.
-The newest non-listening RPC activity takes priority over process detection. The newest
-listening RPC activity (type 2) follows it, or appears alone when there is no game. Clearing
-either source leaves the other active. Local listening takes precedence over linked Spotify.
+large/small artwork. Text fields are limited to 128 characters, as Discord's are.
+Up to five games and apps are shared at once: connected non-listening RPC clients, newest
+first, then the detected game. Rows with the same application ID or name are merged, keeping the
+newest RPC client over its other windows and over detection. The newest listening RPC activity
+(type 2) follows them, or appears alone when there is no game. Clearing one source leaves the
+others active. Local listening takes precedence over linked Spotify.
 Custom Rich Presence still replaces detection. Settings and session confirmation track the
 first row. The account panel falls back to received activity in the selected guild. Compact
 rows use listening details as the track title when available, and show the game first when
-both are present. Desktop takes precedence over mobile for the online avatar badge. Secondary listening is omitted if the update exceeds 4 KiB. Simultaneous public
+both are present. Desktop takes precedence over mobile for the online avatar badge. If the update exceeds 4 KiB, listening is omitted first, then
+the last apps; the first row and custom status always remain. Simultaneous public
 display on Discord remains unverified.
 Other RPC commands return correlated errors without disconnecting games that subscribe to join
 events. Join/spectate actions, secrets, buttons, party actions and game-provided URLs are omitted.
@@ -2816,7 +2852,7 @@ Notification settings are device-local only: desktop alerts, message and ring
 sounds, and the unread badge. Per-channel and per-server mute preferences
 still come from the account through the existing Gateway user settings events.
 The taskbar, Dock and Linux tray badge exclude muted DMs and group DMs, guilds,
-categories, and channels using the existing mute expiry rules. Muting preserves
+categories, channels, and threads using the existing mute expiry rules. Muting preserves
 the in-app unread counts; unmuting includes them again. Windows and macOS cap the
 icon count at 99+; Linux shows the count in the tray menu, capped at 100, and
 displays a dot on supported tray panels. These indicators are
@@ -3163,6 +3199,10 @@ Poll content is limited to 8 KiB retained and 128 KiB wire, and one action may b
 
 Typed poll data is currently session-only; the local history database keeps its existing presence
 marker until ordinary history refresh. Forwarded/deleted/private-response polls are read-only.
+
+When an unfamiliar layout has a valid question and answers, Serein displays those fields
+read-only. Voting, ending, refreshing results and viewing voters require layout 1.
+An invalid payload keeps the presence marker and opens via the existing fallback.
 A custom-server-emoji creation picker is not included in this fast slice.
 Extension snapshots retain their existing unsupported poll contract. No live Discord account was
 used to verify normal-account interoperability. Use --demo --demo-polls for an offline preview
@@ -3440,7 +3480,9 @@ redirect-free range reader as attachments. Embeds carry no byte size, so the fir
 `Content-Range` total supplies it, bounded by the existing 1 GiB preview limit; later ranges must
 report the same total. A server that ignores ranges plays only a file within one 256 KiB chunk.
 GIF videos (`gifv`) keep their looping preview, and hosted players (YouTube and similar) or proxied
-paths without a video extension keep the browser link. Idle stages decode a first-frame poster as
+paths without a video extension keep the browser link. A file-looking URL rejected by the existing Discord media
+proxy admission also keeps the browser link instead of an unusable inline player. A poster-less
+card only requests frames of an admitted proxy or an existing allowed GIF-provider clip. Idle stages decode a first-frame poster as
 attachments do. Embed videos have no Download action; their "Open original…" replaces the card's
 "Open video…" link and opens the same target, the embed's link or else the video's own URL, through
 the link confirmation. Range support on Discord's external media proxy is unverified: checks
@@ -3496,8 +3538,8 @@ Documented: Discord generates embeds for direct links to audio files, of type `a
 `audio` field is an Embed Audio Structure (`url`, `proxy_url`, `content_type`, `description`); its
 media proxy passes audio files through unmodified. Unverified: no live message with an audio
 link was recorded, so the actual payload is untested here. Serein reads an `audio` embed whose
-`audio.proxy_url` names a file with an audio extension and plays that proxied file itself; the
-card then draws the thumbnail as its image with the same player a SoundCloud track gets, and the
+`audio.proxy_url` names a file with an audio extension on the same admitted Discord media-proxy
+paths and plays that proxied file itself; the card then draws the thumbnail as its image with the same player a SoundCloud track gets, and the
 "Video preview" line is not shown. The file is read over HTTPS from Discord's media proxy like an
 attachment, except that an embed carries no size: the first range request reports the length,
 and a file past the link limit is refused. No third-party host is contacted. `--demo-soundcloud` also
@@ -3948,3 +3990,24 @@ online count is decoded); they are omitted while no group counts are known.
 Live-account acceptance of the rewritten timestamps and the
 `client_status` group counts remains unverified; covered by offline synthetic
 transform/derivation tests and the native `--demo` fixture only.
+
+Channels & Roles member customization uses the existing unofficial onboarding read
+and response endpoints. Answer changes stay local until Save, and a successful
+write is followed by a readback before displaying confirmed choices. Missing or
+null responses are not confirmation. For each question, Customize previews the
+roles that the selected answers could grant. Visible default channels are labeled
+without changing channel-list preferences or permissions. Administrative
+onboarding configuration remains out of scope pending bounded payload review and
+maintainer-supervised verification. Synthetic fixtures do not prove live parity.
+
+The native Inbox opens as a popover from the top-right title or conversation header.
+It reads the authenticated account's existing channel read-state and mention badge ledger. It shows bounded pages of up to 50 unread conversations
+or server mention badges, including muted conversations. An observed unread
+mention can open its message; when only a service count is known, it opens the
+conversation instead. Direct-message unread activity belongs in Unread, not
+the server Mentions tab. No new service endpoint, background history fetch, or
+persistent message archive is introduced. Historic mention messages that were
+never observed are not reconstructed. Access and account scope are checked
+again when opening a row. Explicit per-channel or page-wide read acknowledgements
+use the existing service write path; a page action is capped at 50 displayed,
+still-eligible channels and cannot continue globally after a disconnect.

@@ -57,25 +57,24 @@ pub(crate) fn label(
 	let width = ui.available_width();
 	// Twemoji art replaces the font's monochrome emoji (flags show as boxed letters), as in chat.
 	// A selectable galley must retain the original characters for clipboard ranges.
-	let atlas = if selectable || text.is_ascii() {
-		None
+	let spans = if selectable || text.is_ascii() || !crate::emoji::ready(ui.ctx()) {
+		Vec::new()
 	} else {
-		crate::emoji::atlas(ui.ctx())
+		crate::emoji::name_spans(text)
 	};
-	let spans = atlas.map_or_else(Vec::new, |_| crate::emoji::name_spans(text));
 	let Some(style) = style else {
 		let size = ui.fonts_mut(|fonts| fonts.row_height(&font));
 		let galley = crate::role_names::galley_with_emoji(
 			ui, text, font, colors, background, fallback, width, &spans,
 		);
-		let (Some(atlas), false) = (atlas, spans.is_empty()) else {
+		if spans.is_empty() {
 			return ui.add(
 				egui::Label::new(galley)
 					.truncate()
 					.selectable(selectable)
 					.sense(sense),
 			);
-		};
+		}
 		// `Label::ui` with the emoji painted over their slots.
 		let interactive = sense != egui::Sense::hover();
 		let (pos, galley, mut response) = egui::Label::new(galley)
@@ -108,7 +107,7 @@ pub(crate) fn label(
 				underline,
 				selectable,
 			);
-			crate::emoji::paint_name_slots(ui, atlas, &galley, pos, text, &spans, size);
+			crate::emoji::paint_name_slots(ui, &galley, pos, text, &spans, size);
 		}
 		return response;
 	};
@@ -165,8 +164,8 @@ pub(crate) fn label(
 		egui::Stroke::NONE,
 		selectable,
 	);
-	if let (Some(atlas), false) = (atlas, spans.is_empty()) {
-		crate::emoji::paint_name_slots(ui, atlas, &galley, pos, text, &spans, size);
+	if !spans.is_empty() {
+		crate::emoji::paint_name_slots(ui, &galley, pos, text, &spans, size);
 	}
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
 	if galley.elided {

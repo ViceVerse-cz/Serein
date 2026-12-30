@@ -883,6 +883,37 @@ pub fn notification_demo_state() -> State {
 	state.status = "Offline notification fixture · no network or OS alerts";
 	state
 }
+/// Inbox visual fixture with actually loaded messages and a badge-only conversation.
+/// Uses normal synthetic Gateway and history responses; no real account or network.
+pub fn inbox_demo_state() -> State {
+	let mut state = notification_demo_state();
+	let original = state.selected.unwrap();
+	let guild = state
+		.channels
+		.iter()
+		.find(|c| c.guild.is_some() && c.supports_text() && c.id != original)
+		.unwrap()
+		.id;
+	let _ = state.select(guild);
+	load_page(&mut state, None);
+	let mut first = message(1007, guild);
+	first.content = "The new layout is ready for review. The preview only uses messages this session already loaded.".into();
+	first.mentions = vec![state.user.clone().unwrap()];
+	state.apply(Envelope {
+		generation: state.generation,
+		event: Event::Message(first),
+	});
+	let mut second = message(1009, guild);
+	second.content = "Thanks! I'll check the narrow window and both appearance modes.".into();
+	second.mentions = vec![state.user.clone().unwrap()];
+	state.apply(Envelope {
+		generation: state.generation,
+		event: Event::Message(second),
+	});
+	let _ = state.select(original);
+	load_page(&mut state, None);
+	state
+}
 /// Voice-only visual evidence: synthetic membership, no media or gateway commands.
 pub fn voice_demo_state() -> State {
 	use client_core::voice::{Call, Participant, Phase, RosterEntry};
@@ -1667,6 +1698,9 @@ pub fn system_demo_state() -> State {
 		(65, ""),
 		(18, "Introductions thread"),
 		(222, ""),
+		(69, ""),
+		(69, ""),
+		(69, ""),
 		(7, ""),
 		(7, ""),
 		(7, ""),
@@ -1680,6 +1714,20 @@ pub fn system_demo_state() -> State {
 		let mut m = message(i as u64 + 1, Id(20));
 		m.id = Id(((1_788_998_100_000u64 + i as u64 * 60_000 - 1_420_070_400_000) << 22) | 1);
 		m.kind = kind;
+		m.extra_content.hub = match (kind, i) {
+			(69, 17) => Some(model::HubEvent::LeadChanged(
+				m.author.id,
+				Some(Id(42)),
+				model::Score::Minutes(1390),
+			)),
+			(69, 18) => Some(model::HubEvent::Song("Midnight Arcade".into())),
+			(69, 19) => Some(model::HubEvent::Winner(
+				m.author.id,
+				model::Score::Games(12),
+			)),
+			_ => None,
+		}
+		.map(Box::new);
 		m.unsupported = true;
 		m.content = content.into();
 		m.embeds.clear();
@@ -1842,7 +1890,7 @@ pub fn soundcloud_demo_state() -> State {
 		thumbnail: Some(EmbedMedia {
 			url: Some("https://cdn.example.com/synthetic/mix-cover.jpg".into()),
 			proxy_url: Some(
-				"https://images-ext-1.discordapp.net/external/syntheticmixhash/https/cdn.example.com/synthetic/mix-cover.jpg".into(),
+				"https://images-ext-1.discordapp.net/external/synthetic-mix-hash/https/cdn.example.com/synthetic/mix-cover.jpg".into(),
 			),
 			width: 640,
 			height: 640,
@@ -1851,7 +1899,7 @@ pub fn soundcloud_demo_state() -> State {
 		audio: Some(EmbedMedia {
 			url: Some("https://cdn.example.com/synthetic/synthetic-mix.mp3".into()),
 			proxy_url: Some(
-				"https://media.discordapp.net/external/syntheticmixhash/https/cdn.example.com/synthetic/synthetic-mix.mp3".into(),
+				"https://media.discordapp.net/external/synthetic-mix-hash/https/cdn.example.com/synthetic/synthetic-mix.mp3".into(),
 			),
 			..Default::default()
 		}),

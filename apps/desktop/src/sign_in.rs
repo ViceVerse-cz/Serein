@@ -25,6 +25,7 @@ fn sign_in_text(language: ui::i18n::Language, status: &str) -> String {
 		"Reconnecting to Discord…" => "sign-in-status-reconnecting",
 		"Waiting for Discord login" => "sign-in-status-waiting",
 		"The login window closed unexpectedly. Try again." => "sign-in-status-crashed",
+		client_core::auth::WEBKIT_MISSING => "sign-in-status-webkit",
 		"Login did not finish. Try again." => "sign-in-status-incomplete",
 		s if s == Failure::RateLimited.label() => "guild-tag-error-rate-limited",
 		s if s == Failure::Expired.label() => "sign-in-status-expired",
@@ -272,8 +273,8 @@ impl Desktop {
 		}
 		self.app_settings.apply(&mut self.messaging);
 		self.messaging.share_game_activity = self.game_activity.enabled;
-		ctx.memory_mut(|m| *m = egui::Memory::default());
-		let _ = ui::emoji::install(ctx);
+		ui::fonts::reset_memory(ctx);
+		ui::emoji::install(ctx);
 		ui::design::apply(ctx);
 		ctx.set_theme(self.appearance);
 		self.sync_system_theme(ctx);
@@ -480,13 +481,26 @@ impl Desktop {
 				if !self.messaging.uses_native_title_bar() {
 					ui::design::window_drag(ui, ui.max_rect());
 				}
-				let custom_windows_controls = ui::design::WINDOW_CONTROLS_WIDTH > 0.0
+				let custom_controls = ((ui::design::WINDOW_CONTROLS_WIDTH > 0.0
+					&& !self.messaging.uses_native_title_bar())
+					|| self.messaging.uses_custom_title_bar())
 					&& !self.messaging.uses_native_title_bar();
 				egui::Frame::NONE
 					.inner_margin(egui::Margin {
 						left: (16.0 + self.traffic_light_inset()) as i8,
-						right: if custom_windows_controls { 0 } else { 16 },
-						top: if custom_windows_controls { 0 } else { 16 },
+						right: if custom_controls { 0 } else { 16 },
+						// Linux: 6 pt keeps the 24 pt buttons below the 5 pt north resize
+						// handle (0 put Close's top edge under it here). Windows caption
+						// buttons stay flush to the top edge, as on the merge base.
+						top: if self.messaging.uses_custom_title_bar()
+							&& !self.messaging.uses_native_title_bar()
+						{
+							6
+						} else if custom_controls {
+							0
+						} else {
+							16
+						},
 						bottom: 0,
 					})
 					.show(ui, |ui| {
@@ -1328,7 +1342,12 @@ fn sign_in_status_localizes_known_labels_and_preserves_diagnostics() {
 	use ui::i18n::Language;
 
 	let saved = credentials::loaded_status(&Err(platform::CredentialError::Invalid));
-	for raw in [Failure::Expired.label(), saved, "Connecting to Discord…"] {
+	for raw in [
+		Failure::Expired.label(),
+		saved,
+		"Connecting to Discord…",
+		client_core::auth::WEBKIT_MISSING,
+	] {
 		assert_eq!(sign_in_text(Language::English, raw), raw);
 		let polish = sign_in_text(Language::Polish, raw);
 		assert_ne!(polish, raw);

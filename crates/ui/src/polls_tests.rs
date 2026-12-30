@@ -356,6 +356,66 @@ fn a_voter_list_cut_at_the_byte_limit_says_so() {
 }
 
 #[test]
+fn a_voter_list_offers_paging_only_while_its_poll_is_readable() {
+	let (mut state, mut message) = fixture();
+	let poll = message.poll.as_mut().unwrap();
+	poll.results_known = true;
+	poll.answers[0].votes = 1;
+	state.timeline.clear();
+	state.timeline.insert(message.clone(), true, false).unwrap();
+	let Some(client_core::Command::PollVoters(read)) = state.request_poll_voters(message.id, 1)
+	else {
+		panic!("no voters request")
+	};
+	state.apply(client_core::Envelope {
+		generation: state.generation,
+		event: client_core::Event::PollVoters(client_core::polls::VotersPage {
+			channel: read.channel,
+			message: read.message,
+			answer: read.answer,
+			request: read.request,
+			result: Err(client_core::auth::Failure::Network),
+		}),
+	});
+	let ctx = context(false);
+	ctx.enable_accesskit();
+	let label = crate::i18n::translate("reactions-show-users-retry");
+	for (freshness, connected) in [
+		(model::Freshness::Fresh, true),
+		(model::Freshness::Stale, true),
+		(model::Freshness::Fresh, false),
+	] {
+		state.freshness = freshness;
+		state.gateway_connected = connected;
+		let mut disabled = None;
+		// The first frame of a dialog only measures it.
+		for _ in 0..3 {
+			let output = ctx.run_ui(input(Vec2::new(900.0, 700.0), vec![]), |ui| {
+				show_voters(
+					ui.ctx(),
+					&mut state,
+					&mut Avatars::default(),
+					&mut Vec::new(),
+				);
+			});
+			disabled = output
+				.platform_output
+				.accesskit_update
+				.iter()
+				.flat_map(|update| update.nodes.iter())
+				.find(|(_, node)| {
+					node.role() == egui::accesskit::Role::Button
+						&& node.label() == Some(label.as_str())
+				})
+				.map(|(_, node)| node.is_disabled());
+			output.drop_without_applying_deltas();
+		}
+		let readable = connected && freshness == model::Freshness::Fresh;
+		assert_eq!(disabled, Some(!readable));
+	}
+}
+
+#[test]
 fn creator_forwards_hide_nitro_emojis_to_its_picker() {
 	let (mut state, _) = fixture();
 	let channel = state.selected.unwrap();

@@ -54,6 +54,7 @@ mod extensions_ui;
 mod folded_media;
 mod interface_tweaks;
 mod interface_ui;
+pub mod media_proxy;
 mod new_message;
 pub mod proxy_auth;
 mod rich_presence;
@@ -82,6 +83,7 @@ mod group_menu;
 mod guild_folders;
 mod highlight;
 pub mod icons;
+mod inbox;
 mod invites;
 pub mod local_time;
 mod markdown;
@@ -215,6 +217,7 @@ pub mod updates;
 mod user_direct;
 mod user_menu;
 mod verification;
+pub use verification::webview_error;
 mod voice;
 use client_core::{Command, MAX_DRAFT_BYTES, NavStep, State};
 use egui::{RichText, TextEdit};
@@ -373,6 +376,7 @@ pub const DEFAULT_IDLE_TIMEOUT_SECS: u32 = 10 * 60;
 
 #[derive(Default)]
 pub struct MessagingUi {
+	inbox: inbox::InboxUi,
 	/// Interface tweaks switched on by enabled plugins.
 	interface_tweaks: std::sync::Arc<std::collections::BTreeSet<extensions::InterfaceTweak>>,
 	poll_creator: polls::Creator,
@@ -403,6 +407,9 @@ pub struct MessagingUi {
 	/// Device preference: dragged height of a direct call, voice-only and with video; 0 fits it
 	/// to the window.
 	pub dm_call_heights: [u16; 2],
+	/// Device preference: dragged width of the column beside a conversation, for a thread or post
+	/// and for a voice channel's chat; 0 fits it to the window.
+	pub split_chat_widths: [u16; 2],
 	/// Device preference: request a conversation's page while the pointer rests on it.
 	pub preload_on_hover: bool,
 	preload: preload::Preload,
@@ -621,7 +628,7 @@ pub struct MessagingUi {
 	reply_author: Option<(Id, String)>,
 	pub attachment: Option<(String, u64)>,
 	pub attachment_files: Vec<(String, u64)>,
-	pub remove_attachment_index: Option<usize>,
+	pub remove_attachment_index: Option<(Id, usize, u64)>,
 	/// Downscaled pixels per selected file (`None` for non-images), produced off the render thread.
 	pub attachment_previews: Vec<Option<std::sync::Arc<egui::ColorImage>>>,
 	/// GPU copies of `attachment_previews`, keyed by the pixel buffer they were uploaded from.
@@ -689,6 +696,11 @@ pub struct MessagingUi {
 	pub voice_remote_video: Vec<(Id, egui::load::SizedTexture)>,
 	/// Latest picture of the screen share this device chose to watch; desktop-owned texture.
 	pub voice_streams: [WatchedStream; client_core::voice::MAX_WATCHED_STREAMS],
+	/// Per-watch accepted pictures/s (before presentation), encoded bits/s and cumulative drops.
+	pub stream_metrics: [(u32, u64, u64); client_core::voice::MAX_WATCHED_STREAMS],
+	/// Individual stream levels, relative to the master stream level.
+	pub stream_gain: [Option<(Id, u16)>; client_core::voice::MAX_WATCHED_STREAMS],
+	stream_views: [voice::StreamView; client_core::voice::MAX_WATCHED_STREAMS],
 	/// Session-only stream playback level; unset is 100%. Mute preserves the level.
 	voice_stream_volume: Option<u16>,
 	voice_stream_muted: bool,
@@ -1489,6 +1501,7 @@ impl MessagingUi {
 			});
 			self.attachment = None;
 			self.attachment_files.clear();
+			self.attachment_keys.clear();
 			self.attachment_spoilers.clear();
 			self.attachment_previews.clear();
 			self.attachment_textures.clear();
@@ -1887,6 +1900,8 @@ impl MessagingUi {
 			// Spelling settings and loaded dictionaries belong to the device; the worker
 			// loads them once and would not send them again.
 			spelling: std::mem::take(&mut self.spelling),
+			// The custom font belongs to the device and stays applied.
+			custom_font: std::mem::take(&mut self.custom_font),
 			..Self::default()
 		};
 		self.timeline.video.fullscreen_request = video_fullscreen_request;
@@ -2108,7 +2123,11 @@ impl MessagingUi {
 					.response
 					.rect
 					.right();
-				let right_inset = if design::WINDOW_CONTROLS_WIDTH > 0.0 {
+				// The GTK row's trailing 8 pt matches the back/forward buttons' 8 pt from
+				// the left edge, so this side needs no extra inset.
+				let right_inset = if design::WINDOW_CONTROLS_WIDTH > 0.0
+					|| (cfg!(target_os = "linux") && self.uses_custom_title_bar())
+				{
 					0.0
 				} else {
 					12.0
@@ -2160,6 +2179,7 @@ impl MessagingUi {
 								design::window_controls(ui);
 							}
 							ui.spacing_mut().item_spacing.x = 10.0;
+							self.inbox.button(ui, state);
 							if ui.available_width() >= badge_room
 								&& let Some((icon, galley)) = &update_badge
 							{
@@ -2198,9 +2218,7 @@ impl MessagingUi {
 									colors.accent,
 								);
 								if response
-									.on_hover_text(crate::i18n::translate_if_key(
-										&self.updates.status,
-									))
+									.on_hover_text(self.updates.status.localized())
 									.clicked()
 								{
 									self.open_update_settings();
@@ -3636,6 +3654,9 @@ impl MessagingUi {
 			}
 			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 				ui.spacing_mut().item_spacing.x = 4.0;
+				if !self.shows_title_bar() {
+					self.inbox.button(ui, state);
+				}
 				if selected_voice
 					&& icons::toggle(
 						ui,
@@ -5217,6 +5238,7 @@ impl MessagingUi {
                             }).response;
                         }
                         let composer_escape = keyboard_enabled
+                            && !self.inbox.is_open()
                             && !self.ime_active
                             && !ime_this_frame
                             && ctx.memory(|m| {
@@ -5755,7 +5777,11 @@ impl MessagingUi {
 									.inner
 								{
 									attachments::PendingAction::Remove => {
-										self.remove_attachment_index = Some(index);
+										self.remove_attachment_index = Some((
+											state.selected.unwrap_or(Id(0)),
+											index,
+											self.attachment_keys.get(index).copied().unwrap_or(0),
+										));
 										self.attachment_view_open = None;
 										self.attachment_view_scope = None;
 									}
@@ -6249,12 +6275,14 @@ impl MessagingUi {
 		self.conversation_shown = None;
 	}
 	fn show_frame(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
+		self.inbox.sync_scope(state);
 		let focused = ui.ctx().memory(|m| m.focused()).or(self.focus_prev_frame);
 		crate::text_menu::begin_frame(ui.ctx(), focused);
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
 		folded_media::publish(ui.ctx(), self.link_media);
 		design::sync_thin_dark_text(ui.ctx());
+		fonts::sync_light(ui.ctx());
 		rtl::scope(
 			ui.ctx(),
 			state.generation,
@@ -6399,6 +6427,8 @@ impl MessagingUi {
 		// Granted changes still apply when fullscreen media returns before the chat surface.
 		self.apply_background_effects(ui.ctx(), state, &mut commands);
 		// Fullscreen media owns the whole client surface, including during native resizing.
+		self.show_stream_windows(ui.ctx(), state);
+		self.apply_watch_request(state);
 		if self.show_fullscreen_voice(ui.ctx(), state) {
 			return commands;
 		}
@@ -6432,9 +6462,12 @@ impl MessagingUi {
 			self.extensions.report_error(error);
 		}
 		self.keybinds_shortcut(&ctx);
+		self.settings_shortcuts(&ctx);
 		self.theme_preview_navigation(ui);
-		let settings_open =
-			self.settings.open || self.server_settings.is_open() || self.channel_menu.is_open();
+		let settings_open = self.settings.open
+			|| self.server_settings.is_open()
+			|| self.channel_menu.is_open()
+			|| self.inbox.is_open();
 		self.extensions.begin_theme_editor_frame();
 		if self.settings.open {
 			self.show_settings(&ctx, state, &mut commands);
@@ -6515,7 +6548,9 @@ impl MessagingUi {
 			&mut self.timeline.browser_opening,
 			self.reading_preferences.confirm_external_links,
 			truncated,
+			false,
 		);
+		self.timeline.confirm_preview(&ctx, state);
 		if !truncated || self.timeline.browser_opening.is_none() {
 			self.timeline.truncated_translation = None;
 		}
@@ -6666,7 +6701,11 @@ impl MessagingUi {
 		let layered = design::layered_sections(ui);
 		let navigation = egui::Panel::left("navigation")
 			.resizable(true)
-			.show_separator_line(!design::has_window_background(ui))
+			.resize_line_stroke(
+				design::resize_line_edge(ui).0,
+				design::resize_line_edge(ui).1,
+			)
+			.show_separator_line(false)
 			.default_size(rail + f32::from(self.reading_preferences.sidebar_width).min(sidebar_max))
 			.size_range(rail + 190.0..=rail + sidebar_max)
 			.frame(
@@ -6840,7 +6879,7 @@ impl MessagingUi {
 			&ctx,
 			state,
 			&mut commands,
-			self.attachment_view_open.is_none(),
+			self.attachment_view_open.is_none() && !self.inbox.is_open(),
 		);
 		self.search.extension_actions = self.extensions.message_actions();
 		let search_open =
@@ -7182,13 +7221,14 @@ impl MessagingUi {
 						self.shortcuts_available(state),
 					);
 					let mut toggle_spoiler = None;
+					let mut remove = None;
 					let mut staged = forum::Staged {
 						files: &files,
 						spoilers: &self.attachment_spoilers,
 						toggle_spoiler: &mut toggle_spoiler,
 						textures: &textures,
 						choose: &mut self.attach_requested,
-						remove: &mut self.remove_attachment_index,
+						remove: &mut remove,
 						clear: &mut self.remove_attachment_requested,
 						busy: self.upload_busy,
 					};
@@ -7199,8 +7239,20 @@ impl MessagingUi {
 						channel,
 						&mut commands,
 						(&mut self.scroll, &mut staged, &mut self.avatars),
-						(&mut self.channel_menu, view, &mut self.profile),
+						(
+							&mut self.channel_menu,
+							view,
+							&mut self.profile,
+							self.inbox.is_open(),
+						),
 					);
+					if let Some(index) = remove {
+						self.remove_attachment_index = Some((
+							state.selected.unwrap_or(Id(0)),
+							index,
+							self.attachment_keys.get(index).copied().unwrap_or(0),
+						));
+					}
 					if let Some(index) = toggle_spoiler {
 						self.toggle_attachment_spoiler(index, files.len());
 					}
@@ -7288,6 +7340,21 @@ impl MessagingUi {
 		if !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
 			return;
 		}
+		if let Some(composer) = self.composer_escape_frame
+			&& !self.upload_busy
+			&& self.remove_attachment_index.is_none()
+			&& let Some(index) = self
+				.attachment_files
+				.len()
+				.checked_sub(1)
+				.or_else(|| self.attachment.as_ref().map(|_| 0))
+		{
+			let key = self.attachment_keys.get(index).copied().unwrap_or(0);
+			self.remove_attachment_index = Some((state.selected.unwrap_or(Id(0)), index, key));
+			ctx.memory_mut(|memory| memory.request_focus(composer));
+			ctx.request_repaint();
+			return;
+		}
 		// The acknowledgement goes out next frame through the banner's own hand-off.
 		if self.timeline.escape_to_present(state).is_some() {
 			ctx.request_repaint();
@@ -7340,6 +7407,9 @@ impl MessagingUi {
 			self.timeline.alternatives = alternatives;
 			self.timeline.observe_shown = self.extensions.observes_shown_messages();
 			self.timeline.quick_reactions = Some(self.reaction_picker.quick_reactions(state));
+			// The timeline paints the inline add pill on hover; a message whose emoji
+			// picker is open keeps it up between passes (see `reactions::show`).
+			self.timeline.reaction_picker_open = self.reaction_picker.reaction_target();
 			let normal_style = (self.text_sizes.chat != 100).then(|| ui.style().clone());
 			if normal_style.is_some() {
 				let mut body = egui::TextStyle::Body.resolve(ui.style());
@@ -8296,6 +8366,16 @@ impl MessagingUi {
 			profile_guild,
 			&mut commands,
 		);
+		if let Some(channel) = self
+			.inbox
+			.show(&ctx, state, &mut commands, self.reading_preferences)
+			&& state
+				.channel(channel)
+				.is_some_and(|channel| channel.is_guild_voice())
+		{
+			// Inbox entries for voice/stage channels target their text chat, not media.
+			self.voice_chat_open = true;
+		}
 		self.escape_to_present(&ctx, state, settings_open);
 		if !commands.is_empty() {
 			ctx.request_repaint();
@@ -13434,6 +13514,42 @@ mod composer_tests {
 	}
 
 	#[test]
+	fn escape_removes_the_last_staged_attachment_and_keeps_the_draft() {
+		let ctx = egui::Context::default();
+		let mut state = edit_state();
+		let mut view = MessagingUi {
+			conversation_shown: state.selected,
+			attachment_files: vec![("first.txt".into(), 1), ("second.txt".into(), 2)],
+			..Default::default()
+		};
+		let draft = state.drafts.clone();
+		let escape = |view: &mut MessagingUi, state: &mut State| {
+			ctx.run_ui(
+				egui::RawInput {
+					events: vec![edit_key(egui::Key::Escape)],
+					..Default::default()
+				},
+				|_| view.escape_to_present(&ctx, state, false),
+			)
+			.drop_without_applying_deltas();
+		};
+		escape(&mut view, &mut state);
+		assert_eq!(view.remove_attachment_index, None);
+		let composer = egui::Id::unique("test-composer");
+		view.composer_escape_frame = Some(composer);
+		view.focus_prev_frame = Some(composer);
+		let channel = state.selected.unwrap_or(Id(0));
+		// Keyless fixtures still queue a removal; the desktop validates it against the tray.
+		escape(&mut view, &mut state);
+		assert_eq!(view.remove_attachment_index, Some((channel, 1, 0)));
+		view.remove_attachment_index = None;
+		view.attachment_keys = vec![11, 22];
+		escape(&mut view, &mut state);
+		assert_eq!(view.remove_attachment_index, Some((channel, 1, 22)));
+		assert_eq!(state.drafts, draft);
+	}
+
+	#[test]
 	fn attachment_spoiler_requests_keep_the_latest_choice_for_each_file() {
 		let mut view = MessagingUi {
 			attachment_keys: vec![10, 11],
@@ -14496,7 +14612,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 		pending::show(
 			ui,
 			state.pending.last().unwrap(),
-			(false, 10, false, u64::MAX, false),
+			(false, 10, false, u64::MAX, false, false),
 			state,
 			(
 				&mut view.avatars,

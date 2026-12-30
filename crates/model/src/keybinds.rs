@@ -76,6 +76,7 @@ pub const DEFAULT_PUSH_TO_TALK_RELEASE_MS: u16 = 20;
 #[serde(rename_all = "snake_case")]
 pub enum KeybindAction {
 	ShowShortcuts,
+	OpenSettings,
 	SwitchConversation,
 	SearchConversation,
 	CloseOverlay,
@@ -110,8 +111,9 @@ pub enum KeybindAction {
 }
 
 impl KeybindAction {
-	pub const ALL: [Self; 32] = [
+	pub const ALL: [Self; 33] = [
 		Self::ShowShortcuts,
+		Self::OpenSettings,
 		Self::SwitchConversation,
 		Self::SearchConversation,
 		Self::CloseOverlay,
@@ -148,6 +150,7 @@ impl KeybindAction {
 	pub const fn label(self) -> &'static str {
 		match self {
 			Self::ShowShortcuts => "Show Keyboard Shortcuts List",
+			Self::OpenSettings => "Open Settings",
 			Self::SwitchConversation => "Switch Conversation",
 			Self::SearchConversation => "Search Current Conversation",
 			Self::CloseOverlay => "Close Settings or Dialog",
@@ -187,6 +190,7 @@ impl KeybindAction {
 		matches!(
 			self,
 			Self::PushToMute
+				| Self::OpenSettings
 				| Self::CopyIssueDiagnostics
 				| Self::OpenEmojiPicker
 				| Self::ToggleServerList
@@ -208,6 +212,9 @@ impl KeybindAction {
 pub struct Keybinds {
 	pub global_enabled: bool,
 	pub show_shortcuts: KeyChord,
+	/// Missing from profiles saved before the action existed; see [`Keybinds::settle_new_actions`].
+	#[serde(default = "unset_chord")]
+	pub open_settings: KeyChord,
 	pub switch_conversation: KeyChord,
 	pub search_conversation: KeyChord,
 	pub close_overlay: KeyChord,
@@ -314,6 +321,7 @@ impl Default for Keybinds {
 		Self {
 			global_enabled: true,
 			show_shortcuts: KeyChord::new("Slash", PRIMARY),
+			open_settings: KeyChord::new("Comma", PRIMARY),
 			switch_conversation: KeyChord::new("K", PRIMARY),
 			search_conversation: KeyChord::new("F", PRIMARY),
 			close_overlay: KeyChord::new("Escape", 0),
@@ -391,11 +399,19 @@ impl Keybinds {
 				.is_some();
 			self.toggle_server_list = if taken { KeyChord::new("", 0) } else { chord };
 		}
+		if self.open_settings == unset_chord() {
+			let chord = Self::default().open_settings;
+			let taken = self
+				.conflict(&chord, Some(KeybindAction::OpenSettings), None)
+				.is_some();
+			self.open_settings = if taken { KeyChord::new("", 0) } else { chord };
+		}
 	}
 
 	pub fn chord(&self, action: KeybindAction) -> &KeyChord {
 		match action {
 			KeybindAction::ShowShortcuts => &self.show_shortcuts,
+			KeybindAction::OpenSettings => &self.open_settings,
 			KeybindAction::SwitchConversation => &self.switch_conversation,
 			KeybindAction::SearchConversation => &self.search_conversation,
 			KeybindAction::CloseOverlay => &self.close_overlay,
@@ -433,6 +449,7 @@ impl Keybinds {
 	pub fn chord_mut(&mut self, action: KeybindAction) -> &mut KeyChord {
 		match action {
 			KeybindAction::ShowShortcuts => &mut self.show_shortcuts,
+			KeybindAction::OpenSettings => &mut self.open_settings,
 			KeybindAction::SwitchConversation => &mut self.switch_conversation,
 			KeybindAction::SearchConversation => &mut self.search_conversation,
 			KeybindAction::CloseOverlay => &mut self.close_overlay,

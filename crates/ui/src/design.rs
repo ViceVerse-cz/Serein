@@ -66,7 +66,7 @@ pub enum Variant {
 	/// The house palette: neutral grey surfaces, following the light/dark preference.
 	#[default]
 	Standard = 0,
-	/// Deep black surfaces for OLED displays; plain white in light mode.
+	/// Deep black surfaces for OLED displays; near-white in light mode.
 	Eclipse = 1,
 	/// Blue-grey surfaces.
 	Slate = 2,
@@ -385,7 +385,7 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 		Variant::Standard => light_common(
 			rgb(0xe4e4e7),
 			rgb(0xf2f2f4),
-			Color32::WHITE,
+			rgb(0xfcfcfc),
 			rgb(0xebebee),
 			rgb(0xe8e8eb),
 			rgb(0xdadade),
@@ -401,9 +401,9 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 			rgb(0x1c1c20),
 		),
 		Variant::Eclipse => light_common(
-			Color32::WHITE,
-			rgb(0xfafafb),
-			rgb(0xfafafb),
+			rgb(0xf4f4f6),
+			rgb(0xf8f8fa),
+			rgb(0xfcfcfc),
 			rgb(0xf0f0f2),
 			rgb(0xefeff1),
 			rgb(0xe2e2e6),
@@ -1086,7 +1086,7 @@ fn customize(mut palette: Palette, primary: Option<[u8; 3]>) -> Palette {
 	palette
 }
 /// Whichever of a light or dark tint of `base` reads better against `background`.
-fn readable_tint(base: Color32, background: Color32) -> Color32 {
+pub(crate) fn readable_tint(base: Color32, background: Color32) -> Color32 {
 	let light = base.lerp_to_gamma(Color32::WHITE, 0.55);
 	let dark = base.lerp_to_gamma(Color32::BLACK, 0.45);
 	if contrast(light, background) >= contrast(dark, background) {
@@ -1094,6 +1094,20 @@ fn readable_tint(base: Color32, background: Color32) -> Color32 {
 	} else {
 		dark
 	}
+}
+/// `accent` as small text: the accent itself is a fill (buttons, selection), and several
+/// presets' accents sit below 4.5:1 as 10pt labels on their own surfaces (the default
+/// accent is 4.43:1 on light `chat`, 3.82:1 on light `raised`). Tint it toward whichever
+/// of black/white reads better on the surface actually painted: settings pages drop the
+/// raised card, so their rows sit on `chat`; everywhere else on `raised`.
+pub fn accent_text_on_raised(ui: &egui::Ui) -> Color32 {
+	let p = palette(ui);
+	let surface = if crate::settings_page::active() {
+		p.chat
+	} else {
+		p.raised
+	};
+	readable_tint(p.accent, surface)
 }
 pub(crate) fn theme_preview_palette(ui: &egui::Ui, theme: &extensions::Theme) -> Palette {
 	let base = builtin_colors(ui.visuals().dark_mode, variant());
@@ -1124,7 +1138,10 @@ fn desktop_shows_through(ui: &egui::Ui) -> bool {
 	enabled && transparency > 0 && ui.layer_id() == egui::LayerId::background()
 }
 /// Give the main window's stock buttons, fields and separators the composer's [`glass`], so none
-/// stands out as a solid bar while the desktop shows through.
+/// stands out as a solid bar while the desktop shows through. `hovered`/`active.fg_stroke` stay
+/// readable: every hovered control (the inline add-reaction pill included) paints its icon from
+/// them, so the panel resize line cannot borrow them. It takes [`resize_line_edge`] instead,
+/// which the navigation panel passes to egui's `Panel::resize_line_stroke`.
 pub fn frost_controls(ui: &mut egui::Ui) {
 	if !desktop_shows_through(ui) {
 		return;
@@ -1136,6 +1153,23 @@ pub fn frost_controls(ui: &mut egui::Ui) {
 	visuals.widgets.inactive.bg_fill = fill;
 	visuals.widgets.inactive.weak_bg_fill = fill;
 	visuals.widgets.noninteractive.bg_stroke = edge;
+}
+/// Strokes of the panel resize line (the draggable separator between columns): no line at
+/// idle, then an overlay at the column's edge while hovered or dragged.
+///
+/// There is no idle separator: the navigation panel opts out with
+/// `show_separator_line(false)`, so columns meet edge to edge. Hover/drag instead paints
+/// white at 25% opacity in dark mode and black at 25% in light mode, in every theme
+/// (opaque, see-through or over a window image). Pass the pair to egui's
+/// `Panel::resize_line_stroke`, which honours the idle stroke only where the separator
+/// line is shown; unset panels keep the stock strokes.
+pub fn resize_line_edge(ui: &egui::Ui) -> (Stroke, Stroke) {
+	let overlay = if ui.visuals().dark_mode {
+		Color32::from_white_alpha(64)
+	} else {
+		Color32::from_black_alpha(64)
+	};
+	(Stroke::NONE, Stroke::new(3.0, overlay))
 }
 pub fn palette_for(ctx: &egui::Context) -> Palette {
 	control_colors(ctx.theme() == egui::Theme::Dark, variant())
@@ -1678,7 +1712,8 @@ pub fn window_drag(ui: &mut egui::Ui, rect: egui::Rect) {
 /// resize direction and cursor. On Windows the top-right caption area is
 /// excluded so corner clicks reach Close; the east handle starts below
 /// [`WINDOW_CAPTION_HEIGHT`], covering the tallest caption strip, and the
-/// north-east handle is empty. Linux's inset header bar buttons leave that corner free.
+/// north-east handle is empty. On Linux it is only the 8 pt strip right of Close,
+/// which ends 8 pt from the right edge, so diagonal resize survives there.
 pub(crate) fn resize_handles(
 	rect: egui::Rect,
 ) -> [(egui::Rect, egui::ResizeDirection, egui::CursorIcon); 8] {
@@ -1688,6 +1723,10 @@ pub(crate) fn resize_handles(
 	let corner = 12.0;
 	let (north_end, east_start) = if cfg!(target_os = "windows") {
 		(WINDOW_CONTROLS_WIDTH, WINDOW_CAPTION_HEIGHT)
+	} else if cfg!(target_os = "linux") {
+		// The GTK buttons' trailing 8 pt is the only strip right of Close, so the
+		// north handle ends there and the corner cell starts there.
+		(8.0, corner)
 	} else {
 		(corner, corner)
 	};
@@ -1730,7 +1769,12 @@ pub(crate) fn resize_handles(
 		),
 		(
 			if cfg!(target_os = "windows") {
+				// Windows caption buttons fill the corner.
 				egui::Rect::NOTHING
+			} else if cfg!(target_os = "linux") {
+				// Only the 8 pt strip right of Close (which ends 8 pt from the right
+				// edge), so diagonal resize survives without covering the button.
+				rect_at([r - 8.0, t], [r, t + corner])
 			} else {
 				rect_at([r - corner, t], [r, t + corner])
 			},
@@ -2714,6 +2758,15 @@ mod tests {
 				let visuals = ui.visuals();
 				assert_eq!(palette(ui).border.a() < 255, see_through);
 				assert_eq!(visuals.widgets.inactive.weak_bg_fill.a() < 255, see_through);
+				// Only the idle resize stroke frosts. Hovered/dragged glyph strokes (the
+				// add-reaction pill reads them) stay opaque; the resize line itself
+				// takes the overlay from `resize_line_edge` instead.
+				assert_eq!(
+					visuals.widgets.noninteractive.bg_stroke.color.a() < 255,
+					see_through
+				);
+				assert_eq!(visuals.widgets.hovered.fg_stroke.color.a(), 255);
+				assert_eq!(visuals.widgets.active.fg_stroke.color.a(), 255);
 				egui::Area::new(egui::Id::unique("popup")).show(ui.ctx(), |ui| {
 					assert_eq!(palette(ui).border.a(), 255);
 					assert_eq!(ui.visuals().widgets.inactive.weak_bg_fill.a(), 255);

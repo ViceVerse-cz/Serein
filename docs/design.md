@@ -19,8 +19,8 @@ A process-wide `Variant` recolours the whole application on top of egui's light/
 
 | Preset | Surfaces |
 |---|---|
-| Serein | House neutral greys: dark (`#0e0e10` / `#141416` / `#18181b` / `#202023`) or light (`#e4e4e7` / `#f2f2f4` / white), following System/Light/Dark |
-| Eclipse | Deep black surfaces for OLED displays; plain white in light mode |
+| Serein | House neutral greys: dark (`#0e0e10` / `#141416` / `#18181b` / `#202023`) or light (`#e4e4e7` / `#f2f2f4` / `#fcfcfc`), following System/Light/Dark |
+| Eclipse | Deep black surfaces for OLED displays; light (`#f4f4f6` / `#f8f8fa` / `#fcfcfc`) |
 | Slate | Blue-grey surfaces: dark (`#1b1f2a` / `#262b38` / `#2c3140`) or light (`#d5dbe6` / `#e6eaf1` / `#f4f6fa`) |
 | Nightfall, Ember, Verdant, Afterglow | Gradient backdrop under translucent surfaces: a deep one under black coats, or a pastel one under white coats in light mode |
 
@@ -63,7 +63,7 @@ window/menu radius, softer than the 4px/8px pair the layout started from.
 
 ## Typography
 
-Inter (Regular, Medium, SemiBold; SIL OFL 1.1) leads proportional text; egui's default faces and
+Inter (Regular, Medium, SemiBold, and Light for the `light_text` tweak; SIL OFL 1.1) leads proportional text; egui's default faces and
 the bundled Noto CJK/Arabic fallbacks follow in every family. egui has no synthetic bold, so
 `design::semibold`/`design::medium` select the heavier families for author names, headings,
 channel names and uppercase 12px eyebrows. Body is 15px, small 12px. Until `fonts::install`
@@ -125,7 +125,9 @@ only while such a palette is active.
   controls. A thin notice strip appears only for loading/stale/archive/history states.
 - Split chat: from 760px of body width, a thread or forum post opens in a right column beside its
   parent, and a voice channel's text chat beside its stage. The column starts at 42% of the body
-  (352–480px) and resizes, with its own header (glyph, name, `⋯`, close). One conversation is active at a time; the
+  (352–480px) and resizes, with its own header (glyph, name, `⋯`, close). A dragged width is remembered on
+  this device, separately for threads and voice chat; a narrow window only limits it, and Reset layout
+  clears it. One conversation is active at a time; the
   other column renders its parked window, and a press in it activates it in place. A forum post adds
   a React to Post / Follow bar under its opening message. Closing returns to the parent, and Open in
   Full View gives the thread the whole body. Narrower bodies show one conversation as before.

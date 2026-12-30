@@ -723,7 +723,7 @@ pub(super) fn confirm_external_link(
 	opening: &mut Option<String>,
 	confirm_links: bool,
 ) {
-	confirm_external_link_noting(ctx, opening, confirm_links, false);
+	confirm_external_link_noting(ctx, opening, confirm_links, false, false);
 }
 
 /// Like [`confirm_external_link`]; `truncated` always asks first and says that only the start
@@ -733,6 +733,7 @@ pub(super) fn confirm_external_link_noting(
 	opening: &mut Option<String>,
 	confirm_links: bool,
 	truncated: bool,
+	message_preview: bool,
 ) {
 	let Some(target) = opening.as_deref().and_then(external_url) else {
 		*opening = None;
@@ -757,7 +758,8 @@ pub(super) fn confirm_external_link_noting(
 				})
 			})
 	});
-	if !truncated && (!confirm_links || discord) {
+	let mandatory = truncated || message_preview;
+	if !mandatory && (!confirm_links || discord) {
 		ctx.open_url(egui::OpenUrl::new_tab(target));
 		*opening = None;
 		return;
@@ -792,8 +794,8 @@ pub(super) fn confirm_external_link_noting(
 							.selectable(true),
 					);
 				});
-			// A shortened text always asks, so there is nothing to turn off here.
-			if !truncated {
+			// Mandatory confirmations cannot be disabled.
+			if !mandatory {
 				ui.add_space(12.0);
 				crate::design::check_label(
 					ui,
@@ -823,7 +825,7 @@ pub(super) fn confirm_external_link_noting(
 		if let Some(url) = external_url(&target) {
 			ctx.open_url(egui::OpenUrl::new_tab(url));
 		}
-		if never && !truncated {
+		if never && !mandatory {
 			ctx.data_mut(|data| data.insert_temp(never_ask_id(), true));
 		}
 	}
@@ -950,6 +952,141 @@ fn escape_bare_quotes(input: &str) -> std::borrow::Cow<'_, str> {
 			std::borrow::Cow::Owned(out)
 		}
 		None => std::borrow::Cow::Borrowed(input),
+	}
+}
+
+/// Text that can carry bold normalization, tagged with its enclosing link/image label.
+struct TextRange {
+	range: std::ops::Range<usize>,
+	/// Start of the enclosing link/image label, or `None` for prose.
+	context: Option<usize>,
+}
+
+/// CommonMark punctuation includes Unicode punctuation (P* categories), not just ASCII.
+fn is_punctuation(c: char) -> bool {
+	use unicode_general_category::GeneralCategory;
+	c.is_ascii_punctuation()
+		|| matches!(
+			unicode_general_category::get_general_category(c),
+			GeneralCategory::ConnectorPunctuation
+				| GeneralCategory::DashPunctuation
+				| GeneralCategory::OpenPunctuation
+				| GeneralCategory::ClosePunctuation
+				| GeneralCategory::InitialPunctuation
+				| GeneralCategory::FinalPunctuation
+				| GeneralCategory::OtherPunctuation
+		)
+}
+
+/// Move trailing horizontal whitespace outside a Discord bold span before CommonMark parses it.
+fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
+	if !input.contains(" **") && !input.contains("\t**") {
+		return input.into();
+	}
+	let mut delimiters = input.match_indices("**");
+	let Some(first) = delimiters.next() else {
+		return input.into();
+	};
+	let Some(protected) = protect_url_markup(input) else {
+		return input.into();
+	};
+	// Link labels emit text events, while URLs, reference definitions and code do not.
+	let mut text: Vec<TextRange> = Vec::new();
+	let mut implicit_reference_end = 0;
+	let mut label_stack: Vec<usize> = Vec::new();
+	let mut fenced = false;
+	for (count, (event, range)) in Parser::new_ext(&protected, Options::ENABLE_STRIKETHROUGH)
+		.into_offset_iter()
+		.enumerate()
+	{
+		if count >= MAX_EVENTS {
+			return input.into();
+		}
+		match event {
+			Event::Start(Tag::Link { link_type, .. } | Tag::Image { link_type, .. }) => {
+				label_stack.push(range.end);
+				if matches!(link_type, LinkType::Shortcut | LinkType::Collapsed) {
+					// In shorthand references the label doubles as the lookup key.
+					implicit_reference_end = implicit_reference_end.max(range.end);
+				}
+			}
+			Event::End(TagEnd::Link | TagEnd::Image) => {
+				label_stack.pop();
+			}
+			Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => fenced = true,
+			Event::End(TagEnd::CodeBlock) => fenced = false,
+			Event::Text(_) if !fenced && range.start >= implicit_reference_end => {
+				let context = label_stack.last().copied();
+				if let Some(previous) = text.last_mut()
+					&& previous.range.end == range.start
+					&& previous.context == context
+				{
+					previous.range.end = range.end;
+				} else {
+					text.push(TextRange { range, context });
+				}
+			}
+			_ => {}
+		}
+	}
+	let mut text = text.into_iter().peekable();
+	let mut opener = None;
+	let mut copied = 0;
+	let mut output = String::new();
+	for (at, _) in std::iter::once(first).chain(delimiters) {
+		let before = input[..at].chars().next_back();
+		let after = input[at + 2..].chars().next();
+		if before == Some('*') || after == Some('*') || escaped(input, at) {
+			continue;
+		}
+		while text.peek().is_some_and(|entry| entry.range.end <= at) {
+			text.next();
+		}
+		let context = text
+			.peek()
+			.filter(|entry| entry.range.contains(&at) && at + 2 <= entry.range.end)
+			.map(|entry| entry.context);
+		if context.is_none() || &protected[at..at + 2] != "**" {
+			continue;
+		}
+		let Some(context) = context else {
+			continue;
+		};
+		if let Some((start, opener_context)) = opener.take()
+			&& context == opener_context
+		{
+			let content: &str = &input[start..at];
+			if !content.contains(['\n', '\r'])
+				&& (before.is_some_and(|c| !c.is_whitespace())
+					|| after.is_none_or(|c| c.is_whitespace() || is_punctuation(c)))
+			{
+				let trimmed = content.trim_end_matches([' ', '\t']);
+				let mut ends = trimmed.chars().rev();
+				let joins_run =
+					ends.next() == Some('*') && ends.next().is_none_or(char::is_whitespace);
+				if !trimmed.is_empty() && trimmed.len() < content.len() && !joins_run {
+					output.push_str(&input[copied..start + trimmed.len()]);
+					if escaped(input, start + trimmed.len()) {
+						output.push('\\');
+					}
+					output.push_str("**");
+					output.push_str(&content[trimmed.len()..]);
+					copied = at + 2;
+				}
+				continue;
+			}
+		}
+		if before.is_none_or(|c| c.is_whitespace() || is_punctuation(c))
+			&& after.is_some_and(|c| !c.is_whitespace())
+		{
+			opener = Some((at + 2, context));
+		}
+	}
+	if copied == 0 {
+		input.into()
+	} else {
+		output.push_str(&input[copied..]);
+		output.into()
 	}
 }
 
@@ -1122,6 +1259,7 @@ impl Formatted {
 		// the closing fence on its own line. Only inserted newlines differ from the source.
 		let normalized = normalize_fences(&source[..end]);
 		let normalized = escape_bare_quotes(&normalized);
+		let normalized = normalize_bold_whitespace(&normalized);
 		let input: &str = &normalized;
 		let mut output = Self {
 			spans: Vec::new(),
@@ -1838,7 +1976,40 @@ impl Formatted {
 		surface: &mut crate::select::Surface,
 		card_surface: crate::design::MessageCardSurface,
 	) {
-		self.show_search(
+		self.show_references_indented(
+			ui,
+			opening,
+			users,
+			source,
+			profile,
+			references,
+			media,
+			surface,
+			card_surface,
+			0.0,
+		);
+	}
+	/// [`Self::show_references`] with a hanging indent for wrapped rows.
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn show_references_indented(
+		&self,
+		ui: &mut egui::Ui,
+		opening: &mut Option<String>,
+		users: &[model::User],
+		source: Option<&crate::mentions::MentionSource<'_>>,
+		profile: &mut crate::profiles::ProfileSession,
+		references: (
+			&[model::Channel],
+			&mut Option<Id>,
+			&[model::Guild],
+			&[model::permissions::Role],
+		),
+		media: (&mut crate::avatars::Avatars, bool, &mut u32),
+		surface: &mut crate::select::Surface,
+		card_surface: crate::design::MessageCardSurface,
+		wrap_indent: f32,
+	) {
+		self.show_search_indented(
 			ui,
 			opening,
 			users,
@@ -1849,6 +2020,7 @@ impl Formatted {
 			surface,
 			"",
 			card_surface,
+			wrap_indent,
 		);
 	}
 	#[allow(clippy::too_many_arguments)]
@@ -1870,6 +2042,42 @@ impl Formatted {
 		query: &str,
 		card_surface: crate::design::MessageCardSurface,
 	) {
+		self.show_search_indented(
+			ui,
+			opening,
+			users,
+			source,
+			profile,
+			references,
+			media,
+			surface,
+			query,
+			card_surface,
+			0.0,
+		);
+	}
+	/// [`Self::show_search`] with a hanging indent for wrapped rows, for a pending
+	/// compact row whose author header already sits on the body's first line.
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn show_search_indented(
+		&self,
+		ui: &mut egui::Ui,
+		opening: &mut Option<String>,
+		users: &[model::User],
+		source: Option<&crate::mentions::MentionSource<'_>>,
+		profile: &mut crate::profiles::ProfileSession,
+		references: (
+			&[model::Channel],
+			&mut Option<Id>,
+			&[model::Guild],
+			&[model::permissions::Role],
+		),
+		media: (&mut crate::avatars::Avatars, bool, &mut u32),
+		surface: &mut crate::select::Surface,
+		query: &str,
+		card_surface: crate::design::MessageCardSurface,
+		wrap_indent: f32,
+	) {
 		self.show_body(
 			ui,
 			opening,
@@ -1882,6 +2090,7 @@ impl Formatted {
 			query,
 			card_surface,
 			None,
+			wrap_indent,
 		);
 	}
 
@@ -1904,6 +2113,7 @@ impl Formatted {
 		query: &str,
 		card_surface: crate::design::MessageCardSurface,
 		edited: Option<EditMarker>,
+		wrap_indent: f32,
 	) {
 		let (channels, channel, guilds, roles) = references;
 		let (images, demo, revealed) = media;
@@ -1938,7 +2148,7 @@ impl Formatted {
 			line,
 			card_surface,
 		};
-		self.show_run(ui, &self.spans, &mut render, false, edited);
+		self.show_run(ui, &self.spans, &mut render, false, edited, wrap_indent);
 	}
 	/// One wrapped paragraph flow. `quoted` marks the nested run inside a quote rail, where
 	/// another rail would repeat the indent instead of ending it.
@@ -1949,14 +2159,32 @@ impl Formatted {
 		render: &mut Render<'_>,
 		quoted: bool,
 		edited: Option<EditMarker>,
+		indent: f32,
 	) {
+		// `indent` is the compact header's first-row width only: the body
+		// was rebased to the row origin, so wrapped rows naturally start
+		// at that origin (weakly under avatar/name) with no wrap_indent.
 		let line = render.line;
+		// Only the first inline run of the flow sits beside a compact header, so only
+		// its wrapped rows fall back under it; later paragraphs start at the row edge.
+		let mut indent = indent;
 		ui.allocate_ui_with_layout(
 			egui::vec2(ui.available_width(), 0.0),
 			egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
 			|ui| {
 				ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
 				ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+				// Reserve the compact header's first-row width before the first
+				// content widget of any kind (text, mention, channel, spoiler,
+				// forwarded label handled by caller): without it those draw at
+				// the row origin under the author name.
+				let mut spacer_taken = false;
+				let take_spacer = |ui: &mut egui::Ui, taken: &mut bool, indent: f32| {
+					if !*taken && indent > 0.0 {
+						ui.allocate_space(egui::vec2(indent, 0.0));
+						*taken = true;
+					}
+				};
 				let reserve = |ui: &mut egui::Ui| {
 					// A zero-width allocation never intersects egui's current row, so egui
 					// restarts the row at the reservation's height. On a taller row (a heading)
@@ -1969,6 +2197,12 @@ impl Formatted {
 				};
 				let mut start = 0;
 				let mut edited = edited;
+				// First inline run sits beside a compact header that was rebased to the
+				// row origin: reserve that header's width on the first row so text
+				// starts after the name (and wraps below it on a long name via Label's
+				// first-row indentation). Quote/code branches end the row themselves
+				// and must not get this blank first row, so it is taken lazily.
+				let first_row_spacer = indent;
 				// A formatted LTR paragraph is classified once, rather than rescanning
 				// its remaining suffix for every inline style or action.
 				let mut ltr_until = 0;
@@ -1995,41 +2229,68 @@ impl Formatted {
 							};
 							// Keep the full block height before an emoji's zero-width reservation
 							// or a wrapped label can reset this horizontal flow's current row.
+							// Beside a compact header the quote drops below the name, like
+							// Discord, instead of starting on the header line. end_row()
+							// resets the cursor to the row's left edge, so indent via a
+							// child offset from that edge instead of add_space before it.
+							// Narrow fallback like the inline path: if the offset would
+							// leave a sliver for rail+gap+text, drop it and start at the edge.
+							let block_indent = 0.0f32;
+							if !spacer_taken && first_row_spacer > 0.0 {
+								// Reserve the header's height: the wrapping flow's first
+								// row is empty here, so end_row alone would put the
+								// quote on the header line over the name. `line` is the
+								// artwork height only; fall back to the body row height.
+								let height = line.unwrap_or_else(|| {
+									ui.text_style_height(&egui::TextStyle::Body)
+								});
+								ui.allocate_space(egui::vec2(0.0, height));
+								spacer_taken = true;
+							}
 							ui.end_row();
 							let colors = crate::design::palette(ui);
-							let width = ui.max_rect().width();
-							ui.allocate_ui_with_layout(
-								egui::vec2(width, 0.0),
-								egui::Layout::top_down(egui::Align::Min),
-								|ui| {
-									ui.set_width(width);
-									let block = egui::Frame::new()
-										.inner_margin(egui::Margin {
-											left: QUOTE_RAIL + QUOTE_GAP,
-											right: 0,
-											top: 2,
-											bottom: 2,
-										})
-										.show(ui, |ui| {
-											self.show_run(
-												ui,
-												quoted_spans,
-												render,
-												true,
-												quote_marker,
-											);
-										});
-									let rect = block.response.rect;
-									ui.painter().rect_filled(
-										egui::Rect::from_min_size(
-											rect.left_top(),
-											egui::vec2(f32::from(QUOTE_RAIL), rect.height()),
-										),
-										2.0,
-										colors.selected,
-									);
-								},
+							let max = ui.max_rect();
+							let rect = egui::Rect::from_min_max(
+								egui::pos2(max.left() + block_indent, ui.cursor().top()),
+								max.right_bottom(),
 							);
+							let mut quote_ui = ui.new_child(
+								egui::UiBuilder::new()
+									.max_rect(rect)
+									.layout(egui::Layout::top_down(egui::Align::Min)),
+							);
+							{
+								let ui = &mut quote_ui;
+								let width = ui.available_width();
+								ui.set_width(width);
+								let block = egui::Frame::new()
+									.inner_margin(egui::Margin {
+										left: QUOTE_RAIL + QUOTE_GAP,
+										right: 0,
+										top: 2,
+										bottom: 2,
+									})
+									.show(ui, |ui| {
+										self.show_run(
+											ui,
+											quoted_spans,
+											render,
+											true,
+											quote_marker,
+											0.0,
+										);
+									});
+								let rect = block.response.rect;
+								ui.painter().rect_filled(
+									egui::Rect::from_min_size(
+										rect.left_top(),
+										egui::vec2(f32::from(QUOTE_RAIL), rect.height()),
+									),
+									2.0,
+									colors.selected,
+								);
+							}
+							ui.advance_cursor_after_rect(quote_ui.min_rect());
 							ui.end_row();
 						}
 						start += count;
@@ -2047,6 +2308,7 @@ impl Formatted {
 							.count();
 						let paragraph = &spans[start..start + count];
 						if uses_rtl_layout(paragraph, *render.revealed) {
+							take_spacer(ui, &mut spacer_taken, first_row_spacer);
 							reserve(ui);
 							self.show_rtl(ui, paragraph, render);
 							start += count;
@@ -2085,6 +2347,7 @@ impl Formatted {
 								.clamp(row * 0.5, ui.max_rect().width().max(row * 0.5)),
 							measured.y.max(row),
 						);
+						take_spacer(ui, &mut spacer_taken, first_row_spacer);
 						// Occupy the message's row height; the block itself is text height.
 						let (slot, response) = ui.allocate_exact_size(
 							egui::vec2(size.x, size.y.max(render.line.unwrap_or(0.0))),
@@ -2118,6 +2381,7 @@ impl Formatted {
 						continue;
 					}
 					if let Some(id) = spans[start].1.channel {
+						take_spacer(ui, &mut spacer_taken, first_row_spacer);
 						reserve(ui);
 						if let Some(pill) =
 							crate::channel_pill::Pill::channel(id, render.channels, render.source)
@@ -2158,6 +2422,7 @@ impl Formatted {
 						continue;
 					}
 					if let Some(id) = spans[start].1.game {
+						take_spacer(ui, &mut spacer_taken, first_row_spacer);
 						reserve(ui);
 						let catalog = render.source.map(|s| &s.state.game_mentions);
 						let label = game_label(catalog, id);
@@ -2184,6 +2449,7 @@ impl Formatted {
 						continue;
 					}
 					if let Some(id) = spans[start].1.mention {
+						take_spacer(ui, &mut spacer_taken, first_row_spacer);
 						reserve(ui);
 						let (color, background) = user_mention_colors(ui, render.source, id);
 						let user = crate::mentions::find_user(id, render.users, render.source);
@@ -2228,6 +2494,7 @@ impl Formatted {
 						continue;
 					}
 					if spans[start].1.role.is_some() || spans[start].1.mass_mention {
+						take_spacer(ui, &mut spacer_taken, first_row_spacer);
 						reserve(ui);
 						let style = spans[start].1;
 						let role = style
@@ -2268,14 +2535,48 @@ impl Formatted {
 						// Fenced code is a block element inside this wrapping horizontal flow.
 						// Explicit row boundaries make egui reserve its full painted height,
 						// rather than placing the following paragraph back on the same row.
+						// Beside a compact header the block drops below the name, like a quote,
+						// instead of starting on the header line under the header text.
+						// end_row() resets the cursor to the row's left edge, so the indent
+						// is a child offset from that edge, not space added before it.
+						let block_indent = 0.0f32;
+						indent = 0.0;
+						if !spacer_taken && first_row_spacer > 0.0 {
+							let height = line
+								.unwrap_or_else(|| ui.text_style_height(&egui::TextStyle::Body));
+							ui.allocate_space(egui::vec2(0.0, height));
+							spacer_taken = true;
+						}
 						ui.end_row();
-						let code_rect = Self::show_code_block(
-							ui,
-							&self.blocks[usize::from(block)],
-							block,
-							render.surface,
-							render.card_surface,
-						);
+						let code_rect = if block_indent > 0.0 {
+							let top = ui.cursor().top();
+							let rect = egui::Rect::from_min_max(
+								egui::pos2(ui.max_rect().left() + block_indent, top),
+								ui.max_rect().right_bottom(),
+							);
+							let mut child = ui.new_child(
+								egui::UiBuilder::new()
+									.max_rect(rect)
+									.layout(egui::Layout::top_down(egui::Align::Min)),
+							);
+							let rect = Self::show_code_block(
+								&mut child,
+								&self.blocks[usize::from(block)],
+								block,
+								render.surface,
+								render.card_surface,
+							);
+							ui.advance_cursor_after_rect(child.min_rect());
+							rect
+						} else {
+							Self::show_code_block(
+								ui,
+								&self.blocks[usize::from(block)],
+								block,
+								render.surface,
+								render.card_surface,
+							)
+						};
 						ui.end_row();
 						render.surface.exclude(code_rect);
 						start += count;
@@ -2336,6 +2637,7 @@ impl Formatted {
 					} else {
 						spans
 					};
+					take_spacer(ui, &mut spacer_taken, first_row_spacer);
 					reserve(ui);
 					if let Some(index) = target {
 						let url = &self.links[index];
@@ -2612,7 +2914,8 @@ impl Formatted {
 		struct Object {
 			text: String,
 			custom: Option<Id>,
-			image: Option<egui::Image<'static>>,
+			/// Twemoji cell, resolved only for a visible slot.
+			cell: Option<usize>,
 			fallback: Option<std::sync::Arc<egui::epaint::Galley>>,
 			spoiler: Option<u8>,
 		}
@@ -2621,7 +2924,6 @@ impl Formatted {
 		let mut objects = Vec::new();
 		let mut inputs = Vec::new();
 		let size = crate::emoji::inline_size(ui);
-		let mut atlas = None;
 		let mut hidden = None;
 		for (text, style) in spans {
 			if let Some(region) = style.spoiler
@@ -2646,7 +2948,7 @@ impl Formatted {
 				objects.push(Object {
 					text: label.clone(),
 					custom: None,
-					image: None,
+					cell: None,
 					fallback: None,
 					spoiler: Some(region),
 				});
@@ -2744,7 +3046,7 @@ impl Formatted {
 				objects.push(Object {
 					text: label,
 					custom: None,
-					image: None,
+					cell: None,
 					fallback: Some(galley),
 					spoiler: None,
 				});
@@ -2805,11 +3107,7 @@ impl Formatted {
 					objects.push(Object {
 						text: cluster.into(),
 						custom: custom.map(|(id, _)| id),
-						image: cell.and_then(|cell| {
-							atlas
-								.get_or_insert_with(|| crate::emoji::atlas(ui.ctx()))
-								.map(|atlas| crate::emoji::image_cell(atlas, cluster, cell, size))
-						}),
+						cell,
 						fallback,
 						spoiler: None,
 					});
@@ -2871,7 +3169,7 @@ impl Formatted {
 					}
 				} else {
 					let image = object.custom.map_or_else(
-						|| object.image.clone(),
+						|| crate::emoji::image_cell(ui.ctx(), &object.text, object.cell?, size),
 						|id| render.images.custom_image(ui.ctx(), id, size, render.demo),
 					);
 					artwork.push(crate::select::Artwork {
@@ -3047,7 +3345,6 @@ impl Formatted {
 		}
 		let size = crate::emoji::inline_size(ui);
 		let link = url.is_some();
-		let mut atlas = None;
 		let body = egui::TextStyle::Body.resolve(ui.style());
 		let mut job = LayoutJob::default();
 		let source: String = spans.iter().map(|(text, _)| text.as_str()).collect();
@@ -3287,11 +3584,7 @@ impl Formatted {
 							{
 								return Some(image.alt_text(&inline.text));
 							}
-							atlas
-								.get_or_insert_with(|| crate::emoji::atlas(ui.ctx()))
-								.map(|atlas| {
-									crate::emoji::image_cell(atlas, &inline.text, cell, size)
-								})
+							crate::emoji::image_cell(ui.ctx(), &inline.text, cell, size)
 						})
 					}),
 			};
@@ -3536,14 +3829,50 @@ impl Formatted {
 		roles: &[model::permissions::Role],
 		channels: &[model::Channel],
 	) -> Vec<PreviewEmoji> {
+		self.append_bounded_preview(job, ui, users, source, roles, channels, false)
+	}
+
+	/// Read-only chat-styled preview: use normal message text formatting
+	/// while preserving the existing bounded, inert preview parser.
+	pub(crate) fn append_chat_preview(
+		&self,
+		job: &mut LayoutJob,
+		ui: &egui::Ui,
+		users: &[model::User],
+		source: Option<&crate::mentions::MentionSource<'_>>,
+		roles: &[model::permissions::Role],
+		channels: &[model::Channel],
+	) -> Vec<PreviewEmoji> {
+		self.append_bounded_preview(job, ui, users, source, roles, channels, true)
+	}
+
+	#[allow(clippy::too_many_arguments)]
+	fn append_bounded_preview(
+		&self,
+		job: &mut LayoutJob,
+		ui: &egui::Ui,
+		users: &[model::User],
+		source: Option<&crate::mentions::MentionSource<'_>>,
+		roles: &[model::permissions::Role],
+		channels: &[model::Channel],
+		chat_style: bool,
+	) -> Vec<PreviewEmoji> {
 		let colors = crate::design::palette(ui);
 		let muted = TextFormat {
-			font_id: FontId::proportional(PREVIEW_TEXT_SIZE),
+			font_id: if chat_style {
+				egui::TextStyle::Body.resolve(ui.style())
+			} else {
+				FontId::proportional(PREVIEW_TEXT_SIZE)
+			},
 			color: colors.muted,
 			..Default::default()
 		};
 		let pill = TextFormat {
-			font_id: FontId::proportional(PREVIEW_TEXT_SIZE),
+			font_id: if chat_style {
+				egui::TextStyle::Body.resolve(ui.style())
+			} else {
+				FontId::proportional(PREVIEW_TEXT_SIZE)
+			},
 			color: colors.mention_text,
 			background: colors.mention_bg,
 			background_corner_radius: INLINE_PLATE_RADIUS,
@@ -3641,14 +3970,27 @@ impl Formatted {
 			} else {
 				let normalized: String = text
 					.chars()
-					.map(|c| if matches!(c, '\n' | '\r') { ' ' } else { c })
+					.map(|c| {
+						if !chat_style && matches!(c, '\n' | '\r') {
+							' '
+						} else {
+							c
+						}
+					})
 					.collect();
 				let display = if !style.code {
 					Self::clean_custom_emojis(&normalized)
 				} else {
 					normalized
 				};
-				(display, muted.clone())
+				(
+					display,
+					if chat_style {
+						Self::format(ui, style)
+					} else {
+						muted.clone()
+					},
+				)
 			};
 			let mut cut_end = 0;
 			let mut taken_chars = 0;
@@ -3791,7 +4133,6 @@ impl Formatted {
 			.iter()
 			.filter(|emoji| matches!(emoji.image, PreviewImage::Emoji(_)))
 			.collect();
-		let atlas = crate::emoji::atlas(ui.ctx());
 		let mut next = 0;
 		for placed in &galley.rows {
 			for glyph in &placed.glyphs {
@@ -3810,11 +4151,12 @@ impl Formatted {
 					rect.center(),
 					egui::Vec2::splat(PREVIEW_EMOJI_SIZE),
 				);
-				if let PreviewImage::Emoji(cell) = emoji.image
-					&& let Some(atlas) = atlas
+				if ui.is_rect_visible(rect)
+					&& let PreviewImage::Emoji(cell) = emoji.image
+					&& let Some(image) =
+						crate::emoji::image_cell(ui.ctx(), &emoji.text, cell, PREVIEW_EMOJI_SIZE)
 				{
-					crate::emoji::image_cell(atlas, &emoji.text, cell, PREVIEW_EMOJI_SIZE)
-						.paint_at(ui, rect);
+					image.paint_at(ui, rect);
 				}
 				next += 1;
 			}
@@ -3970,6 +4312,7 @@ mod tests {
 							"",
 							crate::design::MessageCardSurface::Conversation,
 							Some(super::EditMarker(Some(0))),
+							0.0,
 						);
 						surface.finish(ui);
 					},
@@ -6865,6 +7208,75 @@ mod tests {
 	}
 	#[test]
 	fn bounded_formatting_and_inert_external_content() {
+		let spaced = Formatted::parse("**100% ** and `**code **`");
+		assert!(spaced.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		assert!(spaced.spans.iter().any(|(s, f)| s == "**code **" && f.code));
+		let label = Formatted::parse("[**100% **](https://example.com)");
+		assert!(label.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		assert_eq!(label.links, ["https://example.com/"]);
+		let url = Formatted::parse("https://example.com/**path **");
+		assert_eq!(url.links, ["https://example.com/**path"]);
+		let escaped_close = Formatted::parse(r"**a\ **");
+		let strong: String = escaped_close
+			.spans
+			.iter()
+			.filter(|(_, style)| style.strong)
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert_eq!(strong, "a\\");
+		let cross_label = Formatted::parse("[**one](https://a.test) [two **](https://b.test)");
+		assert_eq!(cross_label.links, ["https://a.test/", "https://b.test/"]);
+		let labels: Vec<&str> = cross_label
+			.spans
+			.iter()
+			.filter(|(_, style)| style.link.is_some())
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert_eq!(labels, ["**one", "two **"]);
+		let nested_image =
+			Formatted::parse("[![pic](https://img.test) **one](https://a.test) two **");
+		let nested_labels: Vec<&str> = nested_image
+			.spans
+			.iter()
+			.filter(|(_, style)| style.link.is_some())
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert!(nested_labels.iter().any(|label| label.contains("**one")));
+		for source in ["「**100% **」。", "**100% **。"] {
+			let unicode = Formatted::parse(source);
+			assert!(unicode.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		}
+		let fenced = Formatted::parse("~~~\n**100% **\n~~~");
+		assert_eq!(fenced.blocks.len(), 1);
+		assert_eq!(fenced.blocks[0].code, "**100% **");
+		let carriage = Formatted::parse("**one\r\rtwo **");
+		assert!(carriage.spans.iter().all(|(_, style)| !style.strong));
+		let carriage_text: String = carriage
+			.spans
+			.iter()
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert!(carriage_text.contains("two **"));
+		let standalone = Formatted::parse("**a * **");
+		assert!(standalone.spans.iter().all(|(_, style)| !style.strong));
+		let standalone_text: String = standalone
+			.spans
+			.iter()
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert!(standalone_text.contains("**a * **"));
+		let nested_emphasis = Formatted::parse("**a *b* **");
+		assert!(
+			nested_emphasis
+				.spans
+				.iter()
+				.any(|(text, style)| text == "b" && style.strong && style.italic)
+		);
+		for reference in ["[**100% **]", "[**100% **][]"] {
+			let parsed =
+				Formatted::parse(&format!("{reference}\n\n[**100% **]: https://example.com"));
+			assert_eq!(parsed.links, ["https://example.com/"]);
+		}
 		let parsed = Formatted::parse(
 			"**strong** *em* ~~gone~~ `code`\n> quote\n\n[site](https://example.com/a) ![alt](https://example.com/image) <script>inert</script>",
 		);
@@ -7352,7 +7764,7 @@ mod tests {
 	fn rtl_markdown_links_emoji_and_spoilers_keep_native_actions_and_concealment() {
 		let ctx = egui::Context::default();
 		crate::fonts::install(&ctx);
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let source = "مرحبا [رابط English تجريبي](https://example.com) plain_unlinked 🙂 <:synthetic:90001> ||SECRET_PRIVATE|| نهاية";
 		let parsed = Formatted::parse(source);
 		let opening = std::cell::RefCell::new(None);
@@ -7361,6 +7773,7 @@ mod tests {
 		let mut profile = crate::profiles::ProfileSession::default();
 		let snapshot = std::cell::RefCell::new(Vec::new());
 		let mut clock = 0.0;
+		let hidden = std::cell::Cell::new(true);
 		let mut frame = |events: Vec<egui::Event>| {
 			clock += 0.02;
 			ctx.run_ui(
@@ -7374,6 +7787,9 @@ mod tests {
 					..Default::default()
 				},
 				|ui| {
+					if hidden.get() {
+						ui.set_clip_rect(egui::Rect::NOTHING);
+					}
 					let mut surface = crate::select::Surface::new(ui, "rtl-markdown-actions");
 					parsed.show_search(
 						ui,
@@ -7392,7 +7808,15 @@ mod tests {
 				},
 			)
 		};
+		frame(vec![]).drop_without_applying_deltas();
+		assert_eq!(
+			crate::emoji::loaded_rows(&ctx),
+			0,
+			"a clipped emoji loads no art"
+		);
+		hidden.set(false);
 		let output = frame(vec![]);
+		assert_eq!(crate::emoji::loaded_rows(&ctx), 1);
 		assert!(
 			output.shapes.iter().any(|shape| matches!(&shape.shape,
 			egui::Shape::Text(text) if text.galley.text() == ":synthetic:")),
