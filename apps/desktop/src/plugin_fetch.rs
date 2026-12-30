@@ -539,11 +539,11 @@ mod tests {
 		}
 	}
 
-	/// Delivers results as their requests wake the caller, until none is outstanding.
 	fn run() -> Group {
 		("run".into(), None)
 	}
 
+	/// Delivers results as their requests wake the caller, until none is outstanding.
 	fn drain(
 		fetcher: &mut Fetcher<()>,
 		runtime: &tokio::runtime::Runtime,

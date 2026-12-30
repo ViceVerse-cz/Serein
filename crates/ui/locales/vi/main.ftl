@@ -1202,7 +1202,7 @@ extensions-ui-toolbar-search-themes = Tìm kiếm chủ đề
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Đang thực hiện hành động cuối cùng của bạn
 # Context: web requests
-extensions-ui-web-response-did-not-fit = Không thể chuyển phản hồi web: dữ liệu đầu vào của thao tác, dữ liệu đã lưu và phản hồi không còn vừa chung trong 256 KiB.
+extensions-ui-web-response-did-not-fit = Đã bỏ kết quả: dữ liệu đầu vào của thao tác, dữ liệu đã lưu và phản hồi web không vừa chung trong 256 KiB.
 # Context: web requests
 extensions-ui-result-discarded-access = Đã bỏ kết quả vì cuộc trò chuyện, bản nháp hoặc quyền truy cập đã thay đổi.
 # Context: web requests

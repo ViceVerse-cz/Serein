@@ -1156,7 +1156,7 @@ extensions-ui-toolbar-search-themes = Buscar temas
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Trabajando en tu última acción
 # Context: web requests
-extensions-ui-web-response-did-not-fit = No se pudo entregar la respuesta web: la entrada de la acción, los datos guardados y la respuesta ya no caben juntos en 256 KiB.
+extensions-ui-web-response-did-not-fit = Resultado descartado: la entrada de la acción, los datos guardados y una respuesta web no caben juntos en 256 KiB.
 # Context: web requests
 extensions-ui-result-discarded-access = Resultado descartado porque cambió la conversación, el borrador o el acceso.
 # Context: web requests

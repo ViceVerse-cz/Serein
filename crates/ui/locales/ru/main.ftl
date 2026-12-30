@@ -1188,7 +1188,7 @@ extensions-ui-toolbar-search-themes = Поиск тем
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Выполняется последнее действие
 # Context: web requests
-extensions-ui-web-response-did-not-fit = Не удалось передать веб-ответ: входные данные действия, сохранённые данные и ответ вместе больше не помещаются в 256 КиБ.
+extensions-ui-web-response-did-not-fit = Результат отброшен: входные данные действия, сохранённые данные и веб-ответ вместе не помещаются в 256 КиБ.
 # Context: web requests
 extensions-ui-result-discarded-access = Результат отброшен, потому что изменились беседа, черновик или доступ.
 # Context: web requests

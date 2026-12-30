@@ -1206,7 +1206,7 @@ extensions-ui-toolbar-search-themes = Search themes
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Working on your last action
 # Context: web requests
-extensions-ui-web-response-did-not-fit = The web response could not be delivered: the action's input, stored data and the response no longer fit together in 256 KiB.
+extensions-ui-web-response-did-not-fit = Result discarded: the action's input, stored data and a web response do not fit together in 256 KiB.
 # Context: web requests
 extensions-ui-result-discarded-access = Result discarded because the conversation, draft or access changed.
 # Context: web requests

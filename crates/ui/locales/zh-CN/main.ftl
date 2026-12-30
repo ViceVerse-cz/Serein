@@ -1160,7 +1160,7 @@ extensions-ui-toolbar-search-themes = 搜索主题
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = 正在处理你上次的动作
 # Context: web requests
-extensions-ui-web-response-did-not-fit = 无法传递网络响应：操作的输入、已保存的数据和响应加在一起已无法容纳在 256 KiB 内。
+extensions-ui-web-response-did-not-fit = 结果已丢弃：操作的输入、已保存的数据和网络响应加在一起无法容纳在 256 KiB 内。
 # Context: web requests
 extensions-ui-result-discarded-access = 由于对话、草稿或访问权限已更改，结果已丢弃。
 # Context: web requests

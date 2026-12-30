@@ -425,6 +425,19 @@ impl Bridge {
 			report_access_loss(messaging, waiting);
 		}
 		self.message_events.clear();
+		// Cancelled below without an outcome, so whatever waits for one is told here.
+		let cut_off = self
+			.pending
+			.values()
+			.filter(|pending| !pending.cleanup)
+			.any(|pending| {
+				pending.invocation.as_ref().is_some_and(|(id, input, _)| {
+					input.message_event.is_none()
+						&& input.app_event.is_none()
+						&& input.hook.is_none()
+						&& messaging.extensions.awaits_result(id, &input.action)
+				})
+			});
 		let cancelling = self.pending.values().any(|pending| {
 			pending
 				.invocation
@@ -436,6 +449,9 @@ impl Bridge {
 				host.cancel();
 			}
 			self.pending.retain(|_, pending| pending.cleanup);
+			if cut_off {
+				report_access_loss(messaging, true);
+			}
 		}
 		for entry in &self.installed {
 			if crate::extension_app::uses_app(&entry.manifest.capabilities) {
@@ -1507,6 +1523,16 @@ impl Bridge {
 					}
 					let entry = self.installed.iter().find(|e| e.manifest.id == id).unwrap();
 					let manifest = &entry.manifest;
+					// A response to an earlier click would replay the toggle's old state.
+					if manifest
+						.actions
+						.iter()
+						.any(|action| action.toggle && action.id == invocation.action)
+					{
+						self.fetches.cancel_where(|plugin, (action, _)| {
+							plugin == id && *action == invocation.action
+						});
+					}
 					attach_app_data(
 						&mut invocation,
 						state,
@@ -1662,15 +1688,15 @@ impl Bridge {
 			&& let Some(done) = self.fetches.next()
 		{
 			let (mut invocation, context, from_settings) = done.context;
-			let deleted = self.chosen_message_deleted(&invocation);
+			let deleted = invocation.selected_message_ref.is_some()
+				&& (self.chosen_message_deleted(&invocation)
+					|| !chosen_message_current(state, &invocation));
 			self.request_reported(&invocation);
 			// The copied app data or chosen message must still be what the user can see.
 			if self.disabled.contains(&done.id)
 				|| !context.is_current(state)
 				|| invocation.app.is_some() && !crate::extension_app::available(state)
-				|| invocation.selected_message_ref.is_some()
-					&& (!chosen_message_current(state, &invocation)
-						|| deleted)
+				|| deleted
 				// A settings page shows a response only while the same load still waits for it.
 				|| from_settings.is_some()
 					&& messaging
@@ -1692,7 +1718,11 @@ impl Bridge {
 				{
 					messaging
 						.extensions
-						.report_error(ui::i18n::translate("extensions-ui-result-discarded-access"));
+						.report_error(ui::i18n::translate(if deleted {
+							"extensions-ui-chosen-message-deleted"
+						} else {
+							"extensions-ui-result-discarded-access"
+						}));
 				}
 				continue;
 			}
@@ -2313,15 +2343,18 @@ impl Bridge {
 			// Every request was dropped, so nothing will answer a page or window waiting here.
 			if admitted == 0 {
 				fetching = invocation.fetch_result.is_some() && !awaited;
+				dropped = true;
+				let message = ui::i18n::translate(if deleted {
+					"extensions-ui-chosen-message-deleted"
+				} else {
+					"extensions-ui-web-requests-busy"
+				});
 				if from_settings.is_some() || awaited {
-					dropped = true;
+					messaging.extensions.report_error(message);
+				} else {
 					messaging
 						.extensions
-						.report_error(ui::i18n::translate(if deleted {
-							"extensions-ui-chosen-message-deleted"
-						} else {
-							"extensions-ui-web-requests-busy"
-						}));
+						.notify(ui::design::Level::Warning, message);
 				}
 			}
 		}
@@ -3832,6 +3865,7 @@ mod tests {
 			&mut output,
 			(invocation, context, None),
 		);
+		assert!(!messaging.extensions.awaits_plugin(&id));
 		assert!(bridge.fetches.is_idle());
 		assert!(bridge.fetch_refs.is_empty());
 	}
@@ -3888,5 +3922,28 @@ mod tests {
 		// The current page's own run does start its requests.
 		let current = left.map(|load| load + 1);
 		assert_eq!(run(current), (false, true));
+		// Lost access cancels the page's next run with its app data; the page stops loading.
+		bridge.fetches.cancel_all();
+		let input = Invocation {
+			action: page.clone(),
+			app: Some(Box::default()),
+			..Default::default()
+		};
+		bridge.pending.insert(
+			1,
+			Pending {
+				catalog: false,
+				theme_save: false,
+				generation: state.generation,
+				cleanup: false,
+				reconcile: false,
+				preview: None,
+				invocation: Some((id.clone(), input, ExtensionContext::panel(&state))),
+				tick: None,
+			},
+		);
+		bridge.access_changed(&mut messaging);
+		assert!(bridge.pending.is_empty());
+		assert!(!messaging.extensions.awaits_result(&id, &page));
 	}
 }

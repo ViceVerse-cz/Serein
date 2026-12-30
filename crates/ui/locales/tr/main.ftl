@@ -1153,7 +1153,7 @@ extensions-ui-toolbar-search-themes = Temaları arayın
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Son eyleminiz üzerinde çalışıyorum
 # Context: web requests
-extensions-ui-web-response-did-not-fit = Web yanıtı iletilemedi: Eylemin girdisi, kayıtlı veriler ve yanıt birlikte artık 256 KiB'a sığmıyor.
+extensions-ui-web-response-did-not-fit = Sonuç atıldı: Eylemin girdisi, kayıtlı veriler ve web yanıtı birlikte 256 KiB'a sığmıyor.
 # Context: web requests
 extensions-ui-result-discarded-access = Sohbet, taslak veya erişim değiştiği için sonuç atıldı.
 # Context: web requests

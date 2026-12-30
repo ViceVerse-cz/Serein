@@ -1270,7 +1270,7 @@ Every request gets exactly one result unless, before it is delivered, the plugin
 is disabled, replaced or removed, the account or the user's access changes, the
 conversation or draft the action ran on changes, the chosen message is deleted (in
 any channel; an edit does not count), the
-user leaves the settings page that asked, or 16 immediate `cancelled` answers are
+user leaves the settings page that asked or clicks the asking `toggle` action again, or 16 immediate `cancelled` answers are
 already waiting. Then the result is discarded and the action does not run; a result
 window or settings page that was waiting says so. Access changes are broad: a
 permission change, a channel or thread created, changed or removed in any server, or

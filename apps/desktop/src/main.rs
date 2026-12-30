@@ -6409,6 +6409,7 @@ impl Desktop {
 			if let Some(&(channel, _)) = deleted_replies.first() {
 				full_window = true;
 				let ids: Vec<_> = deleted_replies.into_iter().map(|(_, id)| id).collect();
+				self.extensions.messages_deleted(channel, &ids);
 				self.messaging.messages_deleted(ctx, channel, &ids);
 				self.delete_cached_ids(channel, ids);
 			}

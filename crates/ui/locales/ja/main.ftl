@@ -1096,7 +1096,7 @@ extensions-ui-toolbar-search-themes = テーマを検索する
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = 最後のアクションに取り組んでいます
 # Context: web requests
-extensions-ui-web-response-did-not-fit = ウェブの応答を渡せませんでした。操作の入力、保存データ、応答を合わせると 256 KiB に収まらなくなりました。
+extensions-ui-web-response-did-not-fit = 結果を破棄しました。操作の入力、保存データ、ウェブの応答を合わせると 256 KiB に収まりません。
 # Context: web requests
 extensions-ui-result-discarded-access = 会話、下書き、またはアクセス権が変わったため、結果を破棄しました。
 # Context: web requests

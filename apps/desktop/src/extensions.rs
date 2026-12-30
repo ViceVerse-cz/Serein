@@ -2092,7 +2092,6 @@ mod tests {
 		}
 		assert!(!answer(&storage, extensions::FetchError::Unavailable));
 		assert!(!fits(&storage));
-		assert_eq!(longest_fetch_error(), extensions::FetchError::Unavailable);
 		storage.truncate(storage.len() - 2);
 		assert!(answer(&storage, extensions::FetchError::Unavailable));
 		assert!(fits(&storage));

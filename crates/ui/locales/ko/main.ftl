@@ -1124,7 +1124,7 @@ extensions-ui-toolbar-search-themes = 테마 검색
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = 마지막 작업 처리 중
 # Context: web requests
-extensions-ui-web-response-did-not-fit = 웹 응답을 전달할 수 없습니다. 작업 입력, 저장된 데이터, 응답을 합치면 더 이상 256 KiB 안에 들어가지 않습니다.
+extensions-ui-web-response-did-not-fit = 결과를 버렸습니다. 작업 입력, 저장된 데이터, 웹 응답을 합치면 256 KiB 안에 들어가지 않습니다.
 # Context: web requests
 extensions-ui-result-discarded-access = 대화, 초안 또는 접근 권한이 바뀌어 결과를 버렸습니다.
 # Context: web requests
