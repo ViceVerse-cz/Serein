@@ -2012,7 +2012,16 @@ impl ExtensionUi {
 			return;
 		}
 		if load.is_some() || clicked || self.awaits_result(&id, &key) {
+			// The page's own late answer must not make a newer click in it lose its result.
+			let newer = window
+				.and_then(|result| result.clicked.clone())
+				.filter(|newer| *newer != key);
 			self.present_output(id, invocation, context, output, state);
+			if let Some(result) = &mut self.result
+				&& newer.is_some()
+			{
+				result.clicked = newer;
+			}
 			return;
 		}
 		// A later answer of a run already waiting takes its place without telling the user again.
@@ -5621,6 +5630,7 @@ mod tests {
 			..Default::default()
 		};
 		let context = ExtensionContext::panel(&state);
+		let again = context.clone();
 		let output = |text: &str| Output {
 			panel: vec![Element::Heading { text: text.into() }],
 			..Default::default()
@@ -5673,6 +5683,31 @@ mod tests {
 		assert!(shop.result.is_none());
 		shop.release_held(false, &state);
 		assert_eq!(shown(&shop).as_deref(), Some("First"));
+		// On a settings page, the page's late answer and a newer click's answer both show.
+		let page = |action: &str| Invocation {
+			action: action.into(),
+			..Default::default()
+		};
+		shop.settings_view = Some(SettingsView {
+			id: id(),
+			page: Some("page".into()),
+			loading: false,
+			load: 5,
+			failed: false,
+		});
+		shop.present_output(id(), page("page"), again.clone(), output("Loading"), &state);
+		shop.result.as_mut().unwrap().clicked = Some(RunKey::new(&page("click"), Some(5)));
+		shop.present_response(
+			id(),
+			page("page"),
+			again.clone(),
+			output("Page"),
+			Some(5),
+			&state,
+		);
+		assert_eq!(shown(&shop).as_deref(), Some("Page"));
+		shop.present_response(id(), page("click"), again, output("Click"), Some(5), &state);
+		assert_eq!(shown(&shop).as_deref(), Some("Click"));
 	}
 
 	/// The composer renders before the bridge clears statuses, so the UI checks the context.

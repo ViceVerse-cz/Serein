@@ -1280,7 +1280,8 @@ permission change, a channel or thread created, changed or removed in any server
 a brief disconnect discards every plugin's outstanding requests, and the app shows a
 notice when no window was waiting. A result that arrives while another plugin window
 or Settings is open waits and opens when they close; past four, the oldest is lost; a
-settings page shows only its latest run. The second run also needs the
+settings page shows only its latest run. A response's panel replaces the one shown,
+including text typed into it, so avoid inputs in a waiting panel. The second run also needs the
 original input plus freshly loaded storage to fit in 256 KiB beside the result.
 When the first run's input and the storage in place after it, newly saved or already
 there, would leave no room for even an error answer, its whole result is discarded:

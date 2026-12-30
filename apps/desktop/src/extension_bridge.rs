@@ -792,6 +792,10 @@ impl Bridge {
 		self.fetches.cancel_where(|id, run| {
 			run.load.is_some() && messaging.extensions.settings_load(id) != run.load
 		});
+		if self.fetches.is_idle() {
+			// Cancelled requests never report back, so an idle fetcher owes nothing.
+			self.fetch_refs.clear();
+		}
 		if self.host.is_none() {
 			let root = if demo {
 				Some(std::env::temp_dir().join("serein-extension-demo"))

@@ -1160,7 +1160,7 @@ extensions-ui-web-response-did-not-fit = Ergebnis verworfen: Die Eingabe der Akt
 # Context: web requests
 extensions-ui-result-discarded-access = Ergebnis verworfen, weil sich Unterhaltung, Entwurf oder Zugriff geändert haben.
 # Context: web requests
-extensions-ui-web-requests-busy = Zu viele Webanfragen warten. Versuchen Sie es gleich noch einmal.
+extensions-ui-web-requests-busy = Zu viele Webanfragen warten. Versuche es gleich noch einmal.
 # Context: web requests
 extensions-ui-chosen-message-deleted = Ergebnis verworfen, weil die Nachricht gelöscht wurde.
 # Context: web requests
