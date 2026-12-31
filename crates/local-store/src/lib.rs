@@ -686,13 +686,6 @@ impl LocalStore {
 		transaction.execute_batch("CREATE TABLE IF NOT EXISTS app_preferences(
             singleton INTEGER PRIMARY KEY CHECK(singleton=1),
             value TEXT NOT NULL CHECK(typeof(value)='text' AND length(CAST(value AS BLOB))<=16384));")?;
-		transaction.execute_batch(
-			"CREATE TABLE IF NOT EXISTS va_scaling(
-            singleton INTEGER PRIMARY KEY CHECK(singleton=1),
-            force_non_amd INTEGER NOT NULL CHECK(force_non_amd IN (0,1)),
-            amd_single_pass INTEGER NOT NULL CHECK(amd_single_pass IN (0,1)),
-            amd_border_safe INTEGER NOT NULL CHECK(amd_border_safe IN (0,1)));",
-		)?;
 		transaction.execute_batch("CREATE TABLE IF NOT EXISTS custom_font(
             singleton INTEGER PRIMARY KEY CHECK(singleton=1),
             name TEXT NOT NULL CHECK(typeof(name)='text' AND length(CAST(name AS BLOB)) BETWEEN 1 AND 128),
@@ -875,39 +868,36 @@ impl LocalStore {
 		Ok(Self(connection))
 	}
 	pub fn app_preferences(&self) -> Result<AppPreferences> {
-		let row = self
-			.0
-			.query_row(
-				"SELECT value,force_non_amd,amd_single_pass,amd_border_safe
-			 FROM app_preferences LEFT JOIN va_scaling USING(singleton)
-			 WHERE singleton=1 AND length(CAST(value AS BLOB))<=16384",
-				[],
-				|row| {
-					Ok((
-						row.get::<_, String>(0)?,
-						row.get::<_, Option<bool>>(1)?,
-						row.get::<_, Option<bool>>(2)?,
-						row.get::<_, Option<bool>>(3)?,
-					))
-				},
-			)
-			.optional()?;
-		let Some((json, force, single, automatic)) = row else {
-			return Ok(AppPreferences::default());
+		let value: Option<String> = self.0.query_row(
+            "SELECT CASE WHEN length(CAST(value AS BLOB))<=16384 THEN value ELSE NULL END FROM app_preferences WHERE singleton=1",
+            [], |row| row.get(0)).optional()?;
+		let mut value: AppPreferences = match value {
+			Some(value) => serde_json::from_str(&value).map_err(|_| StoreError::Incompatible)?,
+			None => return Ok(AppPreferences::default()),
 		};
-		let mut value: AppPreferences =
-			serde_json::from_str(&json).map_err(|_| StoreError::Incompatible)?;
-		if let (Some(force), Some(single), Some(automatic)) = (force, single, automatic) {
-			value.screen_share_border_safe = force;
-			value.screen_share_amd_single_pass = single;
-			value.screen_share_amd_border_safe = automatic;
-		}
 		// Stored rows skip the serialized cap: earlier rows can re-serialize
 		// past it once new fields default in. The cap applies to new writes.
 		if !value.fields_valid() {
 			return Err(StoreError::Incompatible);
 		}
+		// Missing or unreadable VA metadata must not invalidate an otherwise usable profile.
+		if let Some([force, single, automatic]) = self.va_scaling() {
+			value.screen_share_border_safe = force;
+			value.screen_share_amd_single_pass = single;
+			value.screen_share_amd_border_safe = automatic;
+		}
 		Ok(value)
+	}
+	fn va_scaling(&self) -> Option<[bool; 3]> {
+		if !self.0.table_exists(None, "va_scaling").ok()? {
+			return None;
+		}
+		self.0.query_row(
+			"SELECT force_non_amd,amd_single_pass,amd_border_safe FROM va_scaling
+			 WHERE singleton=1 AND force_non_amd IN (0,1) AND amd_single_pass IN (0,1) AND amd_border_safe IN (0,1)",
+			[],
+			|row| Ok([row.get(0)?, row.get(1)?, row.get(2)?]),
+		).ok()
 	}
 	/// One device-local font, atomically replaced; account logout leaves it intact.
 	pub fn custom_font(&self) -> Result<Option<(String, Vec<u8>)>> {
@@ -948,28 +938,34 @@ impl LocalStore {
 		if json.len() > MAX_APP_PREFERENCES_BYTES {
 			return Err(StoreError::Capacity);
 		}
-		let transaction = self.0.unchecked_transaction()?;
-		transaction.execute(
+		self.0.execute(
 			"INSERT INTO app_preferences VALUES(1,?1)
-             ON CONFLICT(singleton) DO UPDATE SET value=excluded.value",
+            ON CONFLICT(singleton) DO UPDATE SET value=excluded.value",
 			[json],
 		)?;
-		if value.screen_share_border_safe
-			|| value.screen_share_amd_single_pass
-			|| value.screen_share_amd_border_safe
-		{
-			transaction.execute(
-				"INSERT OR REPLACE INTO va_scaling VALUES(1,?1,?2,?3)",
-				[
-					value.screen_share_border_safe,
-					value.screen_share_amd_single_pass,
-					value.screen_share_amd_border_safe,
-				],
-			)?;
-		} else {
-			transaction.execute("DELETE FROM va_scaling WHERE singleton=1", [])?;
+		// Commit ordinary settings first. Report a failed override change without rolling them back.
+		self.save_va_scaling([
+			value.screen_share_border_safe,
+			value.screen_share_amd_single_pass,
+			value.screen_share_amd_border_safe,
+		])
+	}
+	fn save_va_scaling(&self, flags: [bool; 3]) -> Result<()> {
+		if self.va_scaling().unwrap_or_default() == flags {
+			return Ok(());
 		}
-		transaction.commit()?;
+		self.0.execute_batch(
+			"CREATE TABLE IF NOT EXISTS va_scaling(
+			 singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+			 force_non_amd INTEGER NOT NULL CHECK(force_non_amd IN (0,1)),
+			 amd_single_pass INTEGER NOT NULL CHECK(amd_single_pass IN (0,1)),
+			 amd_border_safe INTEGER NOT NULL CHECK(amd_border_safe IN (0,1)));",
+		)?;
+		self.0.execute(
+			"INSERT OR REPLACE INTO va_scaling(singleton,force_non_amd,amd_single_pass,amd_border_safe)
+			 VALUES(1,?1,?2,?3)",
+			flags,
+		)?;
 		Ok(())
 	}
 	/// Application-wide opt-in; an absent override never enables activity sharing.
@@ -2903,6 +2899,52 @@ mod tests {
 			assert!(saved.steady_refresh_rate);
 		}
 	}
+	#[test]
+	fn ordinary_settings_survive_missing_or_incompatible_va_storage() {
+		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+		let mut prefs = AppPreferences {
+			language: Some("es".into()),
+			confirm_call_switch: false,
+			..Default::default()
+		};
+		store.save_app_preferences(&prefs).unwrap();
+		assert!(!store.0.table_exists(None, "va_scaling").unwrap());
+		store
+			.0
+			.execute_batch("CREATE TABLE va_scaling(unrelated TEXT)")
+			.unwrap();
+		let store = LocalStore::initialize(store.0).unwrap();
+		assert_eq!(store.app_preferences().unwrap(), prefs);
+		prefs.confirm_call_switch = true;
+		store.save_app_preferences(&prefs).unwrap();
+		assert_eq!(store.app_preferences().unwrap(), prefs);
+	}
+
+	#[test]
+	fn failed_va_change_does_not_undo_other_edits() {
+		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+		let mut prefs = AppPreferences {
+			screen_share_amd_border_safe: true,
+			confirm_call_switch: false,
+			..Default::default()
+		};
+		store.save_app_preferences(&prefs).unwrap();
+		store
+			.0
+			.execute_batch(
+				"CREATE TRIGGER reject_va BEFORE INSERT ON va_scaling
+			 BEGIN SELECT RAISE(ABORT,'unavailable'); END;",
+			)
+			.unwrap();
+		prefs.language = Some("es".into());
+		store.save_app_preferences(&prefs).unwrap();
+		prefs.confirm_call_switch = true;
+		prefs.screen_share_amd_single_pass = true;
+		assert!(store.save_app_preferences(&prefs).is_err());
+		prefs.screen_share_amd_single_pass = false;
+		assert_eq!(store.app_preferences().unwrap(), prefs);
+	}
+
 	#[test]
 	fn va_scaling_does_not_crowd_out_existing_preferences() {
 		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
