@@ -1506,7 +1506,7 @@ mod tests {
 			fps: 30,
 			audio: true,
 			cursor: true,
-			border_safe: false,
+			va_scaling: Default::default(),
 			audio_filter: AudioFilter::System,
 		};
 		let mut next = Settings { fps: 60, ..current };
@@ -1636,7 +1636,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
-			border_safe: false,
+			va_scaling: Default::default(),
 			audio: false,
 			audio_filter: Default::default(),
 		};

@@ -77,7 +77,7 @@ fn nvenc_exit() {
 		height: 720,
 		fps: 30,
 		cursor: true,
-		border_safe: false,
+		va_scaling: Default::default(),
 		audio_filter: Default::default(),
 		audio: false,
 	};
@@ -175,7 +175,7 @@ fn main() {
 			height: 720,
 			fps: 30,
 			cursor: true,
-			border_safe: false,
+			va_scaling: Default::default(),
 			audio_filter: Default::default(),
 			audio: false,
 		};

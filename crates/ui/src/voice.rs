@@ -4644,7 +4644,7 @@ impl MessagingUi {
 		);
 		if cfg!(target_os = "linux") && !compact {
 			design::group(ui, "voice-screen-share-developer", |ui| {
-				if self.screen_share_amd_border_safe {
+				if self.screen_share_amd_border_safe && !self.screen_share_va.amd_single_pass {
 					design::row(ui, "voice-screen-share-amd", None, |ui| {
 						ui.label(crate::i18n::translate("voice-screen-share-automatic"));
 					});
@@ -4652,9 +4652,16 @@ impl MessagingUi {
 				}
 				design::switch(
 					ui,
+					"voice-screen-share-amd-single-pass",
+					Some("voice-screen-share-amd-single-pass-description"),
+					&mut self.screen_share_va.amd_single_pass,
+				);
+				design::card_divider(ui);
+				design::switch(
+					ui,
 					"voice-screen-share-border-safe",
 					Some("voice-screen-share-border-safe-description"),
-					&mut self.screen_share_border_safe,
+					&mut self.screen_share_va.force_non_amd,
 				);
 			});
 		}

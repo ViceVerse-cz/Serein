@@ -1,6 +1,7 @@
 //! Bounded capture/scale/encode pipeline; also exercised with an offline video source.
 use super::{MAX_ENCODED_BYTES, MAX_RAW_BYTES, RawFrame, Settings};
 use ::gstreamer as gst;
+use client_core::screen::VaScaling;
 use gst::prelude::*;
 use gstreamer_app as app;
 use gstreamer_video::{self as video, VideoFrameExt};
@@ -179,15 +180,19 @@ fn scale(mode: Mode, settings: &Settings) -> (String, String) {
 }
 
 /// READY opens the actual scaler's VA display, before any frames or caps negotiation.
-/// Return whether the scaler is AMD, independently of the manual override.
+/// Return whether the AMD workaround is active, not just whether the device is AMD.
 fn configure_va_borders(
 	bin: &gst::Bin,
-	force: bool,
+	scaling: VaScaling,
 	vendor: impl FnOnce(&gst::Element) -> Option<String>,
 ) -> Result<bool, &'static str> {
 	let scaler = bin.by_name("va-scale").ok_or(UNAVAILABLE)?;
 	let amd = vendor(&scaler).is_some_and(|id| id.trim() == "0x1002");
-	let two_pass = amd || force;
+	let two_pass = if amd {
+		!scaling.amd_single_pass
+	} else {
+		scaling.force_non_amd
+	};
 	if diagnostics_enabled() {
 		eprintln!("[Serein voice screen] VA two-pass scaling: {two_pass}");
 	}
@@ -420,7 +425,7 @@ impl Capture {
 				.set_state(gst::State::Ready)
 				.map_err(|_| UNAVAILABLE)?;
 			capture.amd_border_safe =
-				configure_va_borders(&bin, settings.border_safe, super::linux::va_vendor)?;
+				configure_va_borders(&bin, settings.va_scaling, super::linux::va_vendor)?;
 		}
 		capture
 			.pipeline
@@ -813,7 +818,7 @@ mod tests {
 			height: 720,
 			fps,
 			cursor: true,
-			border_safe: false,
+			va_scaling: Default::default(),
 			audio_filter: Default::default(),
 			audio: false,
 		};
@@ -905,7 +910,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: false,
-			border_safe: false,
+			va_scaling: Default::default(),
 			audio_filter: Default::default(),
 			audio: false,
 		};
@@ -1078,7 +1083,7 @@ mod tests {
 	/// an RGB pad plus a borderless NV12 conversion when it ignores it (zero padding
 	/// is green in NV12). Both paths must share the preview chain.
 	#[test]
-	fn va_scale_uses_the_current_scaler_or_a_forced_second_pass() {
+	fn va_scale_applies_only_the_active_scalers_override() {
 		gst::init().unwrap();
 		let settings = Settings {
 			source: SourceId::Display(1),
@@ -1086,7 +1091,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
-			border_safe: false,
+			va_scaling: Default::default(),
 			audio_filter: Default::default(),
 			audio: false,
 		};
@@ -1112,18 +1117,37 @@ mod tests {
 				.parent_element()
 				.unwrap()
 		};
-		for (vendor, force, two_pass, amd) in [
-			(Some("0x1002\n"), false, true, true),
-			(Some("0x8086\n"), false, false, false),
-			(None, false, false, false),
-			(Some("0x8086\n"), true, true, false),
-			(Some("0x1002\n"), true, true, true),
+		let automatic = VaScaling::default();
+		let single = VaScaling {
+			amd_single_pass: true,
+			..automatic
+		};
+		let force = VaScaling {
+			force_non_amd: true,
+			..automatic
+		};
+		let both = VaScaling {
+			force_non_amd: true,
+			..single
+		};
+		let amd = Some("0x1002\n");
+		let intel = Some("0x8086\n");
+		for (vendor, scaling, two_pass, amd_workaround) in [
+			(amd, automatic, true, true),
+			(intel, automatic, false, false),
+			(None, automatic, false, false),
+			(intel, force, true, false),
+			(amd, force, true, true),
+			(amd, single, false, false),
+			(amd, both, false, false),
+			(intel, both, true, false),
+			(None, both, true, false),
 		] {
 			let bin = gst::parse::bin_from_description(&graph, false).unwrap();
 			bin.set_state(gst::State::Ready).unwrap();
-			let result = configure_va_borders(&bin, force, |_| vendor.map(str::to_owned));
+			let result = configure_va_borders(&bin, scaling, |_| vendor.map(str::to_owned));
 			bin.set_state(gst::State::Null).unwrap();
-			assert_eq!(result.unwrap(), amd);
+			assert_eq!(result.unwrap(), amd_workaround);
 			let first = next(&bin.by_name("va-scale").unwrap());
 			let output = bin.by_name("va-output").unwrap();
 			let nv12 = output.property::<gst::Caps>("caps");
@@ -1171,7 +1195,7 @@ mod tests {
 			height: 64,
 			fps: selected,
 			cursor: false,
-			border_safe: false,
+			va_scaling: Default::default(),
 			audio_filter: Default::default(),
 			audio: false,
 		};
@@ -1307,7 +1331,7 @@ mod tests {
 				height,
 				fps: 30,
 				cursor: false,
-				border_safe: false,
+				va_scaling: Default::default(),
 				audio_filter: Default::default(),
 				audio: false,
 			};

@@ -4577,9 +4577,13 @@ voice-screen-share-amd = Bordi sicuri su AMD
 # Context: voice_settings_content
 voice-screen-share-automatic = Attivo (automatico)
 # Context: voice_settings_content
+voice-screen-share-amd-single-pass = Forza il ridimensionamento in un solo passaggio su AMD
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = Su AMD vengono usati due passaggi VA-API per impostazione predefinita. Se chi guarda vede barre verdi, disattiva questa opzione. Interrompi e riavvia la condivisione per applicare le modifiche.
+# Context: voice_settings_content
 voice-screen-share-border-safe = Forza i bordi sicuri sulle altre GPU
 # Context: voice_settings_content
-voice-screen-share-border-safe-description = Automatico su AMD. Se vedi barre verdi su Intel o altre GPU, questa opzione aggiunge un secondo passaggio VA-API e aumenta il carico sulla GPU. Interrompi e riavvia la condivisione per applicare le modifiche.
+voice-screen-share-border-safe-description = Se vedi barre verdi su Intel o altre GPU, questa opzione aggiunge un secondo passaggio VA-API e aumenta il carico sulla GPU. Interrompi e riavvia la condivisione per applicare le modifiche.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Confrontarsi con gli altri partecipanti. Questo codice cambia con il gruppo di chiamata crittografato.
 # Context: voice_settings_content

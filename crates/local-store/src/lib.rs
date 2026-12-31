@@ -207,9 +207,12 @@ pub struct AppPreferences {
 	/// Show desktop/mobile/web/VR device icons beside names in member lists, the DM
 	/// list and message authors. Off unless opted in.
 	pub show_device_indicator: bool,
-	/// Developer override for border-safe screen-share scaling.
+	/// Force border-safe scaling on non-AMD VA devices.
 	#[serde(default)]
 	pub screen_share_border_safe: bool,
+	/// Opt out of the automatic second pass on AMD only.
+	#[serde(default)]
+	pub screen_share_amd_single_pass: bool,
 	/// Remember automatic AMD scaling without forcing two passes on other GPUs.
 	#[serde(default)]
 	pub screen_share_amd_border_safe: bool,
@@ -283,6 +286,7 @@ impl Default for AppPreferences {
 			username_display: model::UsernameDisplay::Off,
 			show_device_indicator: false,
 			screen_share_border_safe: false,
+			screen_share_amd_single_pass: false,
 			screen_share_amd_border_safe: false,
 			reduce_motion: model::ReduceMotion::System,
 			dm_call_heights: [0; 2],
@@ -2708,6 +2712,7 @@ mod tests {
 			voice_deafened: true,
 			voice_input: Some("synthetic microphone".into()),
 			screen_share_border_safe: true,
+			screen_share_amd_single_pass: true,
 			screen_share_amd_border_safe: true,
 			output_percent: 75,
 			gpu_preference: model::GpuPreference::PowerSaving,
@@ -2892,6 +2897,7 @@ mod tests {
 				"username_display",
 				"show_device_indicator",
 				"screen_share_border_safe",
+				"screen_share_amd_single_pass",
 				"screen_share_amd_border_safe",
 				"reduce_motion",
 				"dm_call_heights",

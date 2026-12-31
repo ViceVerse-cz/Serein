@@ -4597,9 +4597,13 @@ voice-screen-share-amd = AMD 邊緣安全縮放
 # Context: voice_settings_content
 voice-screen-share-automatic = 已開啟（自動）
 # Context: voice_settings_content
+voice-screen-share-amd-single-pass = 在 AMD 顯示卡上強制使用單次縮放處理
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = AMD 顯示卡預設會進行兩次 VA-API 處理。如果觀眾看到綠邊，請關閉此選項。請停止並重新開始螢幕分享以套用變更。
+# Context: voice_settings_content
 voice-screen-share-border-safe = 在其他 GPU 上強制啟用邊緣安全縮放
 # Context: voice_settings_content
-voice-screen-share-border-safe-description = AMD 顯示卡會自動啟用。如果 Intel 或其他顯示卡出現綠邊，啟用此選項會增加一次 VA-API 處理，提高 GPU 負載。請停止並重新開始螢幕分享以套用變更。
+voice-screen-share-border-safe-description = 如果 Intel 或其他顯示卡出現綠邊，啟用此選項會增加一次 VA-API 處理，提高 GPU 負載。請停止並重新開始螢幕分享以套用變更。
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = 請與其他參加者比對。這個碼會隨加密通話群組改變。
 # Context: voice_settings_content

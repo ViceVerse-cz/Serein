@@ -28,7 +28,7 @@ pub(crate) fn main() {
 			height: 480,
 			fps,
 			cursor: true,
-			border_safe: false,
+			va_scaling: Default::default(),
 			audio_filter: Default::default(),
 			audio: false,
 		};

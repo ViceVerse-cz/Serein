@@ -4468,9 +4468,13 @@ voice-screen-share-amd = Bezpieczne krawędzie na kartach AMD
 # Context: voice_settings_content
 voice-screen-share-automatic = Włączone (automatycznie)
 # Context: voice_settings_content
+voice-screen-share-amd-single-pass = Wymuś skalowanie w jednym przebiegu na kartach AMD
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = Na kartach AMD domyślnie wykonywane są dwa przebiegi VA-API. Jeśli widzowie widzą zielone pasy, wyłącz tę opcję. Aby zastosować zmiany, zakończ udostępnianie i rozpocznij je ponownie.
+# Context: voice_settings_content
 voice-screen-share-border-safe = Wymuś bezpieczne krawędzie na innych kartach
 # Context: voice_settings_content
-voice-screen-share-border-safe-description = Na kartach AMD działa automatycznie. Jeśli na karcie Intel lub innej widzisz zielone pasy, ta opcja dodaje drugi przebieg VA-API i zwiększa obciążenie GPU. Aby zastosować zmiany, zakończ udostępnianie i rozpocznij je ponownie.
+voice-screen-share-border-safe-description = Jeśli na karcie Intel lub innej widzisz zielone pasy, ta opcja dodaje drugi przebieg VA-API i zwiększa obciążenie GPU. Aby zastosować zmiany, zakończ udostępnianie i rozpocznij je ponownie.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Porównaj ten kod z kodem u pozostałych uczestników. Zmienia się wraz ze składem grupy uczestniczącej w szyfrowanej rozmowie.
 # Context: voice_settings_content

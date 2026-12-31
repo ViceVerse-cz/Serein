@@ -4593,9 +4593,13 @@ voice-screen-share-amd = Bordures sûres sur AMD
 # Context: voice_settings_content
 voice-screen-share-automatic = Activé (automatique)
 # Context: voice_settings_content
+voice-screen-share-amd-single-pass = Forcer la mise à l’échelle en une passe sur AMD
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = Par défaut, AMD utilise deux passes VA-API. Si les spectateurs voient des bandes vertes, désactivez cette option. Arrêtez puis relancez le partage pour appliquer les modifications.
+# Context: voice_settings_content
 voice-screen-share-border-safe = Forcer les bordures sûres sur les autres GPU
 # Context: voice_settings_content
-voice-screen-share-border-safe-description = Automatique sur AMD. Si des bandes vertes apparaissent sur Intel ou un autre GPU, cette option ajoute une seconde passe VA-API et sollicite davantage le GPU. Arrêtez puis relancez le partage pour appliquer les modifications.
+voice-screen-share-border-safe-description = Si des bandes vertes apparaissent sur Intel ou un autre GPU, cette option ajoute une seconde passe VA-API et sollicite davantage le GPU. Arrêtez puis relancez le partage pour appliquer les modifications.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Comparez avec les autres participants. Ce code change avec le groupe d'appel crypté.
 # Context: voice_settings_content

@@ -4571,9 +4571,13 @@ voice-screen-share-amd = AMD’de güvenli kenarlar
 # Context: voice_settings_content
 voice-screen-share-automatic = Açık (otomatik)
 # Context: voice_settings_content
+voice-screen-share-amd-single-pass = AMD’de tek geçişli ölçeklemeyi zorla
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = AMD’de varsayılan olarak iki VA-API geçişi kullanılır. İzleyiciler yeşil şeritler görürse bu seçeneği kapatın. Değişiklikleri uygulamak için paylaşımı durdurup yeniden başlatın.
+# Context: voice_settings_content
 voice-screen-share-border-safe = Diğer GPU’larda güvenli kenarları zorla
 # Context: voice_settings_content
-voice-screen-share-border-safe-description = AMD’de otomatik olarak açılır. Intel veya başka bir GPU’da yeşil şeritler görüyorsanız bu seçenek ikinci bir VA-API geçişi ekler ve GPU yükünü artırır. Değişiklikleri uygulamak için paylaşımı durdurup yeniden başlatın.
+voice-screen-share-border-safe-description = Intel veya başka bir GPU’da yeşil şeritler görüyorsanız bu seçenek ikinci bir VA-API geçişi ekler ve GPU yükünü artırır. Değişiklikleri uygulamak için paylaşımı durdurup yeniden başlatın.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Diğer katılımcılarla karşılaştırın. Bu kod şifreli çağrı grubuna göre değişir.
 # Context: voice_settings_content

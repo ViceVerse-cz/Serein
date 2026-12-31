@@ -1078,7 +1078,7 @@ mod tests {
 				height: 720,
 				fps: 30,
 				cursor: true,
-				border_safe: false,
+				va_scaling: Default::default(),
 				audio: false,
 				audio_filter: Default::default(),
 			}));
@@ -1243,7 +1243,7 @@ mod tests {
 					height: 1,
 					fps: 30,
 					cursor: true,
-					border_safe: false,
+					va_scaling: Default::default(),
 					audio: false,
 					audio_filter: Default::default(),
 				},
@@ -1292,7 +1292,7 @@ mod tests {
 						height: 720,
 						fps: 30,
 						cursor: true,
-						border_safe: false,
+						va_scaling: Default::default(),
 						audio: false,
 						audio_filter: Default::default(),
 					},
@@ -1419,7 +1419,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
-			border_safe: false,
+			va_scaling: Default::default(),
 			audio: false,
 			audio_filter: Default::default(),
 		}));
@@ -1549,7 +1549,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
-			border_safe: false,
+			va_scaling: Default::default(),
 			audio: false,
 			audio_filter: Default::default(),
 		};
@@ -1640,7 +1640,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
-			border_safe: false,
+			va_scaling: Default::default(),
 			audio: false,
 			audio_filter: Default::default(),
 		}));
