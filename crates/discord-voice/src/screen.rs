@@ -215,7 +215,7 @@ pub struct Worker {
 	audio_generation: Arc<AtomicU64>,
 	done: Option<mpsc::Receiver<Result<(), Cow<'static, str>>>>,
 	#[cfg(target_os = "linux")]
-	status: Arc<Mutex<linux::CaptureStatus>>,
+	status: Arc<Mutex<&'static str>>,
 	preview_visible: Arc<AtomicBool>,
 	captured: Arc<AtomicBool>,
 	#[cfg(target_os = "windows")]
@@ -388,6 +388,7 @@ impl Worker {
 	pub fn start(
 		settings: Settings,
 		replacement_preview: bool,
+		#[cfg(target_os = "linux")] amd_border_safe: Arc<AtomicBool>,
 		wake: impl Fn() + Send + 'static,
 	) -> Result<(Self, Video), &'static str> {
 		if !settings.valid() || !supported() {
@@ -408,10 +409,7 @@ impl Worker {
 		let audio_generation = Arc::new(AtomicU64::new(0));
 		let worker_audio_generation = audio_generation.clone();
 		#[cfg(target_os = "linux")]
-		let status = Arc::new(Mutex::new(linux::CaptureStatus {
-			label: "Choose a screen or window in the system picker",
-			..Default::default()
-		}));
+		let status = Arc::new(Mutex::new("Choose a screen or window in the system picker"));
 		#[cfg(target_os = "linux")]
 		let worker_status = status.clone();
 		let preview_visible = Arc::new(AtomicBool::new(true));
@@ -472,6 +470,7 @@ impl Worker {
 					worker_audio_generation.clone(),
 					worker_preview,
 					worker_status,
+					amd_border_safe,
 					worker_preview_visible,
 					worker_captured,
 					&wake,
@@ -635,17 +634,9 @@ impl Worker {
 
 	pub fn capture_status(&self) -> Option<&'static str> {
 		#[cfg(target_os = "linux")]
-		return self.status.try_lock().ok().map(|status| status.label);
+		return self.status.try_lock().ok().map(|status| *status);
 		#[cfg(not(target_os = "linux"))]
 		None
-	}
-
-	/// An AMD VA frame reached the outgoing queue, not just the local preview.
-	#[cfg(target_os = "linux")]
-	pub fn used_amd_border_scaling(&self) -> bool {
-		self.status
-			.try_lock()
-			.is_ok_and(|status| status.amd_border_safe)
 	}
 
 	/// Why shared audio stopped while the share kept going, with its generation.

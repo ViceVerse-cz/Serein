@@ -387,12 +387,6 @@ pub(super) fn x11_source(
 	Ok(source)
 }
 
-#[derive(Default)]
-pub(super) struct CaptureStatus {
-	pub label: &'static str,
-	pub amd_border_safe: bool,
-}
-
 #[allow(clippy::too_many_arguments)] // The existing worker's bounded media outputs.
 pub(super) fn run(
 	settings: Settings,
@@ -407,7 +401,8 @@ pub(super) fn run(
 	#[allow(unused_variables)] // Tag-only on Linux; generation never advances there.
 	audio_generation: Arc<AtomicU64>,
 	preview: Arc<Mutex<Option<image::RgbaImage>>>,
-	status: Arc<Mutex<CaptureStatus>>,
+	status: Arc<Mutex<&'static str>>,
+	amd_border_safe: Arc<AtomicBool>,
 	preview_visible: Arc<AtomicBool>,
 	captured: Arc<AtomicBool>,
 	wake: &impl Fn(),
@@ -586,8 +581,8 @@ pub(super) fn run(
 						active_bitrate / 1000
 					),
 				);
-				if let Ok(mut status) = status.lock() {
-					status.label = "Starting screen capture…";
+				if let Ok(mut label) = status.lock() {
+					*label = "Starting screen capture…";
 				}
 				wake();
 				let mut software = None;
@@ -798,10 +793,10 @@ pub(super) fn run(
 						break;
 					}
 					if !ready.load(Ordering::Acquire) {
-						if let Ok(mut status) = status.lock()
-							&& status.label != "Screen preview · waiting for others"
+						if let Ok(mut label) = status.lock()
+							&& *label != "Screen preview · waiting for others"
 						{
-							status.label = "Screen preview · waiting for others";
+							*label = "Screen preview · waiting for others";
 							wake();
 						}
 						software = None;
@@ -891,6 +886,9 @@ pub(super) fn run(
 								{
 									waiting_keyframe = false;
 									*started = Instant::now();
+									if !attempt_output && pipeline.amd_border_safe {
+										amd_border_safe.store(true, Ordering::Relaxed);
+									}
 									attempt_output = true;
 									note_healthy_send(
 										&mut stream_retries,
@@ -904,11 +902,10 @@ pub(super) fn run(
 									} else {
 										mode.label()
 									};
-									if let Ok(mut status) = status.lock()
-										&& status.label != active
+									if let Ok(mut label) = status.lock()
+										&& *label != active
 									{
-										status.label = active;
-										status.amd_border_safe |= pipeline.amd_border_safe;
+										*label = active;
 										wake();
 									}
 								} else {
