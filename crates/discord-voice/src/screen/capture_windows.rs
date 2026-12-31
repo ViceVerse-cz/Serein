@@ -773,6 +773,7 @@ mod tests {
 			height,
 			fps: 30,
 			cursor: true,
+			border_safe: false,
 			audio_filter: Default::default(),
 			audio: false,
 		}

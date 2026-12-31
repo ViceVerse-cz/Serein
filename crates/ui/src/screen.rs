@@ -249,7 +249,7 @@ impl ScreenUi {
 		}
 	}
 
-	fn settings(&self) -> Option<Settings> {
+	fn settings(&self, border_safe: bool) -> Option<Settings> {
 		let source = self.selected_source()?;
 		let (width, height) = picture(
 			self.resolution,
@@ -271,12 +271,13 @@ impl ScreenUi {
 			height,
 			fps: self.fps,
 			cursor: self.cursor,
+			border_safe,
 			audio: self.audio,
 			audio_filter: self.audio_filter,
 		};
 		settings.valid().then_some(settings)
 	}
-	pub(super) fn show(&mut self, ctx: &egui::Context, state: &State) {
+	pub(super) fn show(&mut self, ctx: &egui::Context, state: &State, border_safe: bool) {
 		let current = state
 			.voice
 			.active
@@ -406,7 +407,7 @@ impl ScreenUi {
 					&& if self.staging.is_some() {
 						self.private_preview.is_some()
 					} else {
-						self.settings().is_some()
+						self.settings(border_safe).is_some()
 					};
 				ui.add_enabled_ui(allowed, |ui| {
 					confirm = crate::dialog::action(
@@ -455,7 +456,7 @@ impl ScreenUi {
 					self.request = Some(Request::Start(settings));
 				}
 				self.open = false;
-			} else if let Some(settings) = self.settings() {
+			} else if let Some(settings) = self.settings(border_safe) {
 				self.request = Some(Request::Preview(settings));
 			}
 		}
@@ -949,7 +950,8 @@ mod tests {
 		picker.edit_settings();
 		picker.selected = Some(window);
 		picker.fps = 60;
-		let settings = picker.settings().unwrap();
+		let settings = picker.settings(true).unwrap();
+		assert!(settings.border_safe);
 		picker.open = false;
 		picker.finish_settings_change(Some(settings));
 		let share = picker.started.unwrap();
@@ -963,7 +965,7 @@ mod tests {
 			selected: Some(SourceId::Window(7)),
 			..Default::default()
 		};
-		assert!(picker.settings().is_none());
+		assert!(picker.settings(false).is_none());
 		picker.sources.push(Source {
 			id: SourceId::Window(7),
 			name: "Synthetic window".into(),
@@ -971,9 +973,9 @@ mod tests {
 			height: 1080,
 			refresh_hz: 60,
 		});
-		assert!(picker.settings().is_some());
+		assert!(picker.settings(false).is_some());
 		picker.sources.clear();
-		assert!(picker.settings().is_none());
+		assert!(picker.settings(false).is_none());
 	}
 
 	#[test]
@@ -1056,6 +1058,7 @@ mod tests {
 			height: 2160,
 			fps: 30,
 			cursor: true,
+			border_safe: false,
 			audio: false,
 			audio_filter: Default::default(),
 		};
@@ -1104,13 +1107,13 @@ mod tests {
 		};
 		picker.align_quality();
 		picker.resolution = Resolution::Source;
-		let settings = picker.settings().unwrap();
+		let settings = picker.settings(false).unwrap();
 		assert_eq!((settings.width, settings.height), (3840, 2160));
 		picker.resolution = Resolution::Preset {
 			width: 2560,
 			height: 1440,
 		};
-		let settings = picker.settings().unwrap();
+		let settings = picker.settings(false).unwrap();
 		assert_eq!((settings.width, settings.height), (2560, 1440));
 	}
 }

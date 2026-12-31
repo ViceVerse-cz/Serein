@@ -4445,6 +4445,16 @@ voice-voice-processing-controls-suppression-strength = 抑制力
 # Context: voice_settings_content
 voice-voice-settings-content-camera = カメラ
 # Context: voice_settings_content
+voice-screen-share-developer = 画面共有（開発者向け）
+# Context: voice_settings_content
+voice-screen-share-amd = AMD での緑帯対策
+# Context: voice_settings_content
+voice-screen-share-automatic = オン（自動）
+# Context: voice_settings_content
+voice-screen-share-border-safe = 他の GPU でも緑帯対策を強制する
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = AMD では自動で有効になります。Intel などで緑色の帯が出る場合に有効にすると、VA-API で 2 回処理するため GPU 負荷が増えます。変更を適用するには、画面共有を停止してから再開してください。
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = 他の参加者と比較してください。このコードは、暗号化された通話グループに応じて変更されます。
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = デバイスとレベル

@@ -207,6 +207,12 @@ pub struct AppPreferences {
 	/// Show desktop/mobile/web/VR device icons beside names in member lists, the DM
 	/// list and message authors. Off unless opted in.
 	pub show_device_indicator: bool,
+	/// Developer override for border-safe screen-share scaling.
+	#[serde(default)]
+	pub screen_share_border_safe: bool,
+	/// Remember automatic AMD scaling without forcing two passes on other GPUs.
+	#[serde(default)]
+	pub screen_share_amd_border_safe: bool,
 	/// Whether menus, dialogs and panels move; follows the system unless chosen.
 	pub reduce_motion: model::ReduceMotion,
 	/// Dragged height of a direct call, voice-only and with video; 0 fits it to the window.
@@ -276,6 +282,8 @@ impl Default for AppPreferences {
 			unindent_code_blocks: false,
 			username_display: model::UsernameDisplay::Off,
 			show_device_indicator: false,
+			screen_share_border_safe: false,
+			screen_share_amd_border_safe: false,
 			reduce_motion: model::ReduceMotion::System,
 			dm_call_heights: [0; 2],
 			split_chat_widths: [0; 2],
@@ -2699,6 +2707,8 @@ mod tests {
 			voice_muted: true,
 			voice_deafened: true,
 			voice_input: Some("synthetic microphone".into()),
+			screen_share_border_safe: true,
+			screen_share_amd_border_safe: true,
 			output_percent: 75,
 			gpu_preference: model::GpuPreference::PowerSaving,
 			graphics_api: model::GraphicsApi::OpenGl,
@@ -2881,6 +2891,8 @@ mod tests {
 				"unindent_code_blocks",
 				"username_display",
 				"show_device_indicator",
+				"screen_share_border_safe",
+				"screen_share_amd_border_safe",
 				"reduce_motion",
 				"dm_call_heights",
 				"split_chat_widths",

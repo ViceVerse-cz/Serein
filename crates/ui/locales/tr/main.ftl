@@ -4565,6 +4565,16 @@ voice-voice-processing-controls-suppression-strength = Bastırma gücü
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Kamera
 # Context: voice_settings_content
+voice-screen-share-developer = Ekran paylaşımı (geliştirici)
+# Context: voice_settings_content
+voice-screen-share-amd = AMD’de güvenli kenarlar
+# Context: voice_settings_content
+voice-screen-share-automatic = Açık (otomatik)
+# Context: voice_settings_content
+voice-screen-share-border-safe = Diğer GPU’larda güvenli kenarları zorla
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = AMD’de otomatik olarak açılır. Intel veya başka bir GPU’da yeşil şeritler görüyorsanız bu seçenek ikinci bir VA-API geçişi ekler ve GPU yükünü artırır. Değişiklikleri uygulamak için paylaşımı durdurup yeniden başlatın.
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Diğer katılımcılarla karşılaştırın. Bu kod şifreli çağrı grubuna göre değişir.
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = Cihazlar ve seviyeler

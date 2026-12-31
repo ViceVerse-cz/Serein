@@ -740,6 +740,10 @@ impl Screen {
 
 		let mut failure: Option<Cow<'static, str>> = None;
 		if let Some(live) = &mut self.live {
+			#[cfg(target_os = "linux")]
+			if !ui.screen_share_amd_border_safe && live.worker.used_amd_border_scaling() {
+				ui.screen_share_amd_border_safe = true;
+			}
 			match *live.events.borrow_and_update() {
 				Some(Notice::Status(status)) => self.status = status.into(),
 				Some(Notice::Failed(error)) => failure = Some(error.into()),
@@ -1074,6 +1078,7 @@ mod tests {
 				height: 720,
 				fps: 30,
 				cursor: true,
+				border_safe: false,
 				audio: false,
 				audio_filter: Default::default(),
 			}));
@@ -1238,6 +1243,7 @@ mod tests {
 					height: 1,
 					fps: 30,
 					cursor: true,
+					border_safe: false,
 					audio: false,
 					audio_filter: Default::default(),
 				},
@@ -1286,6 +1292,7 @@ mod tests {
 						height: 720,
 						fps: 30,
 						cursor: true,
+						border_safe: false,
 						audio: false,
 						audio_filter: Default::default(),
 					},
@@ -1412,6 +1419,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
+			border_safe: false,
 			audio: false,
 			audio_filter: Default::default(),
 		}));
@@ -1541,6 +1549,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
+			border_safe: false,
 			audio: false,
 			audio_filter: Default::default(),
 		};
@@ -1631,6 +1640,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
+			border_safe: false,
 			audio: false,
 			audio_filter: Default::default(),
 		}));

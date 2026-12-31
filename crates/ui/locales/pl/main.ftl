@@ -4462,6 +4462,16 @@ voice-voice-processing-controls-suppression-strength = Siła tłumienia
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Kamera
 # Context: voice_settings_content
+voice-screen-share-developer = Udostępnianie ekranu (dla deweloperów)
+# Context: voice_settings_content
+voice-screen-share-amd = Bezpieczne krawędzie na kartach AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Włączone (automatycznie)
+# Context: voice_settings_content
+voice-screen-share-border-safe = Wymuś bezpieczne krawędzie na innych kartach
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Na kartach AMD działa automatycznie. Jeśli na karcie Intel lub innej widzisz zielone pasy, ta opcja dodaje drugi przebieg VA-API i zwiększa obciążenie GPU. Aby zastosować zmiany, zakończ udostępnianie i rozpocznij je ponownie.
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Porównaj ten kod z kodem u pozostałych uczestników. Zmienia się wraz ze składem grupy uczestniczącej w szyfrowanej rozmowie.
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = Urządzenia i poziomy

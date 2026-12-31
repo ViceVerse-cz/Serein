@@ -4594,6 +4594,16 @@ voice-voice-processing-controls-suppression-strength = Síla potlačení
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Fotoaparát
 # Context: voice_settings_content
+voice-screen-share-developer = Sdílení obrazovky (pro vývojáře)
+# Context: voice_settings_content
+voice-screen-share-amd = Bezpečné okraje na AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Zapnuto (automaticky)
+# Context: voice_settings_content
+voice-screen-share-border-safe = Vynutit bezpečné okraje na ostatních GPU
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Na AMD se zapíná automaticky. Pokud na Intelu nebo jiném GPU vidíte zelené pruhy, tato volba přidá druhý průchod VA-API a zvýší zátěž GPU. Aby se změny projevily, ukončete sdílení a spusťte ho znovu.
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Porovnejte s ostatními účastníky. Tento kód se mění se šifrovanou hovorovou skupinou.
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = Zařízení a úrovně

@@ -4573,6 +4573,16 @@ voice-voice-processing-controls-suppression-strength = Unterdrückungsstärke
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Kamera
 # Context: voice_settings_content
+voice-screen-share-developer = Bildschirmfreigabe (für Entwickler)
+# Context: voice_settings_content
+voice-screen-share-amd = Sichere Ränder auf AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Ein (automatisch)
+# Context: voice_settings_content
+voice-screen-share-border-safe = Sichere Ränder auf anderen GPUs erzwingen
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Auf AMD automatisch aktiv. Bei grünen Balken auf Intel oder anderen GPUs fügt diese Option einen zweiten VA-API-Durchlauf hinzu und erhöht die GPU-Last. Beende die Freigabe und starte sie neu, damit Änderungen wirksam werden.
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Vergleiche den Code mit den anderen Teilnehmern. Er ändert sich, wenn sich die verschlüsselte Anrufgruppe ändert.
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = Geräte & Pegel

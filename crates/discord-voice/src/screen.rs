@@ -215,7 +215,7 @@ pub struct Worker {
 	audio_generation: Arc<AtomicU64>,
 	done: Option<mpsc::Receiver<Result<(), Cow<'static, str>>>>,
 	#[cfg(target_os = "linux")]
-	status: Arc<Mutex<&'static str>>,
+	status: Arc<Mutex<linux::CaptureStatus>>,
 	preview_visible: Arc<AtomicBool>,
 	captured: Arc<AtomicBool>,
 	#[cfg(target_os = "windows")]
@@ -375,7 +375,7 @@ impl Worker {
 			audio_generation: Arc::new(AtomicU64::new(0)),
 			done: Some(done),
 			#[cfg(target_os = "linux")]
-			status: Arc::new(Mutex::new("")),
+			status: Arc::default(),
 			preview_visible: Arc::new(AtomicBool::new(true)),
 			captured: Arc::new(AtomicBool::new(false)),
 			#[cfg(target_os = "windows")]
@@ -408,7 +408,10 @@ impl Worker {
 		let audio_generation = Arc::new(AtomicU64::new(0));
 		let worker_audio_generation = audio_generation.clone();
 		#[cfg(target_os = "linux")]
-		let status = Arc::new(Mutex::new("Choose a screen or window in the system picker"));
+		let status = Arc::new(Mutex::new(linux::CaptureStatus {
+			label: "Choose a screen or window in the system picker",
+			..Default::default()
+		}));
 		#[cfg(target_os = "linux")]
 		let worker_status = status.clone();
 		let preview_visible = Arc::new(AtomicBool::new(true));
@@ -632,9 +635,17 @@ impl Worker {
 
 	pub fn capture_status(&self) -> Option<&'static str> {
 		#[cfg(target_os = "linux")]
-		return self.status.try_lock().ok().map(|status| *status);
+		return self.status.try_lock().ok().map(|status| status.label);
 		#[cfg(not(target_os = "linux"))]
 		None
+	}
+
+	/// An AMD VA frame reached the outgoing queue, not just the local preview.
+	#[cfg(target_os = "linux")]
+	pub fn used_amd_border_scaling(&self) -> bool {
+		self.status
+			.try_lock()
+			.is_ok_and(|status| status.amd_border_safe)
 	}
 
 	/// Why shared audio stopped while the share kept going, with its generation.
@@ -1495,6 +1506,7 @@ mod tests {
 			fps: 30,
 			audio: true,
 			cursor: true,
+			border_safe: false,
 			audio_filter: AudioFilter::System,
 		};
 		let mut next = Settings { fps: 60, ..current };
@@ -1624,6 +1636,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
+			border_safe: false,
 			audio: false,
 			audio_filter: Default::default(),
 		};

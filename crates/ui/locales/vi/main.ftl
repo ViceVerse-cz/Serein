@@ -4631,6 +4631,16 @@ voice-voice-processing-controls-suppression-strength = Sức mạnh đàn áp
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Máy ảnh
 # Context: voice_settings_content
+voice-screen-share-developer = Chia sẻ màn hình (nhà phát triển)
+# Context: voice_settings_content
+voice-screen-share-amd = Viền an toàn trên AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Bật (tự động)
+# Context: voice_settings_content
+voice-screen-share-border-safe = Buộc sử dụng viền an toàn trên các GPU khác
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Tự động bật trên AMD. Nếu thấy các dải màu xanh lá trên Intel hoặc GPU khác, tùy chọn này thêm một lượt xử lý VA-API và tăng tải cho GPU. Hãy dừng rồi bắt đầu chia sẻ lại để áp dụng thay đổi.
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = So sánh với những người tham gia khác. Mã này thay đổi theo nhóm cuộc gọi được mã hóa.
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = Thiết bị & cấp độ

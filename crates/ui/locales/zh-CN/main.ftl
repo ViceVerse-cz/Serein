@@ -4591,6 +4591,16 @@ voice-voice-processing-controls-suppression-strength = 抑制强度
 # Context: voice_settings_content
 voice-voice-settings-content-camera = 摄像头
 # Context: voice_settings_content
+voice-screen-share-developer = 屏幕共享（开发者）
+# Context: voice_settings_content
+voice-screen-share-amd = AMD 安全边缘缩放
+# Context: voice_settings_content
+voice-screen-share-automatic = 已开启（自动）
+# Context: voice_settings_content
+voice-screen-share-border-safe = 在其他 GPU 上强制启用安全边缘缩放
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = AMD 显卡自动启用。如果 Intel 或其他显卡上出现绿边，启用此项会增加一次 VA-API 处理，提高 GPU 负载。请停止并重新开始屏幕共享以应用更改。
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = 请与其他参加者比对。这个码会随加密通话群组改变。
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = 设备与音量

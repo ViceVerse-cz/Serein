@@ -4575,6 +4575,16 @@ voice-voice-processing-controls-suppression-strength = Força de supressão
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Câmera
 # Context: voice_settings_content
+voice-screen-share-developer = Compartilhamento de tela (desenvolvedor)
+# Context: voice_settings_content
+voice-screen-share-amd = Bordas seguras em GPUs AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Ativado (automático)
+# Context: voice_settings_content
+voice-screen-share-border-safe = Forçar bordas seguras em outras GPUs
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Ativado automaticamente em GPUs AMD. Se vir barras verdes em uma GPU Intel ou de outra marca, esta opção adiciona uma segunda passagem da VA-API e aumenta a carga da GPU. Pare e reinicie o compartilhamento para aplicar as alterações.
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Compare com os outros participantes. Este código muda com o grupo de chamadas criptografadas.
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = Dispositivos e níveis

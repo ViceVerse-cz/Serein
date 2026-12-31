@@ -133,33 +133,19 @@ impl Mode {
 /// advertise a variable rate (framerate 0/1 plus maxFramerate, e.g. Niri 26.04's
 /// DMA-BUF-only screencast). videorate bounds the rate with max-rate instead; the GL
 /// mixer handles the variable rate specially in `fix_variable_rate`.
-fn scale(mode: Mode, settings: &Settings, zero_borders: bool) -> (String, String) {
+fn scale(mode: Mode, settings: &Settings) -> (String, String) {
 	let size = format!(
 		"width={},height={},pixel-aspect-ratio=1/1",
 		settings.width, settings.height
 	);
 	let preview_size = format!("width={},height={}", settings.width, settings.height);
 	match mode {
-		Mode::Va if zero_borders => {
-			// Some drivers (Mesa radeonsi) ignore the border colour and leave the padding
-			// zeroed, which is green in NV12. Zero is black in RGB, so pad there and convert
-			// to NV12 in a second pass without borders; both stay in GPU memory.
-			(
-				format!(
-					"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=BGRx,{size} ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12,{size}"
-				),
-				format!("vapostproc add-borders=true ! video/x-raw,format=BGRA,{preview_size}"),
-			)
-		}
-		Mode::Va => {
-			// Intel's VA driver honours the border colour, so one pass suffices.
-			(
-				format!(
-					"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=NV12,{size}"
-				),
-				format!("vapostproc add-borders=true ! video/x-raw,format=BGRA,{preview_size}"),
-			)
-		}
+		Mode::Va => (
+			format!(
+				"vapostproc name=va-scale add-borders=true ! capsfilter name=va-output caps=\"video/x-raw(memory:VAMemory),format=NV12,{size}\""
+			),
+			format!("vapostproc add-borders=true ! video/x-raw,format=BGRA,{preview_size}"),
+		),
 		Mode::Nvidia => (
 			format!(
 				"glupload ! glcolorconvert ! glvideomixer name=fit background=black sink_0::sizing-policy=keep-aspect-ratio sink_0::width={width} sink_0::height={height} ! video/x-raw(memory:GLMemory),format=RGBA,{size}",
@@ -192,8 +178,47 @@ fn scale(mode: Mode, settings: &Settings, zero_borders: bool) -> (String, String
 	}
 }
 
+/// READY opens the actual scaler's VA display, before any frames or caps negotiation.
+/// Return whether the scaler is AMD, independently of the manual override.
+fn configure_va_borders(
+	bin: &gst::Bin,
+	force: bool,
+	vendor: impl FnOnce(&gst::Element) -> Option<String>,
+) -> Result<bool, &'static str> {
+	let scaler = bin.by_name("va-scale").ok_or(UNAVAILABLE)?;
+	let amd = vendor(&scaler).is_some_and(|id| id.trim() == "0x1002");
+	let two_pass = amd || force;
+	if diagnostics_enabled() {
+		eprintln!("[Serein voice screen] VA two-pass scaling: {two_pass}");
+	}
+	if !two_pass {
+		return Ok(false);
+	}
+	// Zeroed padding (Mesa radeonsi) is green in NV12 but black in RGB. Keep
+	// the original output caps and insert a borderless conversion on the same GPU.
+	let output = bin.by_name("va-output").ok_or(UNAVAILABLE)?;
+	let mut rgb = output.property::<gst::Caps>("caps");
+	// Intel can expose BGRx in system memory but only RGBx in VA memory.
+	rgb.make_mut()
+		.set("format", gst::List::new(["BGRx", "RGBx", "BGRA", "RGBA"]));
+	let convert = scaler
+		.factory()
+		.ok_or(UNAVAILABLE)?
+		.create()
+		.build()
+		.map_err(|_| UNAVAILABLE)?;
+	bin.add(&convert).map_err(|_| UNAVAILABLE)?;
+	scaler.unlink(&output);
+	scaler
+		.link_filtered(&convert, &rgb)
+		.map_err(|_| UNAVAILABLE)?;
+	convert.link(&output).map_err(|_| UNAVAILABLE)?;
+	Ok(amd)
+}
+
 pub(super) struct Capture {
 	pipeline: gst::Pipeline,
+	pub amd_border_safe: bool,
 	pub frames: app::AppSink,
 	pub preview: app::AppSink,
 	failed: Arc<AtomicBool>,
@@ -225,11 +250,7 @@ impl Capture {
 			return Err(INVALID);
 		}
 		let bitrate = bitrate.clamp(250_000, settings.bit_rate());
-		let zero_borders = match &mode {
-			Mode::Va => super::linux::amd_gpu(),
-			_ => false,
-		};
-		let (scale, preview_scale) = scale(mode, &settings, zero_borders);
+		let (scale, preview_scale) = scale(mode, &settings);
 		let encoder = match mode {
 			Mode::Va | Mode::VaCopy => format!(
 				"vah264enc name=encoder rate-control=cbr bitrate={} key-int-max={} b-frames=0",
@@ -383,8 +404,9 @@ impl Capture {
 				}
 				gst::PadProbeReturn::Ok
 			});
-		let capture = Self {
+		let mut capture = Self {
 			pipeline,
+			amd_border_safe: false,
 			frames,
 			preview,
 			failed,
@@ -392,6 +414,14 @@ impl Capture {
 			preview_gate,
 			visible,
 		};
+		if mode == Mode::Va {
+			capture
+				.pipeline
+				.set_state(gst::State::Ready)
+				.map_err(|_| UNAVAILABLE)?;
+			capture.amd_border_safe =
+				configure_va_borders(&bin, settings.border_safe, super::linux::va_vendor)?;
+		}
 		capture
 			.pipeline
 			.set_state(gst::State::Playing)
@@ -783,6 +813,7 @@ mod tests {
 			height: 720,
 			fps,
 			cursor: true,
+			border_safe: false,
 			audio_filter: Default::default(),
 			audio: false,
 		};
@@ -874,6 +905,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: false,
+			border_safe: false,
 			audio_filter: Default::default(),
 			audio: false,
 		};
@@ -1043,44 +1075,75 @@ mod tests {
 	}
 
 	/// VA scaling pads in one pass when the driver honours the border colour, but needs
-	/// a BGRx pad plus a borderless NV12 conversion when it ignores it (zero padding
+	/// an RGB pad plus a borderless NV12 conversion when it ignores it (zero padding
 	/// is green in NV12). Both paths must share the preview chain.
 	#[test]
-	fn va_scale_pads_twice_only_when_borders_are_zeroed() {
+	fn va_scale_uses_the_current_scaler_or_a_forced_second_pass() {
+		gst::init().unwrap();
 		let settings = Settings {
 			source: SourceId::Display(1),
 			width: 1280,
 			height: 720,
 			fps: 30,
 			cursor: true,
+			border_safe: false,
 			audio_filter: Default::default(),
 			audio: false,
 		};
-		let size = "width=1280,height=720,pixel-aspect-ratio=1/1";
-		let preview_size = "width=1280,height=720";
-		let (amd, amd_preview) = scale(Mode::Va, &settings, true);
-		let (intel, intel_preview) = scale(Mode::Va, &settings, false);
-
+		let (main, preview) = scale(Mode::Va, &settings);
 		assert_eq!(
-			amd,
-			format!(
-				"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=BGRx,{size} ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12,{size}"
+			preview,
+			"vapostproc add-borders=true ! video/x-raw,format=BGRA,width=1280,height=720"
+		);
+		// Exercise the real links and caps without requiring a VA device on CI.
+		assert!(main.contains("video/x-raw(memory:VAMemory),format=NV12"));
+		let graph = main
+			.replace(
+				"vapostproc name=va-scale add-borders=true",
+				"videoconvert name=va-scale",
 			)
-		);
-		assert_eq!(
-			intel,
-			format!(
-				"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=NV12,{size}"
-			)
-		);
-		assert_eq!(amd_preview, intel_preview);
-		assert_eq!(
-			amd_preview,
-			format!("vapostproc add-borders=true ! video/x-raw,format=BGRA,{preview_size}")
-		);
-		assert_eq!(amd.matches("vapostproc").count(), 2);
-		assert_eq!(intel.matches("vapostproc").count(), 1);
-		assert!(!intel.contains("format=BGRx"));
+			.replace("(memory:VAMemory)", "");
+		let next = |element: &gst::Element| {
+			element
+				.static_pad("src")
+				.unwrap()
+				.peer()
+				.unwrap()
+				.parent_element()
+				.unwrap()
+		};
+		for (vendor, force, two_pass, amd) in [
+			(Some("0x1002\n"), false, true, true),
+			(Some("0x8086\n"), false, false, false),
+			(None, false, false, false),
+			(Some("0x8086\n"), true, true, false),
+			(Some("0x1002\n"), true, true, true),
+		] {
+			let bin = gst::parse::bin_from_description(&graph, false).unwrap();
+			bin.set_state(gst::State::Ready).unwrap();
+			let result = configure_va_borders(&bin, force, |_| vendor.map(str::to_owned));
+			bin.set_state(gst::State::Null).unwrap();
+			assert_eq!(result.unwrap(), amd);
+			let first = next(&bin.by_name("va-scale").unwrap());
+			let output = bin.by_name("va-output").unwrap();
+			let nv12 = output.property::<gst::Caps>("caps");
+			assert_eq!(
+				nv12.structure(0).unwrap().get::<&str>("format").unwrap(),
+				"NV12"
+			);
+			if two_pass {
+				let rgb = first.property::<gst::Caps>("caps");
+				assert!(!rgb.can_intersect(&nv12));
+				for format in ["BGRx", "RGBx"] {
+					let mut caps = nv12.clone();
+					caps.make_mut().set("format", format);
+					assert!(rgb.can_intersect(&caps));
+				}
+				assert_eq!(next(&next(&first)), output);
+			} else {
+				assert_eq!(first, output);
+			}
+		}
 	}
 
 	/// glvideomixer fixates a variable (0/1) input rate to 25/1. The NVIDIA rate
@@ -1108,10 +1171,11 @@ mod tests {
 			height: 64,
 			fps: selected,
 			cursor: false,
+			border_safe: false,
 			audio_filter: Default::default(),
 			audio: false,
 		};
-		let (scale, _) = scale(Mode::Nvidia, &settings, false);
+		let (scale, _) = scale(Mode::Nvidia, &settings);
 		let description = format!(
 			"appsrc name=src format=time caps=video/x-raw,format=BGRA,width=64,height=64,framerate={}/{} ! \
 			videorate name=source-rate drop-only=true max-rate={selected} ! {scale} ! fakesink sync=false",
@@ -1243,6 +1307,7 @@ mod tests {
 				height,
 				fps: 30,
 				cursor: false,
+				border_safe: false,
 				audio_filter: Default::default(),
 				audio: false,
 			};

@@ -4637,6 +4637,16 @@ voice-voice-processing-controls-suppression-strength = Suppression strength
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Camera
 # Context: voice_settings_content
+voice-screen-share-developer = Screen share (developer)
+# Context: voice_settings_content
+voice-screen-share-amd = Border-safe scaling on AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = On (automatic)
+# Context: voice_settings_content
+voice-screen-share-border-safe = Force border-safe scaling on non-AMD GPUs
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Automatic on AMD. If you see green bars on Intel or another GPU, this adds a second VA-API pass and uses more GPU time. Stop and restart your share to apply changes.
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Compare with the other participants. This code changes with the encrypted call group.
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = Devices & levels

@@ -4613,6 +4613,16 @@ voice-voice-processing-controls-suppression-strength = Сила подавлен
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Камера
 # Context: voice_settings_content
+voice-screen-share-developer = Демонстрация экрана (для разработчиков)
+# Context: voice_settings_content
+voice-screen-share-amd = Безопасные края на AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Вкл. (автоматически)
+# Context: voice_settings_content
+voice-screen-share-border-safe = Принудительно включать безопасные края на других видеокартах
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = На AMD включается автоматически. Если на Intel или другой видеокарте видны зелёные полосы, эта настройка добавит второй проход VA-API и увеличит нагрузку на видеокарту. Чтобы применить изменения, остановите трансляцию и запустите её снова.
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Сравните с кодом других участников. Код меняется вместе с группой шифрования звонка.
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = Устройства и уровни

@@ -200,6 +200,8 @@ pub struct Settings {
 	pub height: u32,
 	pub fps: u32,
 	pub cursor: bool,
+	/// Developer override: always pad in RGB and convert in a second VA pass.
+	pub border_safe: bool,
 	/// Share system audio with the screen; call microphone settings are independent.
 	pub audio: bool,
 	pub audio_filter: AudioFilter,

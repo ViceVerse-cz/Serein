@@ -4520,6 +4520,16 @@ voice-voice-processing-controls-suppression-strength = 억제 강도
 # Context: voice_settings_content
 voice-voice-settings-content-camera = 카메라
 # Context: voice_settings_content
+voice-screen-share-developer = 화면 공유 (개발자)
+# Context: voice_settings_content
+voice-screen-share-amd = AMD 테두리 보호
+# Context: voice_settings_content
+voice-screen-share-automatic = 켜짐(자동)
+# Context: voice_settings_content
+voice-screen-share-border-safe = 다른 GPU에서도 테두리 보호 강제 적용
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = AMD에서는 자동으로 켜집니다. Intel 등 다른 GPU에서 녹색 띠가 보일 때 이 옵션을 켜면 VA-API로 두 번 처리하므로 GPU 부하가 늘어납니다. 변경 사항을 적용하려면 화면 공유를 중지한 후 다시 시작하세요.
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = 다른 참여자와 비교하세요. 이 코드는 암호화된 통화 그룹에 따라 변경됩니다.
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = 장치 및 레벨
