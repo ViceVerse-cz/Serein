@@ -932,28 +932,66 @@ impl LocalStore {
 		if !value.is_valid() {
 			return Err(StoreError::Incompatible);
 		}
-		let json = serde_json::to_string(value).map_err(|_| StoreError::Incompatible)?;
+		let mut json = serde_json::to_string(value).map_err(|_| StoreError::Incompatible)?;
 		// The stored blob is capped at 16 KiB (larger rows read back as defaults),
 		// so refuse to write one that would silently reset every preference.
 		if json.len() > MAX_APP_PREFERENCES_BYTES {
 			return Err(StoreError::Capacity);
 		}
-		self.0.execute(
-			"INSERT INTO app_preferences VALUES(1,?1)
-            ON CONFLICT(singleton) DO UPDATE SET value=excluded.value",
-			[json],
-		)?;
-		// Commit ordinary settings first. Report a failed override change without rolling them back.
-		self.save_va_scaling([
+		let flags = [
 			value.screen_share_border_safe,
 			value.screen_share_amd_single_pass,
 			value.screen_share_amd_border_safe,
-		])
+		];
+		if self.va_scaling().unwrap_or_default() == flags {
+			return self.save_preferences_json(&json);
+		}
+		// Migrate atomically, but don't let a failed VA write block ordinary edits.
+		let transaction = self.0.unchecked_transaction()?;
+		if let Err(error) = self.save_va_scaling(flags) {
+			drop(transaction);
+			if let Some(fallback) = self.with_previous_inline_flags(&json) {
+				json = fallback;
+			}
+			self.save_preferences_json(&json)?;
+			return Err(error);
+		}
+		self.save_preferences_json(&json)?;
+		transaction.commit()?;
+		Ok(())
+	}
+	fn save_preferences_json(&self, json: &str) -> Result<()> {
+		self.0.execute(
+			"INSERT INTO app_preferences VALUES(1,?1)
+			 ON CONFLICT(singleton) DO UPDATE SET value=excluded.value",
+			[json],
+		)?;
+		Ok(())
+	}
+	fn with_previous_inline_flags(&self, json: &str) -> Option<String> {
+		let previous: String = self
+			.0
+			.query_row(
+				"SELECT value FROM app_preferences WHERE singleton=1 AND length(CAST(value AS BLOB))<=16384",
+				[],
+				|row| row.get(0),
+			)
+			.ok()?;
+		let previous: serde_json::Value = serde_json::from_str(&previous).ok()?;
+		let mut updated: serde_json::Value = serde_json::from_str(json).ok()?;
+		for key in [
+			"screen_share_border_safe",
+			"screen_share_amd_single_pass",
+			"screen_share_amd_border_safe",
+		] {
+			if previous[key] == true {
+				updated[key] = true.into();
+			}
+		}
+		let fallback = serde_json::to_string(&updated).ok()?;
+		(fallback.len() <= MAX_APP_PREFERENCES_BYTES).then_some(fallback)
 	}
 	fn save_va_scaling(&self, flags: [bool; 3]) -> Result<()> {
-		if self.va_scaling().unwrap_or_default() == flags {
-			return Ok(());
-		}
 		self.0.execute_batch(
 			"CREATE TABLE IF NOT EXISTS va_scaling(
 			 singleton INTEGER PRIMARY KEY CHECK(singleton=1),
@@ -2985,10 +3023,46 @@ mod tests {
 				[r#"{"screen_share_amd_single_pass":true}"#],
 			)
 			.unwrap();
-		let prefs = store.app_preferences().unwrap();
+		let mut prefs = store.app_preferences().unwrap();
 		assert!(prefs.screen_share_amd_single_pass);
+		store
+			.0
+			.execute_batch(
+				"CREATE TABLE va_scaling(singleton INTEGER PRIMARY KEY, force_non_amd INTEGER,
+				 amd_single_pass INTEGER, amd_border_safe INTEGER);
+				 CREATE TRIGGER reject_migration BEFORE INSERT ON va_scaling
+				 BEGIN SELECT RAISE(ABORT,'unavailable'); END;",
+			)
+			.unwrap();
+		prefs.language = Some("es".into());
+		prefs.screen_share_border_safe = true;
+		assert!(store.save_app_preferences(&prefs).is_err());
+		let store = LocalStore::initialize(store.0).unwrap();
+		prefs.screen_share_border_safe = false;
+		assert_eq!(store.app_preferences().unwrap(), prefs);
+		store
+			.0
+			.execute_batch("DROP TRIGGER reject_migration")
+			.unwrap();
 		store.save_app_preferences(&prefs).unwrap();
 		assert_eq!(store.app_preferences().unwrap(), prefs);
+		store
+			.0
+			.execute_batch(
+				"CREATE TRIGGER reject_preferences BEFORE UPDATE ON app_preferences
+				 BEGIN SELECT RAISE(ABORT,'unavailable'); END;",
+			)
+			.unwrap();
+		assert!(
+			store
+				.save_app_preferences(&AppPreferences::default())
+				.is_err()
+		);
+		assert_eq!(store.app_preferences().unwrap(), prefs);
+		store
+			.0
+			.execute_batch("DROP TRIGGER reject_preferences")
+			.unwrap();
 		store
 			.save_app_preferences(&AppPreferences::default())
 			.unwrap();
