@@ -9,6 +9,7 @@ use std::{cell::RefCell, sync::LazyLock};
 
 static ENGLISH: LazyLock<LanguageIdentifier> = LazyLock::new(|| "en-US".parse().unwrap());
 static SPANISH: LazyLock<LanguageIdentifier> = LazyLock::new(|| "es".parse().unwrap());
+static CATALAN: LazyLock<LanguageIdentifier> = LazyLock::new(|| "ca".parse().unwrap());
 static FRENCH: LazyLock<LanguageIdentifier> = LazyLock::new(|| "fr".parse().unwrap());
 static GERMAN: LazyLock<LanguageIdentifier> = LazyLock::new(|| "de".parse().unwrap());
 static RUSSIAN: LazyLock<LanguageIdentifier> = LazyLock::new(|| "ru".parse().unwrap());
@@ -64,10 +65,11 @@ pub enum Language {
 	ChineseSimplified,
 	Korean,
 	Vietnamese,
+	Catalan,
 }
 
 impl Language {
-	pub const ALL: [Self; 16] = [
+	pub const ALL: [Self; 17] = [
 		Self::System,
 		Self::English,
 		Self::Spanish,
@@ -84,12 +86,14 @@ impl Language {
 		Self::ChineseSimplified,
 		Self::Korean,
 		Self::Vietnamese,
+		Self::Catalan,
 	];
 
 	pub fn from_preference(value: Option<&str>) -> Self {
 		match value {
 			Some("en-US") => Self::English,
 			Some("es") => Self::Spanish,
+			Some("ca") => Self::Catalan,
 			Some("fr") => Self::French,
 			Some("de") => Self::German,
 			Some("ru") => Self::Russian,
@@ -112,6 +116,7 @@ impl Language {
 			Self::System => None,
 			Self::English => Some("en-US"),
 			Self::Spanish => Some("es"),
+			Self::Catalan => Some("ca"),
 			Self::French => Some("fr"),
 			Self::German => Some("de"),
 			Self::Russian => Some("ru"),
@@ -164,6 +169,7 @@ impl Language {
 			Self::System => current.text("language-system"),
 			Self::English => "English".into(),
 			Self::Spanish => "Espa\u{00f1}ol".into(),
+			Self::Catalan => "Català".into(),
 			Self::French => "Fran\u{00e7}ais".into(),
 			Self::German => "Deutsch".into(),
 			Self::Russian => "\u{0420}\u{0443}\u{0441}\u{0441}\u{043a}\u{0438}\u{0439}".into(),
@@ -190,6 +196,7 @@ impl Language {
 	fn source(self) -> &'static str {
 		match self.resolved() {
 			Self::Spanish => include_str!("../locales/es/main.ftl"),
+			Self::Catalan => include_str!("../locales/ca/main.ftl"),
 			Self::French => include_str!("../locales/fr/main.ftl"),
 			Self::German => include_str!("../locales/de/main.ftl"),
 			Self::Russian => include_str!("../locales/ru/main.ftl"),
@@ -215,6 +222,7 @@ impl Language {
 		bundle.set_formatter(Some(match language {
 			Self::German
 			| Self::Spanish
+			| Self::Catalan
 			| Self::Italian
 			| Self::PortugueseBrazil
 			| Self::Turkish
@@ -280,6 +288,7 @@ impl Language {
 	fn identifier(self) -> &'static LanguageIdentifier {
 		match self.resolved() {
 			Self::Spanish => &SPANISH,
+			Self::Catalan => &CATALAN,
 			Self::French => &FRENCH,
 			Self::German => &GERMAN,
 			Self::Russian => &RUSSIAN,
@@ -435,6 +444,7 @@ fn language_from_tag(tag: &str) -> Language {
 	}
 	match normalized.split('-').next().unwrap_or_default() {
 		"es" => Language::Spanish,
+		"ca" => Language::Catalan,
 		"fr" => Language::French,
 		"de" => Language::German,
 		"ru" => Language::Russian,
@@ -459,6 +469,7 @@ mod tests {
 		assert_eq!(language_from_tag("cs-CZ"), Language::Czech);
 		assert_eq!(language_from_tag("cs_CZ"), Language::Czech);
 		assert_eq!(language_from_tag("es-MX"), Language::Spanish);
+		assert_eq!(language_from_tag("ca-ES"), Language::Catalan);
 		assert_eq!(language_from_tag("pt-PT"), Language::PortugueseBrazil);
 		assert_eq!(language_from_tag("de-DE"), Language::German);
 		for tag in ["ko", "ko-KR", "ko_KR.UTF-8", "KO-kr"] {
