@@ -6199,6 +6199,15 @@ impl MessagingUi {
 			Some(guild) => format!("{channel} / {guild}"),
 			None => channel,
 		};
+		let tooltip = [
+			Some(detail.clone()),
+			elapsed_tooltip(call),
+			Some(crate::i18n::translate("voice-switch-to-this-channel")),
+		]
+		.into_iter()
+		.flatten()
+		.collect::<Vec<_>>()
+		.join("\n");
 		// First, so a long name never cuts the time off.
 		let detail = match elapsed_label(call) {
 			Some(elapsed) => format!("{elapsed} · {detail}"),
@@ -6303,6 +6312,7 @@ impl MessagingUi {
         								RichText::new(detail).size(12.0).color(colors.muted),
     								)
   									.truncate()
+										.show_tooltip_when_elided(false)
 										.selectable(false)
 										.sense(egui::Sense::click()),
 								);
@@ -6321,9 +6331,7 @@ impl MessagingUi {
 
 								response
 										.on_hover_cursor(egui::CursorIcon::PointingHand)
-									.on_hover_text(crate::i18n::translate(
-										"voice-switch-to-this-channel",
-									));
+									.on_hover_text(tooltip);
 							});
 						});
 					});
@@ -7427,15 +7435,37 @@ fn gain_controls(ui: &mut egui::Ui, gain: &mut crate::VoiceGain) -> [egui::Respo
 	}
 }
 
-fn elapsed_label(call: &client_core::voice::Call) -> Option<String> {
+fn elapsed_seconds(call: &client_core::voice::Call) -> Option<u64> {
 	if !matches!(call.phase, Phase::Waiting | Phase::Connected) {
 		return None;
 	}
-	let seconds = call
-		.channel_started_at
-		.or(call.connected_at)?
-		.elapsed()
-		.as_secs();
+	Some(
+		call.channel_started_at
+			.or(call.connected_at)?
+			.elapsed()
+			.as_secs(),
+	)
+}
+
+/// Says what the call time counts from: the call may have started before this user joined.
+fn elapsed_tooltip(call: &client_core::voice::Call) -> Option<String> {
+	let seconds = elapsed_seconds(call)?;
+	let time = format!(
+		"{:02}:{:02}:{:02}",
+		seconds / 3600,
+		seconds / 60 % 60,
+		seconds % 60
+	);
+	let key = if call.channel_started_at.is_some() {
+		"voice-panel-elapsed-since-start"
+	} else {
+		"voice-panel-elapsed-since-join"
+	};
+	Some(crate::i18n::translate_args(key, &[("time", &time)]))
+}
+
+fn elapsed_label(call: &client_core::voice::Call) -> Option<String> {
+	let seconds = elapsed_seconds(call)?;
 	Some(if seconds < 600 {
 		format!("{:01}:{:02}", seconds / 60, seconds % 60)
 	} else if seconds < 3600 {
@@ -9026,9 +9056,18 @@ mod tests {
 		assert_eq!(elapsed_label(call).as_deref(), Some("59:59"));
 		call.connected_at = Some(std::time::Instant::now() - std::time::Duration::from_secs(3600));
 		assert_eq!(elapsed_label(call).as_deref(), Some("01:00:00"));
+		let tooltip = |key, time| Some(crate::i18n::translate_args(key, &[("time", time)]));
+		assert_eq!(
+			elapsed_tooltip(call),
+			tooltip("voice-panel-elapsed-since-join", "01:00:00")
+		);
 		call.channel_started_at =
 			Some(std::time::Instant::now() - std::time::Duration::from_secs(7540));
 		assert_eq!(elapsed_label(call).as_deref(), Some("02:05:40"));
+		assert_eq!(
+			elapsed_tooltip(call),
+			tooltip("voice-panel-elapsed-since-start", "02:05:40")
+		);
 		call.phase = Phase::Failed;
 		assert!(elapsed_label(call).is_none());
 		state.demo = true;
