@@ -2665,15 +2665,15 @@ search-open-filters-dates-author-type-and-more = dates, tipus d’autor i més
 # Context: open_filters
 search-open-filters-from-a-specific-user = D’un usuari concret
 # Context: open_filters
-search-open-filters-from-user = de: usuari
+search-open-filters-from-user = from: usuari
 # Context: open_filters
-search-open-filters-has-link-embed-or-file = conté: enllaç, incrustació o fitxer
+search-open-filters-has-link-embed-or-file = has: link, embed o file
 # Context: open_filters
 search-open-filters-includes-a-specific-type-of-data = Inclou un tipus concret de dades
 # Context: open_filters
 search-open-filters-mentions-a-specific-user = Menciona un usuari concret
 # Context: open_filters
-search-open-filters-mentions-user = menciona: usuari
+search-open-filters-mentions-user = mentions: usuari
 # Context: open_filters
 search-open-filters-more-filters = Més filtres
 # Context: overlays
@@ -4785,7 +4785,7 @@ search-page-go = Ves a la pàgina
 search-page-retry = Torna a provar la pàgina
 search-header-input-search-in = Cerca a { $name }
 search-open-filters-in-a-specific-channel = En un canal concret
-search-open-filters-in-channel = a: canal
+search-open-filters-in-channel = in: canal
 search-overlays-in-channel = Al canal
 search-overlays-no-matching-channels = Cap canal coincideix.
 search-filters-channel-picker-choose-a-channel = Tria un canal
