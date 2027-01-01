@@ -106,24 +106,48 @@ jobs:
             # (or a lockfile with no manifest edit to verify against)
             # stays on the full matrix; a rescue bump touching only
             # shared/Linux packages keeps the Ubuntu-only shortcut.
+            mb="$(git merge-base "$BASE_SHA" "$HEAD_SHA" || true)"
             if grep -qE '(^|/)Cargo\.lock$' <<<"$files"; then
               if ! grep -qE '(^|/)Cargo\.toml$' <<<"$files"; then
                 full=true
               else
-                lockdiff="$(mktemp)"
-                git diff --no-renames -U0 "$BASE_SHA...$HEAD_SHA" -- Cargo.lock > "$lockdiff" || true
+                # Compare full package entries between the merge-base and
+                # HEAD lockfiles. A -U0 diff grep misses version-only
+                # bumps (the `name =` line is unchanged context there).
                 # Changed Apple-specific packages (prefix families as of
                 # this lockfile; re-check when the stack gains new ones).
-                apple_re='^[-+]name = "(accesskit_macos|apple-|core-foundation|core-graphics|objc|security-framework|wgpu-core-deps-apple)'
+                apple_re='^(accesskit_macos|apple-|core-foundation|core-graphics|objc|security-framework|wgpu-core-deps-apple)'
                 # Changed Windows-specific packages.
-                windows_re='^[-+]name = "(accesskit_windows|uds_windows|winapi|windows|wgpu-core-deps-windows)'
-                if grep -E "$apple_re" "$lockdiff" >/dev/null || grep -E "$windows_re" "$lockdiff" >/dev/null; then
+                windows_re='^(accesskit_windows|uds_windows|winapi|windows|wgpu-core-deps-windows)'
+                changed_pkgs="$(mktemp)"
+                {
+                  git show "${mb}:Cargo.lock" 2>/dev/null | awk '/^\[\[package\]\]/{if (buf!="") print buf; buf=""} {buf=buf $0 "\n"} END{if (buf!="") print buf}'
+                  echo "===HEAD==="
+                  git show "${HEAD_SHA}:Cargo.lock" 2>/dev/null | awk '/^\[\[package\]\]/{if (buf!="") print buf; buf=""} {buf=buf $0 "\n"} END{if (buf!="") print buf}'
+                } > "$changed_pkgs" || true
+                if awk -v apple="$apple_re" -v win="$windows_re" '
+                  function flush(    ) {
+                    if (n == "") return
+                    if (phase != 2) { base[n] = v "|" c }
+                    else if (!(n in base) || base[n] != (v "|" c)) { if (n ~ apple || n ~ win) bad=1 }
+                    n = v = c = ""
+                  }
+                  /^\[\[package\]\]/ { flush(); next }
+                  /^===HEAD===$/ { flush(); phase=2; next }
+                  {
+                    if ($0 ~ /^name = /) { n=$0; sub(/^name = "/, "", n); sub(/".*/, "", n) }
+                    else if ($0 ~ /^version = /) v=$0
+                    else if ($0 ~ /^checksum = /) c=$0
+                  }
+                  /^$/ { flush() }
+                  END { flush(); exit bad ? 1 : 0 }' "$changed_pkgs"; then
+                  :
+                else
                   full=true
                 fi
-                rm -f "$lockdiff"
+                rm -f "$changed_pkgs"
               fi
             fi
-            mb="$(git merge-base "$BASE_SHA" "$HEAD_SHA" || true)"
             for manifest in $(grep -E '(^|/)Cargo\.toml$' <<<"$files" || true); do
               [ "$full" = true ] && break
               # Map every added/removed line to its section by file line
