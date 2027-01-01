@@ -10,14 +10,16 @@ on:
     # Positive allowlist, not paths-ignore: GitHub cannot negate inside
     # paths-ignore, and some files under otherwise-skipped trees are compiled
     # into the binary (include_str!/include_bytes!/build.rs/.cargo/config.toml).
-    # Packaging-only PRs run packaging.yml instead, docs-only
-    # PRs skip, and locales run the narrow fluent.yml. Main pushes unfiltered.
-    # Rust-compiled packaging files stay listed explicitly below.
+    # Packaging-only PRs run packaging.yml instead, docs-only PRs skip, and
+    # locale-only PRs (including a new language: locales/** plus the i18n
+    # registration in i18n.rs) run the narrow fluent.yml instead. Main pushes
+    # unfiltered. Rust-compiled packaging files stay listed explicitly below.
     paths:
       - "apps/**"
       - "assets/**"
       - "crates/**"
       - "!crates/ui/locales/**"
+      - "!crates/ui/src/i18n.rs"
       - "examples/**"
       - "extensions/**"
       - "fuzz/**"

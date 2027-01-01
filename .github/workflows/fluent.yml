@@ -1,11 +1,14 @@
 name: Fluent catalogs
 on:
   # Only locale (or this workflow's own) changes run the catalog tests; every
-  # other PR gets them via the full suite in ci.yml.
+  # other PR gets them via the full suite in ci.yml. A new language also
+  # touches crates/ui/src/i18n.rs to register it, so that file belongs here
+  # too — ci.yml excludes both paths so such PRs stay on this narrow suite.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "crates/ui/locales/**"
+      - "crates/ui/src/i18n.rs"
       - ".github/workflows/fluent.yml"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
@@ -15,8 +18,11 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # .ftl files are embedded unparsed (include_str!), so only loading them catches
-  # an invalid catalog.
+  # .ftl files are embedded unparsed (include_str!), so only loading them
+  # catches an invalid catalog. i18n is a module of the ui crate, not its own
+  # crate, so a bare i18n.rs edit also needs fmt/clippy on that crate; the
+  # Language::ALL tests in local_time and updates exercise a new catalog
+  # beyond the i18n-module tests the `i18n` filter selects.
   fluent:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -25,8 +31,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2.9.2
         with:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test --locked -p ui --lib i18n
+      - run: cargo fmt -p ui --all -- --check
+      - run: cargo clippy --locked -p ui --all-targets -- -D warnings
+      - run: cargo test --locked -p ui --lib -- i18n full_date_uses_the_names_of_the_current_language existing_update_statuses_follow_language_changes_and_preserve_arguments
