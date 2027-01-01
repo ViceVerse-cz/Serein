@@ -130,12 +130,21 @@ jobs:
                 # against x86_64-pc-windows-msvc.
                 windows_re='^(accesskit_windows|aho-corasick|clipboard-win|dunce|error-code|gl_generator|glutin_wgl_sys|keyring$|khronos_api|range-alloc|tauri-winrt-notification|uds_windows|webview2-com|wgpu-core-deps-windows|winapi|windows|wry$|xml-rs)'
                 changed_pkgs="$(mktemp)"
-                {
-                  git show "${mb}:Cargo.lock" 2>/dev/null | awk '/^\[\[package\]\]/{if (buf!="") print buf; buf=""} {buf=buf $0 "\n"} END{if (buf!="") print buf}'
-                  echo "===HEAD==="
-                  git show "${HEAD_SHA}:Cargo.lock" 2>/dev/null | awk '/^\[\[package\]\]/{if (buf!="") print buf; buf=""} {buf=buf $0 "\n"} END{if (buf!="") print buf}'
-                } > "$changed_pkgs" || true
-                if awk -v apple="$apple_re" -v win="$windows_re" '
+                # A failed/empty lockfile read must not look like
+                # "nothing changed": fail closed to the full matrix.
+                lock_ok=true
+                git show "${mb}:Cargo.lock" > "${changed_pkgs}.base" 2>/dev/null || lock_ok=false
+                git show "${HEAD_SHA}:Cargo.lock" > "${changed_pkgs}.head" 2>/dev/null || lock_ok=false
+                if [ "$lock_ok" = true ]; then
+                  {
+                    awk '/^\[\[package\]\]/{if (buf!="") print buf; buf=""} {buf=buf $0 "\n"} END{if (buf!="") print buf}' "${changed_pkgs}.base"
+                    echo "===HEAD==="
+                    awk '/^\[\[package\]\]/{if (buf!="") print buf; buf=""} {buf=buf $0 "\n"} END{if (buf!="") print buf}' "${changed_pkgs}.head"
+                  } > "$changed_pkgs" || lock_ok=false
+                fi
+                if [ "$lock_ok" != true ] || [ ! -s "${changed_pkgs}.base" ] || [ ! -s "${changed_pkgs}.head" ]; then
+                  full=true
+                elif awk -v apple="$apple_re" -v win="$windows_re" '
                   function flush(    ) {
                     if (n == "") return
                     key = n "|" v "|" c
@@ -162,7 +171,7 @@ jobs:
                 else
                   full=true
                 fi
-                rm -f "$changed_pkgs"
+                rm -f "$changed_pkgs" "${changed_pkgs}.base" "${changed_pkgs}.head"
               fi
             fi
             for manifest in $(grep -E '(^|/)Cargo\.toml$' <<<"$files" || true); do
@@ -177,10 +186,12 @@ jobs:
               diff_file="$(mktemp)"
               head_manifest="$(mktemp)"
               base_manifest="$(mktemp)"
-              git diff --no-renames -U0 "$BASE_SHA...$HEAD_SHA" -- "$manifest" > "$diff_file" || true
+              # A failed diff must not look like "no changes": fail closed.
+              diff_ok=true
+              git diff --no-renames -U0 "$BASE_SHA...$HEAD_SHA" -- "$manifest" > "$diff_file" || diff_ok=false
               git show "$HEAD_SHA:$manifest" > "$head_manifest" || true
               git show "$mb:$manifest" > "$base_manifest" || true
-              if [ ! -s "$head_manifest" ] || { git cat-file -e "$mb:$manifest" 2>/dev/null && [ ! -s "$base_manifest" ]; }; then
+              if [ "$diff_ok" != true ] || [ ! -s "$head_manifest" ] || { git cat-file -e "$mb:$manifest" 2>/dev/null && [ ! -s "$base_manifest" ]; }; then
                 full=true
               elif ! awk -v head="$head_manifest" -v base="$base_manifest" '
                 function is_linux(line, n, start, sec,    j, cur) {
