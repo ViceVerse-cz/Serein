@@ -2,8 +2,10 @@
 //! window and exits, instead of starting another tray-resident instance. macOS bundles are
 //! unique through LaunchServices, so there the Dock's reopen request shows the window.
 
+#[cfg(target_os = "macos")]
+use std::sync::Mutex;
 use std::sync::{
-	Arc, Mutex,
+	Arc,
 	atomic::{AtomicBool, Ordering},
 };
 
