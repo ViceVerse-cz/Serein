@@ -872,102 +872,154 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 		}
 		None
 	}
-	fn list_marker_end(bytes: &[u8], at: usize) -> Option<usize> {
+	fn leading(bytes: &[u8], mut i: usize, mut col: usize) -> (usize, usize) {
+		while let Some(&b) = bytes.get(i) {
+			match b {
+				b' ' => {
+					i += 1;
+					col += 1;
+				}
+				b'\t' => {
+					i += 1;
+					col = (col / 4 + 1) * 4;
+				}
+				_ => break,
+			}
+		}
+		(i, col)
+	}
+	fn list_marker_end(bytes: &[u8], at: usize, mut col: usize) -> Option<(usize, usize)> {
 		let mut i = at;
 		match bytes.get(i)? {
-			b'-' | b'+' | b'*' => i += 1,
+			b'-' | b'+' | b'*' => {
+				i += 1;
+				col += 1;
+			}
 			b'0'..=b'9' => {
 				while bytes.get(i).is_some_and(u8::is_ascii_digit) {
 					i += 1;
+					col += 1;
 				}
 				if !matches!(bytes.get(i), Some(b'.' | b')')) {
 					return None;
 				}
 				i += 1;
+				col += 1;
 			}
 			_ => return None,
 		}
-		let spaces = i;
-		while matches!(bytes.get(i), Some(b' ' | b'\t')) {
-			i += 1;
-		}
-		(i > spaces).then_some(i)
+		let (after, after_col) = leading(bytes, i, col);
+		(after > i).then_some((after, after_col))
 	}
 	struct Prefix {
 		end: usize,
+		indent: usize,
+		base_indent: usize,
 		quotes: usize,
 		list_indent: Option<usize>,
 	}
 	fn opening_prefix(content: &str) -> Option<Prefix> {
 		let bytes = content.as_bytes();
+		let (_, base_indent) = leading(bytes, 0, 0);
 		let mut pos = 0;
+		let mut col = 0;
 		let mut quotes = 0;
 		let mut at_start = true;
-		let mut quote_end = 0;
+		let mut quote_end_col = 0;
+		let mut container_end_col = 0;
 		let mut saw_list = false;
 		loop {
-			let mut i = pos;
-			while bytes.get(i) == Some(&b' ') {
-				i += 1;
-			}
+			let (i, icol) = leading(bytes, pos, col);
 			if bytes.get(i) == Some(&b'>') {
 				if at_start {
-					if i <= 3 && bytes[i..].starts_with(b">>> ") {
+					let valid_indent = i <= 3 && bytes[..i].iter().all(|&b| b == b' ');
+					if valid_indent && bytes[i..].starts_with(b">>> ") {
 						pos = i + 4;
+						col = icol + 4;
 						quotes += 3;
-						quote_end = pos;
+						quote_end_col = col;
+						container_end_col = col;
 						at_start = false;
 						continue;
 					}
-					if i <= 3 && bytes[i..].starts_with(b"> ") {
+					if valid_indent && bytes[i..].starts_with(b"> ") {
 						pos = i + 2;
+						col = icol + 2;
 						quotes += 1;
-						quote_end = pos;
+						quote_end_col = col;
+						container_end_col = col;
 						at_start = false;
 						continue;
 					}
 					return None;
 				}
 				pos = i + 1;
-				if matches!(bytes.get(pos), Some(b' ' | b'\t')) {
+				col = icol + 1;
+				if bytes.get(pos) == Some(&b' ') {
 					pos += 1;
+					col += 1;
+				} else if bytes.get(pos) == Some(&b'\t') {
+					pos += 1;
+					col = (col / 4 + 1) * 4;
 				}
 				quotes += 1;
-				quote_end = pos;
+				quote_end_col = col;
+				container_end_col = col;
 				continue;
 			}
-			if let Some(after) = list_marker_end(bytes, i) {
+			if let Some((after, after_col)) = list_marker_end(bytes, i, icol) {
 				pos = after;
+				col = after_col;
 				saw_list = true;
 				at_start = false;
+				container_end_col = col;
 				continue;
 			}
-			let list_indent = saw_list.then_some(i.saturating_sub(quote_end));
+			let list_indent = saw_list.then_some(icol.saturating_sub(quote_end_col));
 			return bytes.get(i).is_some().then_some(Prefix {
 				end: i,
+				indent: icol.saturating_sub(container_end_col),
+				base_indent,
 				quotes,
 				list_indent,
 			});
 		}
 	}
-	fn strip_quotes(content: &str, required: usize) -> Option<usize> {
+	fn strip_quotes(content: &str, required: usize) -> Option<(usize, usize)> {
 		let bytes = content.as_bytes();
 		let mut pos = 0;
+		let mut col = 0;
 		for _ in 0..required {
-			let spaces = pos;
+			let start_col = col;
 			let mut i = pos;
-			while i < bytes.len() && bytes[i] == b' ' && i - spaces < 3 {
-				i += 1;
+			let mut c = col;
+			while let Some(&b) = bytes.get(i) {
+				match b {
+					b' ' if c - start_col < 3 => {
+						i += 1;
+						c += 1;
+					}
+					b'\t' if ((c / 4 + 1) * 4) - start_col <= 3 => {
+						i += 1;
+						c = (c / 4 + 1) * 4;
+					}
+					_ => break,
+				}
 			}
 			if bytes.get(i) != Some(&b'>') {
 				return None;
 			}
 			pos = i + 1;
-			if matches!(bytes.get(pos), Some(b' ' | b'\t')) {
+			col = c + 1;
+			if bytes.get(pos) == Some(&b' ') {
 				pos += 1;
+				col += 1;
+			} else if bytes.get(pos) == Some(&b'\t') {
+				pos += 1;
+				col = (col / 4 + 1) * 4;
 			}
 		}
-		Some(pos)
+		Some((pos, col))
 	}
 	struct OpenFence {
 		marker: u8,
@@ -980,6 +1032,8 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 	let mut out: Option<String> = None;
 	let mut copied = 0;
 	let mut open: Option<OpenFence> = None;
+	// (quote markers, indentation columns after them) for the active list item.
+	let mut lists: Option<(usize, usize)> = None;
 	let mut offset = 0;
 	while offset < input.len() {
 		let line_end = input[offset..]
@@ -988,44 +1042,40 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 		let line = &input[offset..line_end];
 		let content = line.strip_suffix('\n').unwrap_or(line);
 		let content = content.strip_suffix('\r').unwrap_or(content);
+		let bytes = content.as_bytes();
 		let mut try_open = true;
 		if let Some(state) = open.take() {
-			let container = strip_quotes(content, state.quotes).and_then(|after| {
-				let rest = &content[after..];
-				let leading = rest.bytes().take_while(|&b| b == b' ').count();
+			let container = strip_quotes(content, state.quotes).and_then(|(after, after_col)| {
+				let (i, col) = leading(bytes, after, after_col);
+				let indent = col - after_col;
+				let rest = &content[i..];
 				let alive = rest.trim().is_empty()
-					|| state.list_indent.is_none_or(|required| leading >= required);
-				alive.then_some((after, leading))
+					|| state.list_indent.is_none_or(|required| indent >= required);
+				alive.then_some((i, indent))
 			});
-			if let Some((after, leading)) = container {
+			if let Some((at_content, indent)) = container {
 				try_open = false;
-				let rest = &content[after..];
-				let at = after + leading;
+				let rest = &content[at_content..];
 				let close = if state.marker == b'`' {
 					first_run(rest.as_bytes(), state.marker, state.len).and_then(|run| {
-						let prefix = &rest[..run];
-						let indent = prefix.bytes().take_while(|&b| b == b' ').count();
-						(!prefix.trim().is_empty() || indent <= 3 + state.list_indent.unwrap_or(0))
-							.then_some(after + run)
+						let inline = run > 0;
+						(inline || indent <= 3 + state.list_indent.unwrap_or(0))
+							.then_some((at_content + run, inline))
 					})
 				} else {
-					let run = content[at..]
-						.bytes()
-						.take_while(|&b| b == state.marker)
-						.count();
+					let run = rest.bytes().take_while(|&b| b == state.marker).count();
 					(run >= state.len
-						&& content[at + run..]
-							.bytes()
-							.all(|b| matches!(b, b' ' | b'\t')))
-					.then_some(at)
+						&& indent <= 3 + state.list_indent.unwrap_or(0)
+						&& rest[run..].bytes().all(|b| matches!(b, b' ' | b'\t')))
+					.then_some((at_content, false))
 				};
-				if let Some(at) = close {
-					let close = offset + at;
+				if let Some((at, inline)) = close {
 					if state.ansi {
+						let end = if inline { offset + at } else { offset };
 						let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
 						out.push_str(&input[copied..state.body_start]);
-						out.push_str(&ansi::parse(&input[state.body_start..close]).text);
-						copied = close;
+						out.push_str(&ansi::parse(&input[state.body_start..end]).text);
+						copied = end;
 					}
 				} else {
 					open = Some(state);
@@ -1037,23 +1087,59 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 				copied = offset;
 			}
 		}
-		if try_open && let Some(prefix) = opening_prefix(content) {
-			let rest = &content[prefix.end..];
-			if let Some(&marker) = rest.as_bytes().first().filter(|b| matches!(b, b'`' | b'~')) {
-				let run = rest.bytes().take_while(|&b| b == marker).count();
-				if run >= 3 && (marker != b'`' || !rest[run..].contains('`')) {
-					let ansi = rest[run..]
-						.split_whitespace()
-						.next()
-						.is_some_and(|word| word.eq_ignore_ascii_case("ansi"));
-					open = Some(OpenFence {
-						marker,
-						len: run,
-						ansi,
-						body_start: line_end,
-						quotes: prefix.quotes,
-						list_indent: prefix.list_indent,
-					});
+		if try_open {
+			let was_in_list = lists.is_some();
+			let prefix = opening_prefix(content);
+			let mut current_list = None;
+			if let Some(prefix) = &prefix {
+				if let Some(indent) = prefix.list_indent {
+					lists = Some((prefix.quotes, indent));
+					current_list = Some((prefix.quotes, indent));
+				} else if let Some((quotes, required)) = lists {
+					if let Some((after, after_col)) = strip_quotes(content, quotes) {
+						let (_, col) = leading(bytes, after, after_col);
+						if content.trim().is_empty() || col - after_col >= required {
+							current_list = Some((quotes, required));
+						} else {
+							lists = None;
+						}
+					} else {
+						lists = None;
+					}
+				}
+			} else if !content.trim().is_empty() {
+				lists = None;
+			}
+			if let Some(prefix) = prefix {
+				let rest = &content[prefix.end..];
+				if let Some(&marker) = rest.as_bytes().first().filter(|b| matches!(b, b'`' | b'~'))
+				{
+					let run = rest.bytes().take_while(|&b| b == marker).count();
+					if run >= 3 && (marker != b'`' || !rest[run..].contains('`')) {
+						let (allowed, fence_list_indent) = if prefix.list_indent.is_some() {
+							(prefix.base_indent <= 3 || was_in_list, prefix.list_indent)
+						} else if let Some((quotes, required)) = current_list
+							&& prefix.quotes == quotes
+						{
+							(prefix.indent.saturating_sub(required) <= 3, Some(required))
+						} else {
+							(prefix.indent <= 3, None)
+						};
+						if allowed {
+							let ansi = rest[run..]
+								.split_whitespace()
+								.next()
+								.is_some_and(|word| word.eq_ignore_ascii_case("ansi"));
+							open = Some(OpenFence {
+								marker,
+								len: run,
+								ansi,
+								body_start: line_end,
+								quotes: prefix.quotes,
+								list_indent: fence_list_indent,
+							});
+						}
+					}
 				}
 			}
 		}
@@ -6868,11 +6954,15 @@ mod tests {
 			concat!(
 				"```AnSi\n\x1b[31mred\x1b[0m\x1b]8;;https://example.test\x07link\n```\n",
 				"```text\n\x1b[31mliteral\n```\n",
+				"    ~~~ansi\n    \x1b[91mindented\n    ~~~\n",
 				"> ~~~ansi\n> \x1b[32mgreen\x1b[0m\n> ~~~\n",
 				"- ```ansi\n  \x1b[34mblue\x1b[0m\n  ```\n",
 				">~~~text\n~~~ansi\n\x1b[35mmagenta\x1b[0m\n~~~\n",
 				"> ~~~text\n> sample\n\n```ansi\n\x1b[33myellow\x1b[0m\n```\n",
-				"> ~~~ansi\n> \x1b[36mcyan\x1b[0m\n\n~~~text\n\x1b[32mliteralquoted\n~~~\n{}",
+				"> ~~~ansi\n> \x1b[36mcyan\x1b[0m\n\n~~~text\n\x1b[32mliteralquoted\n~~~\n",
+				"- ~~~ansi\n\t\x1b[91mredtab\x1b[0m\n\t~~~\n",
+				"- item\n  ~~~ansi\n  \x1b[92mlistred\x1b[0m\n\n~~~text\n\x1b[93mlistordinary\n~~~\n",
+				"~~~text\n    ~~~\n~~~ansi\n\x1b[94mnotansi\n~~~\n{}",
 			),
 			"*x* ".repeat(MAX_EVENTS)
 		);
@@ -6888,6 +6978,14 @@ mod tests {
 		assert!(text.contains(">~~~text\n~~~ansi\nmagenta\n~~~"));
 		assert!(text.contains("> ~~~text\n> sample\n\n```ansi\nyellow\n```"));
 		assert!(text.contains("> ~~~ansi\n> cyan\n\n~~~text\n\x1b[32mliteralquoted\n~~~"));
+		assert!(text.contains("- ~~~ansi\n    redtab\n\t~~~"));
+		assert!(!text.contains("\x1b[91mredtab"));
+		assert!(text.contains("    ~~~ansi\n    \x1b[91mindented\n    ~~~"));
+		assert!(
+			text.contains("- item\n  ~~~ansi\n  listred\n\n~~~text\n\x1b[93mlistordinary\n~~~")
+		);
+		assert!(!text.contains("\x1b[92mlistred"));
+		assert!(text.contains("~~~text\n    ~~~\n~~~ansi\n\x1b[94mnotansi\n~~~"));
 	}
 
 	#[test]
