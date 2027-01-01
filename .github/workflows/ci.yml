@@ -91,12 +91,33 @@ jobs:
           # Anchored full-path matches only: the glob-style `Cargo\.toml$`
           # or any `/licenses/` directory would wrongly admit source files
           # like `crates/platform/src/licenses/mod.rs` as bump-only.
-          if [ -n "$files" ] && ! grep -qvE '(^|/)Cargo\.toml$|(^|/)Cargo\.lock$|^THIRD_PARTY_NOTICES\.md$|^assets/licenses/|\.cargo/audit\.toml$' <<<"$files"; then
+          if [ -n "$files" ] && ! grep -qvE '(^|/)Cargo\.toml$|(^|/)Cargo\.lock$|^THIRD_PARTY_NOTICES\.md$|^assets/licenses/|^\.cargo/audit\.toml$' <<<"$files"; then
             # Bump-only diff (lockfiles, manifests, license notices): the
             # ubuntu native job compiles the bumped crates; macOS/Windows
             # do not link Linux-gated deps, and security/licenses below
-            # still cover the advisory/licensing surface.
+            # still cover the advisory/licensing surface. Manifest edits
+            # outside a Linux-gated section (e.g. a Windows-only `windows`
+            # dep in crates/platform) can break macOS/Windows builds that
+            # ubuntu never compiles, so those stay full-matrix.
             full=false
+            for manifest in $(grep -E '(^|/)Cargo\.toml$' <<<"$files" || true); do
+              # Map each added line to its section by new-file line number
+              # (-U0 hunks carry no context, so in-diff tracking misses the
+              # headers above the hunk). Sections come from the HEAD
+              # manifest itself.
+              diff_file="$(mktemp)"
+              git diff --no-renames -U0 "$BASE_SHA...$HEAD_SHA" -- "$manifest" > "$diff_file" || true
+              if ! awk '
+                FNR==NR && /^\[target\./ { sec[++n]=$0; start[n]=FNR; next }
+                FNR==NR { next }
+                /^@@/ { if (match($0, /\+[0-9]+/)) { line=substr($0, RSTART+1, RLENGTH-1)+0; cur="" } next }
+                /^\+[^+]/ { if (line != "") { while (++i <= n && start[i] <= line) cur=sec[i]; if (cur !~ /cfg\(target_os = "linux"\)/) bad=1; line++ } }
+                END { exit bad ? 0 : 1 }' "$manifest" "$diff_file"; then
+                full=true
+              fi
+              rm -f "$diff_file"
+              [ "$full" = true ] && break
+            done
           fi
           extsdk=false
           # The extension-sdk job also tests crates/extensions from the root
@@ -115,7 +136,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
   native:
     needs: changes
-    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     strategy:
       fail-fast: false
       matrix:
@@ -181,7 +202,7 @@ jobs:
           path: dist/
   extension-sdk:
     needs: changes
-    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.changes.outputs.extsdk != 'false' || needs.changes.result == 'skipped') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.changes.outputs.extsdk != 'false' || needs.changes.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -262,7 +283,7 @@ jobs:
           - run: bun tests/license-policy.cjs
   fuzz:
     needs: changes
-    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.changes.outputs.fuzz != 'false' || needs.changes.result == 'skipped') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.changes.outputs.fuzz != 'false' || needs.changes.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
