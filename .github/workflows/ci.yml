@@ -100,11 +100,23 @@ jobs:
             # dep in crates/platform) can break macOS/Windows builds that
             # ubuntu never compiles, so those stay full-matrix.
             full=false
-            # A lockfile-only change cannot be verified Linux-only from
-            # paths (it may bump a Windows/macOS caret dep within range),
-            # so it always stays on the full matrix.
-            if grep -qE '(^|/)Cargo\.lock$' <<<"$files" && ! grep -qE '(^|/)Cargo\.toml$' <<<"$files"; then
-              full=true
+            # The lockfile can move a Windows/macOS caret dep within range
+            # even when the manifest edit is Linux-only, so inspect which
+            # packages changed there. A platform-specific package change
+            # (or a lockfile with no manifest edit to verify against)
+            # stays on the full matrix; a rescue bump touching only
+            # shared/Linux packages keeps the Ubuntu-only shortcut.
+            if grep -qE '(^|/)Cargo\.lock$' <<<"$files"; then
+              if ! grep -qE '(^|/)Cargo\.toml$' <<<"$files"; then
+                full=true
+              else
+                lockdiff="$(mktemp)"
+                git diff --no-renames -U0 "$BASE_SHA...$HEAD_SHA" -- Cargo.lock > "$lockdiff" || true
+                if grep -E '^[-+]name = "(accesskit_macos|accesskit_windows|apple-|core-foundation|core-graphics|macos-|objc|security-framework|uds_windows|wgpu-core-deps-apple|wgpu-core-deps-windows|winapi|windows)' "$lockdiff" >/dev/null; then
+                  full=true
+                fi
+                rm -f "$lockdiff"
+              fi
             fi
             mb="$(git merge-base "$BASE_SHA" "$HEAD_SHA" || true)"
             for manifest in $(grep -E '(^|/)Cargo\.toml$' <<<"$files" || true); do
