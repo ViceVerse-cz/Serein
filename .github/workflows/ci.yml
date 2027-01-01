@@ -60,14 +60,66 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # Scopes the subtree-lockfile jobs and the PR native matrix. GitHub path
+  # filters are workflow-level only, so a lockfile bump otherwise pays the
+  # full macOS/Windows matrix plus the extension-sdk and fuzz workspaces,
+  # whose own lockfiles it cannot affect. Push/dispatch always run
+  # everything (draft PRs skip the workflow's jobs entirely, as before);
+  # a path-listing failure also falls back to everything.
+  changes:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      extsdk: ${{ steps.scope.outputs.extsdk }}
+      fuzz: ${{ steps.scope.outputs.fuzz }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -uo pipefail
+          files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" || true)"
+          echo "$files"
+          full=true
+          if [ -n "$files" ] && ! grep -qvE 'Cargo\.toml$|Cargo\.lock$|THIRD_PARTY_NOTICES\.md$|/licenses/|\.cargo/audit\.toml$' <<<"$files"; then
+            # Bump-only diff (lockfiles, manifests, license notices): the
+            # ubuntu native job compiles the bumped crates; macOS/Windows
+            # do not link Linux-gated deps, and security/licenses below
+            # still cover the advisory/licensing surface.
+            full=false
+          fi
+          extsdk=false
+          # The extension-sdk job also tests crates/extensions from the root
+          # workspace, so a root lockfile/manifest change can affect it too.
+          if [ "$full" = true ] || grep -qE '^(crates/extensions/|extensions/|examples/extensions/)' <<<"$files" || grep -qE '(^|/)Cargo\.(toml|lock)$' <<<"$files"; then
+            extsdk=true
+          fi
+          fuzzrun=false
+          if [ "$full" = true ] || grep -qE '^(fuzz/|crates/(discord-protocol|client-core|model|session-cache)/)' <<<"$files"; then
+            fuzzrun=true
+          fi
+          {
+            echo "full=$full"
+            echo "extsdk=$extsdk"
+            echo "fuzz=$fuzzrun"
+          } >> "$GITHUB_OUTPUT"
   native:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: changes
+    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.changes.outputs.full != 'false' || needs.changes.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
         # Architecture runners stay on main pushes and manual dispatches; pull requests use the
-        # primary trio so ARM-only flakes do not hold up review.
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["macos-latest", "windows-latest", "ubuntu-latest"]') || fromJSON('["macos-latest", "macos-26-intel", "windows-latest", "windows-11-arm", "ubuntu-latest"]') }}
+        # primary trio so ARM-only flakes do not hold up review. Bump-only PRs
+        # (manifests/lockfiles/notices, no sources) run ubuntu only: the
+        # Linux-native crates are the ones a bump can break, and main pushes
+        # run the full matrix unfiltered.
+        os: ${{ (github.event_name == 'pull_request' && needs.changes.outputs.full == 'false') && fromJSON('["ubuntu-latest"]') || (github.event_name == 'pull_request' && fromJSON('["macos-latest", "windows-latest", "ubuntu-latest"]') || fromJSON('["macos-latest", "macos-26-intel", "windows-latest", "windows-11-arm", "ubuntu-latest"]')) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -123,7 +175,8 @@ jobs:
           name: serein-${{ runner.os }}-${{ runner.arch }}-unsigned
           path: dist/
   extension-sdk:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: changes
+    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.changes.outputs.extsdk != 'false' || needs.changes.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -203,7 +256,8 @@ jobs:
           - run: cargo xtask licenses
           - run: bun tests/license-policy.cjs
   fuzz:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: changes
+    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.changes.outputs.fuzz != 'false' || needs.changes.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
