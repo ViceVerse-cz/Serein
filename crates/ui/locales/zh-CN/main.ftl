@@ -1866,6 +1866,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = 复制表情符号
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = 这个频道在当前会话中不可用或不支持
+deep-link-not-a-chat = 此链接不是 Discord 频道或消息。
 # Context: show_run
 markdown-show-run-load-channel = 加载频道
 # Context: show_run

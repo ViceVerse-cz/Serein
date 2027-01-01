@@ -1860,6 +1860,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = Emojiyi kopyala
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = Kanal bu oturumda kullanılamıyor veya desteklenmiyor
+deep-link-not-a-chat = Bu bağlantı bir Discord kanalı veya mesajı değil.
 # Context: show_run
 markdown-show-run-load-channel = Kanalı yükle
 # Context: show_run

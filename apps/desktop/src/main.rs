@@ -406,14 +406,25 @@ fn main() -> eframe::Result {
 		std::process::exit(2);
 	}
 	// Fixture runs may overlap; real launches show the running client instead of duplicating it.
+	// A URL on the command line is forwarded to the running instance or queued for this one.
+	// On macOS the open-URL handler registers now, before any window exists, so a URL
+	// that launches the app while quit is queued rather than dispatched to nobody.
+	#[cfg(target_os = "macos")]
+	let (early_handler, early_slot) = platform::single_instance::install_early();
+	let deep_link = platform::deep_link::command_line_url();
 	let mut instance = if demo {
 		platform::single_instance::Instance::default()
 	} else {
-		match platform::single_instance::claim() {
+		match platform::single_instance::claim(deep_link) {
 			platform::single_instance::Launch::Primary(instance) => instance,
 			platform::single_instance::Launch::Forwarded => return Ok(()),
 		}
 	};
+	#[cfg(target_os = "macos")]
+	{
+		instance.adopt_early(early_handler);
+		instance.adopt_early_slot(early_slot);
+	}
 	let frame_sample = std::env::args()
 		.find_map(|arg| arg.strip_prefix("--demo-frame-sample").map(str::to_owned))
 		.map(|value| {
@@ -6958,6 +6969,36 @@ mod demo_press {
 	}
 }
 
+impl Desktop {
+	/// Drains links that arrived before the signed-in UI was ready. While the session is not
+	/// authenticated and connected, the head stays queued and later links wait behind it.
+	fn open_pending_deep_link(&mut self, ctx: &egui::Context, commands: &mut Vec<Command>) {
+		let ready = self.state.demo
+			|| (self.state.auth == AuthState::Authenticated && self.state.gateway_connected);
+		// One link per frame, and never behind an unresolved channel lookup: a second link
+		// would clear the first destination before its read settles. A pending channel action
+		// can also refuse the one bounded read a new link needs while `link_resolution` is
+		// idle, which would silently drop the URL — so wait for the action slot to free too.
+		// The platform queue is bounded, so leaving the URL there cannot grow memory.
+		if !ready
+			|| self.state.link_resolution.awaiting().is_some()
+			|| self.state.channel_action_pending()
+		{
+			return;
+		}
+		let Some(url) = platform::deep_link::take() else {
+			return;
+		};
+		let before = commands.len();
+		commands.extend(self.messaging.open_deep_link(&url, &mut self.state));
+		if commands.len() == before {
+			// A no-op link (already selected/retargeted) produces no command that would wake
+			// the next queued link; request another pass to keep draining in order.
+			ctx.request_repaint();
+		}
+	}
+}
+
 impl eframe::App for Desktop {
 	fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
 		if self.window_transparent && effects_transparent() {
@@ -7652,6 +7693,7 @@ impl eframe::App for Desktop {
 			ctx.request_repaint_after(self.frame_period().unwrap_or(Duration::from_millis(16)) / 2);
 		}
 	}
+
 	fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
 		let ctx = ui.ctx().clone();
 		self.messaging.begin_animation_pass(
@@ -8080,7 +8122,17 @@ impl eframe::App for Desktop {
 			if self.app_settings.state.failed {
 				self.messaging.notification_sound_status = "Could not save device notification settings. Changes apply only until restart.";
 			}
+			// Deep links are applied after this pass's rendering and paste/attach
+			// handling (just before `commands` execute below), not before `show`: if
+			// this frame also carries a paste event for the channel currently shown,
+			// applying the link first would focus the destination composer and consume
+			// that paste into it instead. A paste started for the shown channel is
+			// dropped by its poll check if the link then moves the selection.
 			let mut commands = self.messaging.show(ui, &mut self.state);
+			// The paste event egui consumed in this pass belonged to the composer
+			// rendered above; bind its channel before any deep link below can move it.
+			let paste_request = self.messaging.attachment_paste_requested.take();
+			let paste_channel = self.state.selected;
 			interface_size = self.messaging.plugin_interface_size();
 			self.extensions.cancel_stale_message_events(&self.state);
 			self.choose_interaction_files(&ctx);
@@ -8309,8 +8361,8 @@ impl eframe::App for Desktop {
 				) {
 				self.state.status = error;
 			}
-			if let Some(request) = self.messaging.attachment_paste_requested.take()
-				&& let Some(channel) = self.state.selected
+			if let Some(request) = paste_request
+				&& let Some(channel) = paste_channel
 			{
 				if self.clipboard.is_none() {
 					self.clipboard = Some(clipboard::Paste::start(
@@ -8611,8 +8663,35 @@ impl eframe::App for Desktop {
 				ctx.request_repaint_after(due - now);
 			}
 			commands.extend(self.state.take_preload_retries());
+			// Run this pass's own commands before applying any deep link: a Send created
+			// in this frame stages its files against the currently selected channel, and
+			// `attachment_send_allowed`/`take_source` refuse it once the selection has
+			// moved. Dispatching first keeps that send valid; the link renders next frame.
 			for command in commands {
 				self.command(command);
+			}
+			// Now that this pass has rendered, bound its paste and dispatched its sends,
+			// apply at most one queued deep link. Refresh the upload scope/tray for the
+			// destination so it does not show files staged in the conversation left.
+			{
+				let mut deep_commands = Vec::new();
+				let before = self.state.selected;
+				self.open_pending_deep_link(&ctx, &mut deep_commands);
+				if self.state.selected != before {
+					let state = &self.state;
+					self.uploads.follow_conversation(
+						state.generation,
+						state.selected,
+						state.user.is_some() && state.gateway_connected,
+						|channel| state.can_view(channel),
+					);
+					if !self.state.demo || self.uploads.selection().is_some() {
+						self.uploads.sync_tray(&mut self.messaging);
+					}
+				}
+				for command in deep_commands {
+					self.command(command);
+				}
 			}
 			// A click that adopted a hover preload sends no request of its own.
 			self.load_cached_history();

@@ -1793,6 +1793,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = 絵文字をコピーする
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = このセッションではチャネルが使用できないかサポートされていません
+deep-link-not-a-chat = このリンクはDiscordのチャンネルまたはメッセージではありません。
 # Context: show_run
 markdown-show-run-load-channel = ロードチャンネル
 # Context: show_run

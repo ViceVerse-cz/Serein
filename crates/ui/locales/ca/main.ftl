@@ -1913,6 +1913,7 @@ markdown-show-emoji-copy-emoji = Copia l’emoji
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = Canal no disponible o no compatible en aquesta sessió
 # Context: show_run
+deep-link-not-a-chat = Aquest enllaç no és un canal ni un missatge de Discord.
 markdown-show-run-load-channel = Carrega el canal
 # Context: show_run
 markdown-show-run-open-channel = Obre el canal
@@ -2736,14 +2737,9 @@ search-pins-content-pinned-messages-are-unavailable-while-disconnected-or-withou
 # Context: pins_content
 search-pins-content-retry-older-pins = Torna a provar els fixats més antics
 # Context: pins_empty
-search-pins-empty-this-channel-doesn-t-have-any-pinned-messages-yet =
-    Aquest canal encara no té
-    cap missatge fixat.
+search-pins-empty-this-channel-doesn-t-have-any-pinned-messages-yet = Aquest canal no té cap missatge fixat… encara.
 # Context: pins_empty
-search-pins-empty-this-direct-message-doesn-t-have-any-pinned-messages-yet =
-    Aquest missatge directe encara no té
-    cap missatge fixat.
-# Context: pins_popout
+search-pins-empty-this-direct-message-doesn-t-have-any-pinned-messages-yet = Aquest missatge directe no té cap missatge fixat… encara.
 search-pins-popout-close = Tanca
 # Context: pins_popout
 search-pins-popout-pinned-messages = Missatges fixats
@@ -3366,10 +3362,8 @@ server-roles-editor-this-role-is-managed-by-an-integration = Aquest rol el gesti
 # Context: list
 server-roles-list-create-role = Crea un rol
 # Context: list
-server-roles-list-default-permissions-everyone-applies-to-all-server-members =
-    Permisos per defecte
-    @everyone · s’aplica a tots els membres del servidor
-# Context: list
+server-roles-list-default-permissions-everyone-applies-to-all-server-members = Permisos per defecte
+    @everyone · s'aplica a tots els membres del servidor
 server-roles-list-delete-role = Suprimeix el rol
 server-roles-list-copy-role-id = Copia l’ID del rol
 # Context: list
@@ -5278,10 +5272,9 @@ spelling-check-spelling = Correcció ortogràfica
 spelling-languages = Idiomes
 spelling-unavailable = No disponible (desmarca-ho i torna-ho a marcar per provar-ho de nou)
 # Context: media_box
-forum-composer-attached-files =
-    { $count ->
-        [one] { $count } fitxer adjunt
-       *[other] { $count } fitxers adjunts
+forum-composer-attached-files = { $count ->
+    [one] { $count } fitxer adjunt
+   *[other] { $count } fitxers adjunts
     }
 forum-composer-remove-file = Elimina { $file }
 post-menu-post-action-failed = Ha fallat l’acció de la publicació
@@ -6840,10 +6833,9 @@ server-tag-private = El perfil d’aquest servidor és privat, de manera que la 
 
 server-boost-title = Avantatges
 server-boost-subtitle = Configura els avantatges que desbloquen els membres en millorar aquest servidor.
-server-boost-count =
-    { $count ->
-        [one] { $count } millora
-       *[other] { $count } millores
+server-boost-count = { $count ->
+    [one] { $count } millora
+   *[other] { $count } millores
     }
 server-boost-level = Nivell { $level }
 server-boost-level-none = Sense nivell
@@ -7082,10 +7074,9 @@ server-template-description-hint = Per a què farà servir la gent aquest servid
 server-template-generate = Genera la plantilla
 server-template-save = Desa la plantilla
 server-template-link = Enllaç de la plantilla
-server-template-uses =
-    { $count ->
-        [one] S’ha fet servir { $count } vegada
-       *[other] S’ha fet servir { $count } vegades
+server-template-uses = { $count ->
+    [one] S'ha fet servir { $count } vegada
+   *[other] S'ha fet servir { $count } vegades
     }
 server-template-copy = Copia
 server-template-copied = Copiat

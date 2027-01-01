@@ -1914,6 +1914,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = Sao chép biểu tượng cảm xúc
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = Kênh không có sẵn hoặc không được hỗ trợ trong phiên này
+deep-link-not-a-chat = Đường link này không phải kênh hay tin nhắn Discord.
 # Context: show_run
 markdown-show-run-load-channel = Tải kênh
 # Context: show_run

@@ -2,9 +2,10 @@
 Type=Application
 Name=Serein
 Comment=Experimental unofficial native Discord client
-Exec=serein
+Exec=serein %U
 Icon=serein
 StartupWMClass=cz.viceverse.serein
 Terminal=false
 Categories=Network;InstantMessaging;
+MimeType=x-scheme-handler/discord;x-scheme-handler/discordapp;
 X-GNOME-UsesNotifications=true

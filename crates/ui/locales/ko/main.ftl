@@ -1830,6 +1830,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = 이모지 복사
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = 이 세션에서 사용할 수 없거나 지원하지 않는 채널
+deep-link-not-a-chat = 이 링크는 Discord 채널 또는 메시지가 아닙니다.
 # Context: show_run
 markdown-show-run-load-channel = 채널 불러오기
 # Context: show_run

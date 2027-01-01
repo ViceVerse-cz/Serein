@@ -1893,6 +1893,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = Копировать эмодзи
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = Канал недоступен или не поддерживается в этом сеансе
+deep-link-not-a-chat = Эта ссылка не является каналом или сообщением Discord.
 # Context: show_run
 markdown-show-run-load-channel = Загрузить канал
 # Context: show_run
