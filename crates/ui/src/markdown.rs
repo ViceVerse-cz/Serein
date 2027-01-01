@@ -872,6 +872,49 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 		}
 		None
 	}
+	fn list_marker_end(bytes: &[u8], at: usize) -> Option<usize> {
+		let mut i = at;
+		match bytes.get(i)? {
+			b'-' | b'+' | b'*' => i += 1,
+			b'0'..=b'9' => {
+				while bytes.get(i).is_some_and(u8::is_ascii_digit) {
+					i += 1;
+				}
+				if !matches!(bytes.get(i), Some(b'.' | b')')) {
+					return None;
+				}
+				i += 1;
+			}
+			_ => return None,
+		}
+		let spaces = i;
+		while matches!(bytes.get(i), Some(b' ' | b'\t')) {
+			i += 1;
+		}
+		(i > spaces).then_some(i)
+	}
+	fn prefix_end(content: &str, lists: bool) -> Option<usize> {
+		let bytes = content.as_bytes();
+		let mut pos = 0;
+		loop {
+			let mut i = pos;
+			while bytes.get(i) == Some(&b' ') {
+				i += 1;
+			}
+			if bytes.get(i) == Some(&b'>') {
+				pos = i + 1;
+				if matches!(bytes.get(pos), Some(b' ' | b'\t')) {
+					pos += 1;
+				}
+				continue;
+			}
+			if lists && let Some(after) = list_marker_end(bytes, i) {
+				pos = after;
+				continue;
+			}
+			return bytes.get(i).is_some().then_some(i);
+		}
+	}
 	let mut out: Option<String> = None;
 	let mut copied = 0;
 	// marker, opening run length, ansi, body start
@@ -884,20 +927,22 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 		let line = &input[offset..line_end];
 		let content = line.strip_suffix('\n').unwrap_or(line);
 		let content = content.strip_suffix('\r').unwrap_or(content);
-		let indent = content.bytes().take_while(|&b| b == b' ').count();
-		let rest = &content[indent..];
 		if let Some((marker, len, ansi, body_start)) = open {
 			let close = if marker == b'`' {
-				first_run(rest.as_bytes(), marker, len).and_then(|at| {
-					let at = indent + at;
-					(indent <= 3 || !content[..at].trim().is_empty()).then_some(at)
+				first_run(content.as_bytes(), marker, len).filter(|&at| {
+					let prefix = &content[..at];
+					!prefix.trim().is_empty()
+						|| prefix.bytes().take_while(|&b| b == b' ').count() <= 3
 				})
 			} else {
-				let run = rest.bytes().take_while(|&b| b == marker).count();
-				(indent <= 3
-					&& run >= len
-					&& rest[run..].bytes().all(|b| matches!(b, b' ' | b'\t')))
-				.then_some(indent)
+				prefix_end(content, false).and_then(|at| {
+					let run = content[at..].bytes().take_while(|&b| b == marker).count();
+					(run >= len
+						&& content[at + run..]
+							.bytes()
+							.all(|b| matches!(b, b' ' | b'\t')))
+					.then_some(at)
+				})
 			};
 			if let Some(at) = close {
 				let close = offset + at;
@@ -909,16 +954,17 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 				}
 				open = None;
 			}
-		} else if indent <= 3
-			&& let Some(&marker) = rest.as_bytes().first().filter(|b| matches!(b, b'`' | b'~'))
-		{
-			let run = rest.bytes().take_while(|&b| b == marker).count();
-			if run >= 3 && (marker != b'`' || !rest[run..].contains('`')) {
-				let ansi = rest[run..]
-					.split_whitespace()
-					.next()
-					.is_some_and(|word| word.eq_ignore_ascii_case("ansi"));
-				open = Some((marker, run, ansi, line_end));
+		} else if let Some(start) = prefix_end(content, true) {
+			let rest = &content[start..];
+			if let Some(&marker) = rest.as_bytes().first().filter(|b| matches!(b, b'`' | b'~')) {
+				let run = rest.bytes().take_while(|&b| b == marker).count();
+				if run >= 3 && (marker != b'`' || !rest[run..].contains('`')) {
+					let ansi = rest[run..]
+						.split_whitespace()
+						.next()
+						.is_some_and(|word| word.eq_ignore_ascii_case("ansi"));
+					open = Some((marker, run, ansi, line_end));
+				}
 			}
 		}
 		offset = line_end;
@@ -2325,10 +2371,9 @@ impl Formatted {
 							.take_while(|(_, style)| style.quote)
 							.count();
 						let mut quoted_spans = &spans[start..start + count];
-						while quoted_spans
-							.last()
-							.is_some_and(|(text, _)| text.trim_matches('\n').is_empty())
-						{
+						while quoted_spans.last().is_some_and(|(text, style)| {
+							style.block.is_none() && text.trim_matches('\n').is_empty()
+						}) {
 							quoted_spans = &quoted_spans[..quoted_spans.len() - 1];
 						}
 						if !quoted_spans.is_empty() {
@@ -6728,7 +6773,7 @@ mod tests {
 	#[test]
 	fn ansi_fences_in_the_parser_limit_fallback_are_sanitized() {
 		let source = format!(
-			"```AnSi\n\x1b[31mred\x1b[0m\x1b]8;;https://example.test\x07link\n```\n```text\n\x1b[31mliteral\n```\n{}",
+			"```AnSi\n\x1b[31mred\x1b[0m\x1b]8;;https://example.test\x07link\n```\n```text\n\x1b[31mliteral\n```\n> ~~~ansi\n> \x1b[32mgreen\x1b[0m\n> ~~~\n- ```ansi\n  \x1b[34mblue\x1b[0m\n  ```\n{}",
 			"*x* ".repeat(MAX_EVENTS)
 		);
 		let parsed = Formatted::parse(&source);
@@ -6738,36 +6783,41 @@ mod tests {
 		assert!(!text.contains("\x1b[31mred"));
 		assert!(!text.contains("https://example.test"));
 		assert!(text.contains("```text\n\x1b[31mliteral\n```"));
+		assert!(text.contains("> ~~~ansi\n> green\n> ~~~"));
+		assert!(text.contains("- ```ansi\n  blue\n  ```"));
 	}
 
 	#[test]
 	fn ansi_control_only_fence_retains_the_copy_button() {
 		let parsed = Formatted::parse("```ansi\n\x1b[31m\n```");
-		assert_eq!(parsed.blocks[0].code, "\x1b[31m");
-		assert_eq!(parsed.blocks[0].display.as_deref(), Some(""));
-		let ctx = egui::Context::default();
-		crate::icons::install(&ctx);
-		ctx.enable_accesskit();
-		let output = ctx.run_ui(Default::default(), |ui| {
-			parsed.show(ui, &mut None);
-		});
-		let copy_label = crate::i18n::translate("markdown-copy-code");
-		let has_copy = output
-			.platform_output
-			.accesskit_update
-			.as_ref()
-			.unwrap()
-			.nodes
-			.iter()
-			.any(|(_, node)| {
-				node.role() == egui::accesskit::Role::Button
-					&& node.label() == Some(copy_label.as_str())
+		let quoted = Formatted::parse("> ```ansi\n> \x1b[31m\n> ```");
+		for parsed in [&parsed, &quoted] {
+			assert_eq!(parsed.blocks[0].code, "\x1b[31m");
+			assert_eq!(parsed.blocks[0].display.as_deref(), Some(""));
+			let ctx = egui::Context::default();
+			crate::icons::install(&ctx);
+			ctx.enable_accesskit();
+			let output = ctx.run_ui(Default::default(), |ui| {
+				parsed.show(ui, &mut None);
 			});
-		output.drop_without_applying_deltas();
-		assert!(
-			has_copy,
-			"the sanitized empty code block still exposes Copy code"
-		);
+			let copy_label = crate::i18n::translate("markdown-copy-code");
+			let has_copy = output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.unwrap()
+				.nodes
+				.iter()
+				.any(|(_, node)| {
+					node.role() == egui::accesskit::Role::Button
+						&& node.label() == Some(copy_label.as_str())
+				});
+			output.drop_without_applying_deltas();
+			assert!(
+				has_copy,
+				"the sanitized empty code block still exposes Copy code"
+			);
+		}
 	}
 
 	#[test]
