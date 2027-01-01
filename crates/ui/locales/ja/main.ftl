@@ -2388,7 +2388,7 @@ screen-preview-paused-title = 配信は続行中です！
 # Context: body
 screen-preview-paused-body = リソースを節約するため、このプレビューを一時停止しました。
 # Context: body
-screen-body-quality-selection-does-not-require-nitro = 品質の選択にはニトロは必要ありません。
+screen-body-quality-follows-your-plan = 選択できる品質はアカウントによって異なり、サーバーではブーストによっても変わります。
 # Context: body
 screen-body-refresh = リフレッシュ
 # Context: body

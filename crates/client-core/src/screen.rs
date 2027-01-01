@@ -88,6 +88,37 @@ pub fn offered_resolutions(
 	presets.chain(source)
 }
 
+/// The best picture Discord's own client lets this account share in this call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QualityLimit {
+	/// `None` leaves every resolution, Source included.
+	height: Option<u32>,
+	fps: u32,
+}
+impl QualityLimit {
+	/// `premium_type` is 1 for Nitro Classic, 2 for Nitro and 3 for Nitro Basic, which raises
+	/// only private calls. `boost_level` is the server's `premium_tier`, `None` outside servers.
+	pub fn new(premium_type: u8, boost_level: Option<u8>) -> Self {
+		let (height, fps) = match (premium_type, boost_level) {
+			(2, _) => (None, 60),
+			(1, _) | (3, None) | (_, Some(2..)) => (Some(1080), 60),
+			(_, Some(1)) => (Some(720), 60),
+			_ => (Some(720), 30),
+		};
+		Self { height, fps }
+	}
+
+	pub fn allows(self, resolution: Resolution) -> bool {
+		self.height.is_none_or(
+			|limit| matches!(resolution, Resolution::Preset { height, .. } if height <= limit),
+		)
+	}
+
+	pub fn allows_fps(self, fps: u32) -> bool {
+		fps <= self.fps
+	}
+}
+
 /// 15, 30, and 60 always. 90 and 120 only when the monitor refreshes at least that fast.
 pub fn offered_frame_rates(refresh_hz: u32) -> impl Iterator<Item = u32> {
 	[15, 30, 60, 90, 120]

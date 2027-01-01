@@ -2525,7 +2525,7 @@ screen-preview-paused-title = La transmissió continua en marxa!
 # Context: body
 screen-preview-paused-body = Hem posat en pausa aquesta previsualització per estalviar recursos.
 # Context: body
-screen-body-quality-selection-does-not-require-nitro = Triar la qualitat no requereix Nitro.
+screen-body-quality-follows-your-plan = La qualitat disponible depèn del teu compte i, en un servidor, de les seves millores.
 # Context: body
 screen-body-refresh = Actualitza
 # Context: body

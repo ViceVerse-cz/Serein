@@ -2460,7 +2460,7 @@ screen-preview-paused-title = Il tuo stream è ancora attivo!
 # Context: body
 screen-preview-paused-body = Abbiamo messo in pausa questa anteprima per risparmiare risorse.
 # Context: body
-screen-body-quality-selection-does-not-require-nitro = La selezione della qualità non richiede Nitro.
+screen-body-quality-follows-your-plan = La qualità disponibile dipende dal tuo account e, in un server, dai suoi boost.
 # Context: body
 screen-body-refresh = Aggiorna
 # Context: body
