@@ -47,9 +47,10 @@ pub struct Instance {
 /// primary one; the caller must not also open it locally.
 pub fn claim(deep_link: Option<String>) -> Launch {
 	// A candidate no transport can carry (oversized or carrying framing characters) is
-	// never forwarded: queueing it locally lets the UI report the usual not-a-chat
-	// outcome instead of silently exiting as `Forwarded` when the primary drops it.
-	let deep_link = deep_link.filter(|url| crate::deep_link::forwardable(url));
+	// replaced by the bounded REJECTED stand-in rather than dropped: it is forwarded
+	// (or queued locally) like any link, and the UI reports it through the usual
+	// not-a-chat toast instead of the launch exiting silently as `Forwarded`.
+	let deep_link = deep_link.map(|url| crate::deep_link::queued_form(&url));
 	#[cfg(target_os = "windows")]
 	let launch = match win::claim(deep_link.as_deref()) {
 		Some(Some(event)) => Launch::Primary(Instance {
