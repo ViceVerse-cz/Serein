@@ -893,32 +893,93 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 		}
 		(i > spaces).then_some(i)
 	}
-	fn prefix_end(content: &str, lists: bool) -> Option<usize> {
+	struct Prefix {
+		end: usize,
+		quotes: usize,
+		list_indent: Option<usize>,
+	}
+	fn opening_prefix(content: &str) -> Option<Prefix> {
 		let bytes = content.as_bytes();
 		let mut pos = 0;
+		let mut quotes = 0;
+		let mut at_start = true;
+		let mut quote_end = 0;
+		let mut saw_list = false;
 		loop {
 			let mut i = pos;
 			while bytes.get(i) == Some(&b' ') {
 				i += 1;
 			}
 			if bytes.get(i) == Some(&b'>') {
+				if at_start {
+					if i <= 3 && bytes[i..].starts_with(b">>> ") {
+						pos = i + 4;
+						quotes += 3;
+						quote_end = pos;
+						at_start = false;
+						continue;
+					}
+					if i <= 3 && bytes[i..].starts_with(b"> ") {
+						pos = i + 2;
+						quotes += 1;
+						quote_end = pos;
+						at_start = false;
+						continue;
+					}
+					return None;
+				}
 				pos = i + 1;
 				if matches!(bytes.get(pos), Some(b' ' | b'\t')) {
 					pos += 1;
 				}
+				quotes += 1;
+				quote_end = pos;
 				continue;
 			}
-			if lists && let Some(after) = list_marker_end(bytes, i) {
+			if let Some(after) = list_marker_end(bytes, i) {
 				pos = after;
+				saw_list = true;
+				at_start = false;
 				continue;
 			}
-			return bytes.get(i).is_some().then_some(i);
+			let list_indent = saw_list.then_some(i.saturating_sub(quote_end));
+			return bytes.get(i).is_some().then_some(Prefix {
+				end: i,
+				quotes,
+				list_indent,
+			});
 		}
+	}
+	fn strip_quotes(content: &str, required: usize) -> Option<usize> {
+		let bytes = content.as_bytes();
+		let mut pos = 0;
+		for _ in 0..required {
+			let spaces = pos;
+			let mut i = pos;
+			while i < bytes.len() && bytes[i] == b' ' && i - spaces < 3 {
+				i += 1;
+			}
+			if bytes.get(i) != Some(&b'>') {
+				return None;
+			}
+			pos = i + 1;
+			if matches!(bytes.get(pos), Some(b' ' | b'\t')) {
+				pos += 1;
+			}
+		}
+		Some(pos)
+	}
+	struct OpenFence {
+		marker: u8,
+		len: usize,
+		ansi: bool,
+		body_start: usize,
+		quotes: usize,
+		list_indent: Option<usize>,
 	}
 	let mut out: Option<String> = None;
 	let mut copied = 0;
-	// marker, opening run length, ansi, body start
-	let mut open: Option<(u8, usize, bool, usize)> = None;
+	let mut open: Option<OpenFence> = None;
 	let mut offset = 0;
 	while offset < input.len() {
 		let line_end = input[offset..]
@@ -927,35 +988,57 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 		let line = &input[offset..line_end];
 		let content = line.strip_suffix('\n').unwrap_or(line);
 		let content = content.strip_suffix('\r').unwrap_or(content);
-		if let Some((marker, len, ansi, body_start)) = open {
-			let close = if marker == b'`' {
-				first_run(content.as_bytes(), marker, len).filter(|&at| {
-					let prefix = &content[..at];
-					!prefix.trim().is_empty()
-						|| prefix.bytes().take_while(|&b| b == b' ').count() <= 3
-				})
-			} else {
-				prefix_end(content, false).and_then(|at| {
-					let run = content[at..].bytes().take_while(|&b| b == marker).count();
-					(run >= len
+		let mut try_open = true;
+		if let Some(state) = open.take() {
+			let container = strip_quotes(content, state.quotes).and_then(|after| {
+				let rest = &content[after..];
+				let leading = rest.bytes().take_while(|&b| b == b' ').count();
+				let alive = rest.trim().is_empty()
+					|| state.list_indent.is_none_or(|required| leading >= required);
+				alive.then_some((after, leading))
+			});
+			if let Some((after, leading)) = container {
+				try_open = false;
+				let rest = &content[after..];
+				let at = after + leading;
+				let close = if state.marker == b'`' {
+					first_run(rest.as_bytes(), state.marker, state.len).and_then(|run| {
+						let prefix = &rest[..run];
+						let indent = prefix.bytes().take_while(|&b| b == b' ').count();
+						(!prefix.trim().is_empty() || indent <= 3 + state.list_indent.unwrap_or(0))
+							.then_some(after + run)
+					})
+				} else {
+					let run = content[at..]
+						.bytes()
+						.take_while(|&b| b == state.marker)
+						.count();
+					(run >= state.len
 						&& content[at + run..]
 							.bytes()
 							.all(|b| matches!(b, b' ' | b'\t')))
 					.then_some(at)
-				})
-			};
-			if let Some(at) = close {
-				let close = offset + at;
-				if ansi {
-					let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
-					out.push_str(&input[copied..body_start]);
-					out.push_str(&ansi::parse(&input[body_start..close]).text);
-					copied = close;
+				};
+				if let Some(at) = close {
+					let close = offset + at;
+					if state.ansi {
+						let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
+						out.push_str(&input[copied..state.body_start]);
+						out.push_str(&ansi::parse(&input[state.body_start..close]).text);
+						copied = close;
+					}
+				} else {
+					open = Some(state);
 				}
-				open = None;
+			} else if state.ansi {
+				let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
+				out.push_str(&input[copied..state.body_start]);
+				out.push_str(&ansi::parse(&input[state.body_start..offset]).text);
+				copied = offset;
 			}
-		} else if let Some(start) = prefix_end(content, true) {
-			let rest = &content[start..];
+		}
+		if try_open && let Some(prefix) = opening_prefix(content) {
+			let rest = &content[prefix.end..];
 			if let Some(&marker) = rest.as_bytes().first().filter(|b| matches!(b, b'`' | b'~')) {
 				let run = rest.bytes().take_while(|&b| b == marker).count();
 				if run >= 3 && (marker != b'`' || !rest[run..].contains('`')) {
@@ -963,16 +1046,25 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 						.split_whitespace()
 						.next()
 						.is_some_and(|word| word.eq_ignore_ascii_case("ansi"));
-					open = Some((marker, run, ansi, line_end));
+					open = Some(OpenFence {
+						marker,
+						len: run,
+						ansi,
+						body_start: line_end,
+						quotes: prefix.quotes,
+						list_indent: prefix.list_indent,
+					});
 				}
 			}
 		}
 		offset = line_end;
 	}
-	if let Some((_, _, true, body_start)) = open {
+	if let Some(state) = open
+		&& state.ansi
+	{
 		let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
-		out.push_str(&input[copied..body_start]);
-		out.push_str(&ansi::parse(&input[body_start..]).text);
+		out.push_str(&input[copied..state.body_start]);
+		out.push_str(&ansi::parse(&input[state.body_start..]).text);
 		copied = input.len();
 	}
 	match out {
@@ -6773,7 +6865,15 @@ mod tests {
 	#[test]
 	fn ansi_fences_in_the_parser_limit_fallback_are_sanitized() {
 		let source = format!(
-			"```AnSi\n\x1b[31mred\x1b[0m\x1b]8;;https://example.test\x07link\n```\n```text\n\x1b[31mliteral\n```\n> ~~~ansi\n> \x1b[32mgreen\x1b[0m\n> ~~~\n- ```ansi\n  \x1b[34mblue\x1b[0m\n  ```\n{}",
+			concat!(
+				"```AnSi\n\x1b[31mred\x1b[0m\x1b]8;;https://example.test\x07link\n```\n",
+				"```text\n\x1b[31mliteral\n```\n",
+				"> ~~~ansi\n> \x1b[32mgreen\x1b[0m\n> ~~~\n",
+				"- ```ansi\n  \x1b[34mblue\x1b[0m\n  ```\n",
+				">~~~text\n~~~ansi\n\x1b[35mmagenta\x1b[0m\n~~~\n",
+				"> ~~~text\n> sample\n\n```ansi\n\x1b[33myellow\x1b[0m\n```\n",
+				"> ~~~ansi\n> \x1b[36mcyan\x1b[0m\n\n~~~text\n\x1b[32mliteralquoted\n~~~\n{}",
+			),
 			"*x* ".repeat(MAX_EVENTS)
 		);
 		let parsed = Formatted::parse(&source);
@@ -6785,6 +6885,9 @@ mod tests {
 		assert!(text.contains("```text\n\x1b[31mliteral\n```"));
 		assert!(text.contains("> ~~~ansi\n> green\n> ~~~"));
 		assert!(text.contains("- ```ansi\n  blue\n  ```"));
+		assert!(text.contains(">~~~text\n~~~ansi\nmagenta\n~~~"));
+		assert!(text.contains("> ~~~text\n> sample\n\n```ansi\nyellow\n```"));
+		assert!(text.contains("> ~~~ansi\n> cyan\n\n~~~text\n\x1b[32mliteralquoted\n~~~"));
 	}
 
 	#[test]
