@@ -3,7 +3,7 @@
 //! unique through LaunchServices, so there the Dock's reopen request shows the window.
 
 use std::sync::{
-	Arc,
+	Arc, Mutex,
 	atomic::{AtomicBool, Ordering},
 };
 
@@ -40,19 +40,39 @@ pub struct Instance {
 	reopen: Option<macos::Reopen>,
 	#[cfg(target_os = "macos")]
 	deep_link: Option<macos::DeepLink>,
+	/// Slot shared with the early-registered handler; `listen` connects it to the
+	/// live show/restore callback (see [`install_early`]).
+	#[cfg(target_os = "macos")]
+	early_request: Option<EarlyRequest>,
 }
+
+/// The show/restore callback a macOS URL handler invokes once one exists. It starts
+/// empty (cold start: no window yet, the bounded queue holds the link) and is wired by
+/// `Instance::listen` via [`Instance::connect_early`], so an early-registered handler
+/// shows and repaints a hidden window exactly like a running-instance delivery.
+/// `None` means "queue only".
+#[cfg(target_os = "macos")]
+pub type EarlyRequest = Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>;
 
 /// On macOS, registers the `discord://` open-URL handler as early as the main thread
 /// allows — at process start, before `claim`/window creation — so a URL that launches
 /// the app while it is quit is queued instead of dispatched to no registered handler
-/// and dropped. The handler only queues into the bounded platform queue (which the UI
-/// drains once listening); showing the window happens through the show-request flag
-/// `listen` wires up. Keep the returned token in the claimed `Instance` (via
-/// [`Instance::adopt_early`]) for the process lifetime. Non-macOS is a no-op token.
-/// Call before `claim`, keeping the token alive for the process lifetime.
+/// and dropped. The handler queues into the bounded platform queue and, once
+/// `Instance::connect_early` has wired the shared slot below, also shows/repaints.
+/// Returns the handler token to keep registered for the process lifetime (adopt it with
+/// [`Instance::adopt_early`]) plus the slot to connect later, or None off the main
+/// thread. Non-macOS returns a no-op token. Call before `claim`.
 #[cfg(target_os = "macos")]
-pub fn install_early() -> Option<macos::DeepLink> {
-	macos::DeepLink::install(Arc::new(|| {}))
+pub fn install_early() -> (Option<macos::DeepLink>, EarlyRequest) {
+	let slot: EarlyRequest = Arc::new(Mutex::new(None));
+	let connected = Arc::clone(&slot);
+	let request: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+		let callback = connected.lock().unwrap_or_else(|p| p.into_inner()).clone();
+		if let Some(callback) = callback {
+			callback();
+		}
+	});
+	(macos::DeepLink::install(request), slot)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -109,8 +129,27 @@ impl Instance {
 		}
 	}
 
+	/// Stores the early handler's slot so `listen` can connect it (see
+	/// [`Instance::connect_early`]). No-op elsewhere.
+	#[cfg(target_os = "macos")]
+	pub fn adopt_early_slot(&mut self, slot: EarlyRequest) {
+		self.early_request = Some(slot);
+	}
+
+	#[cfg(not(target_os = "macos"))]
+	pub fn adopt_early_slot(&mut self, _slot: ()) {}
+
 	#[cfg(not(target_os = "macos"))]
 	pub fn adopt_early(&mut self, _early: ()) {}
+
+	/// Connects the early macOS handler's shared slot to this instance's show/restore
+	/// callback, so URLs arriving after `listen` starts reopen and repaint a hidden
+	/// window (the running-instance case) instead of only queueing. Called by `listen`
+	/// when an early handler was adopted. No-op elsewhere / without a slot.
+	#[cfg(target_os = "macos")]
+	fn connect_early(&self, slot: &EarlyRequest, request: &Arc<dyn Fn() + Send + Sync>) {
+		*slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::clone(request));
+	}
 
 	/// Starts answering later launches. `restore` runs off the UI thread before `wake`, for
 	/// compositors that send no frames to a hidden window.
@@ -141,9 +180,13 @@ impl Instance {
 		{
 			self.reopen = macos::Reopen::install(window.clone(), Arc::clone(&request));
 			// The GURL handler registers at process start (`install_early`, before any
-			// window exists) so a cold-start URL is queued, not dropped, and is adopted
-			// into `self.deep_link` by the caller. This install covers instances that
-			// never called it (demo/no-claim).
+			// window exists) so a cold-start URL is queued, not dropped. Connect its
+			// shared slot to the live callback now, so running-instance URLs also
+			// reopen/repaint a hidden window — not just queue. Instances that never
+			// adopted one (demo/no-claim) install a handler wired directly here.
+			if let Some(slot) = &self.early_request {
+				self.connect_early(slot, &request);
+			}
 			if self.deep_link.is_none() {
 				self.deep_link = macos::DeepLink::install(Arc::clone(&request));
 			}

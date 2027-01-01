@@ -410,7 +410,7 @@ fn main() -> eframe::Result {
 	// On macOS the open-URL handler registers now, before any window exists, so a URL
 	// that launches the app while quit is queued rather than dispatched to nobody.
 	#[cfg(target_os = "macos")]
-	let _macos_deep_link = platform::single_instance::install_early();
+	let (early_handler, early_slot) = platform::single_instance::install_early();
 	let deep_link = platform::deep_link::command_line_url();
 	let mut instance = if demo {
 		platform::single_instance::Instance::default()
@@ -421,7 +421,10 @@ fn main() -> eframe::Result {
 		}
 	};
 	#[cfg(target_os = "macos")]
-	instance.adopt_early(_macos_deep_link);
+	{
+		instance.adopt_early(early_handler);
+		instance.adopt_early_slot(early_slot);
+	}
 	let frame_sample = std::env::args()
 		.find_map(|arg| arg.strip_prefix("--demo-frame-sample").map(str::to_owned))
 		.map(|value| {
