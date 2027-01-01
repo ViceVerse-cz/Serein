@@ -409,7 +409,7 @@ fn discovery(packet: &[u8], ssrc: u32) -> Result<(IpAddr, u16), &'static str> {
 pub async fn run(
 	credentials: VoiceConnection,
 	capture: Receiver<Frame>,
-	playback: SyncSender<crate::PlaybackFrame>,
+	playback: crate::PlaybackSender,
 	controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
 	remote_video: Option<VideoSink>,
@@ -436,7 +436,7 @@ pub async fn run(
 pub async fn run_with_identity(
 	credentials: VoiceConnection,
 	capture: Receiver<Frame>,
-	playback: SyncSender<crate::PlaybackFrame>,
+	playback: crate::PlaybackSender,
 	controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
 	remote_video: Option<VideoSink>,
@@ -466,7 +466,7 @@ pub async fn run_with_identity(
 async fn run_inner(
 	credentials: VoiceConnection,
 	capture: Receiver<Frame>,
-	playback: SyncSender<crate::PlaybackFrame>,
+	playback: crate::PlaybackSender,
 	mut controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
 	remote_video: Option<VideoSink>,
@@ -832,9 +832,17 @@ async fn run_inner(
 		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
 		let frame=output.process(crate::PlaybackFrame::mix(frame,extra),control.output_volume);
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
+						   // Emit exactly one device slot per transport tick: remote PCM, or an
+						   // explicitly tagged local-only slot when there is no remote frame.
+						   let frame = crate::PlaybackFrame::playback_slot(frame, control.monitor_generation);
 						   if let Some(frame)=frame {drops = u64::from(playback.try_send(frame).is_err());}
 						   if !heard && remote_audio {heard=true;emit(Status::RemoteAudio).map_err(|_|"Call interface closed")?;}
-					   } else {mixer.clear();output.reset();stream_playout.clear(&stream_audio);}
+					   } else {
+						   mixer.clear();output.reset();stream_playout.clear(&stream_audio);
+						   if waiting && !control.deafened && control.monitor_generation != 0 {
+							   drops = u64::from(playback.try_send(crate::PlaybackFrame::monitor_tick(control.monitor_generation)).is_err());
+						   }
+						   }
 					   let [bridge_drops,bridge_underruns]=stream_playout.take_stats();
 					   metrics.stream_audio([0,0,0,0,0,0,0,0,bridge_drops,bridge_underruns]);
 					   metrics.poll(false, drops, stalled, 0);
@@ -3845,7 +3853,7 @@ mod tests {
 		};
 		let (capture_tx, capture) = std::sync::mpsc::sync_channel(8);
 		capture_tx.try_send([0.25; 960]).unwrap();
-		let (playback, playback_rx) = std::sync::mpsc::sync_channel(8);
+		let (playback, playback_rx) = crate::playback_channel();
 		let (control_tx, control_rx) = watch::channel(Controls {
 			microphone: if guild {
 				model::voice_settings::MicrophoneQuality::Maximum
@@ -4153,7 +4161,7 @@ mod tests {
 			request: 1,
 		};
 		let (_capture_tx, capture) = std::sync::mpsc::sync_channel(8);
-		let (playback, _playback_rx) = std::sync::mpsc::sync_channel(8);
+		let (playback, _playback_rx) = crate::playback_channel();
 		let (control_tx, control_rx) = watch::channel(Controls::default());
 		let (_camera_tx, camera_rx) = std::sync::mpsc::sync_channel(1);
 		let (status_tx, mut status_rx) = tokio::sync::mpsc::channel(8);
@@ -4426,7 +4434,7 @@ mod tests {
 			request: 1,
 		};
 		let (capture_tx, capture) = std::sync::mpsc::sync_channel(8);
-		let (playback, playback_rx) = std::sync::mpsc::sync_channel(8);
+		let (playback, playback_rx) = crate::playback_channel();
 		let (_control_tx, control_rx) = watch::channel(Controls::default());
 		let (status_tx, mut status_rx) = tokio::sync::mpsc::channel(16);
 		let task = tokio::spawn(run_inner(
@@ -4731,7 +4739,7 @@ mod tests {
 				request: 1,
 			};
 			let (_capture_tx, capture) = std::sync::mpsc::sync_channel(8);
-			let (playback, _playback_rx) = std::sync::mpsc::sync_channel(8);
+			let (playback, _playback_rx) = crate::playback_channel();
 			let (_control_tx, control_rx) = watch::channel(Controls::default());
 			let result = timeout(
 				Duration::from_secs(5),

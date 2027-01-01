@@ -4441,7 +4441,9 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Niveau d'entrée
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Quittez l'appel pour tester votre microphone localement.
+voice-microphone-preview-controls-in-call-unavailable = Le retour micro nécessite un appel connecté et un microphone disponible non coupé.
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Écoute de votre microphone sur les haut-parleurs sélectionnés.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Test de micro
 # Context: microphone_preview_controls
