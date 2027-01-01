@@ -1110,7 +1110,7 @@ HEVC reassembly implements RFC 7798 single NAL, aggregation and fragmentation pa
 for a single layer without DONL, as used by WebRTC. Transport authentication precedes
 packet routing; DAVE authentication precedes NAL inspection and native decoding. Keyframe detection recognizes IRAP types 16–21; a new
 HEVC decoder requires VPS/SPS/PPS with a recovery picture. SPS dimensions and bit depth
-are checked before native submission (8/10-bit 4:2:0, at most 3840×2160 visible pixels within a 3840-pixel square,
+are checked before native submission (8/10-bit 4:2:0, at most 3840×2160 worth of visible pixels with sides up to 7680,
 with bounded coding-block padding). Incoming codec selection uses each authenticated
 packet's advertised payload assignment independently per source. The session description's
 `video_codec` is an outgoing selection and does not filter received formats. Forward primary
