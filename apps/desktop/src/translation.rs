@@ -358,9 +358,12 @@ impl ModelWorker {
 			let Some(package) = catalog.package(&self.target, &language.tag) else {
 				continue;
 			};
-			// A language counts as downloaded when any of its directional pairs in the
-			// current catalog is fully cached, independent of the current target: switching
-			// targets must not hide (or make undeletable) models already on disk.
+			// `Downloaded` means the current-target package is complete (drives auto-retry).
+			// Partially installed pairs keep the language visible and deletable via `Failed`.
+			let complete = package
+				.pairs
+				.iter()
+				.all(|pair| self.store.pair_is_cached(pair));
 			let installed_any = catalog
 				.pairs()
 				.iter()
@@ -372,9 +375,9 @@ impl ModelWorker {
 				.is_some_and(|active| active.language == language.tag)
 			{
 				ui::translation::PackageStatus::Downloading
-			} else if installed_any {
+			} else if complete {
 				ui::translation::PackageStatus::Downloaded
-			} else if self.failed.contains(&language.tag) {
+			} else if installed_any || self.failed.contains(&language.tag) {
 				ui::translation::PackageStatus::Failed
 			} else {
 				ui::translation::PackageStatus::NotDownloaded
