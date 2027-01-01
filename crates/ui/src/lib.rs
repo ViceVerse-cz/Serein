@@ -7614,6 +7614,44 @@ impl MessagingUi {
 				self.reaction_picker.hide_nitro_emojis = self.hide_nitro_emojis;
 				self.reaction_picker
 					.show_reaction(ui, state, &mut self.avatars, commands);
+				// Missing-model popover: anchored to the row that asked to translate.
+				if let Some((prompt_message, stored_anchor)) = self.translation.missing_prompt
+					&& let Some((_, live_anchor)) = self
+						.timeline
+						.translation_anchor
+						.filter(|(id, _)| *id == prompt_message)
+				{
+					let anchor = if live_anchor.is_positive() {
+						live_anchor
+					} else {
+						stored_anchor
+					};
+					let mut prompt_ref = Some((prompt_message, anchor));
+					if let Some(action) = crate::translation::missing_popover(
+						ui,
+						&mut prompt_ref,
+						&self.translation,
+						prompt_message,
+						anchor,
+					) {
+						match action {
+							crate::translation::MessageAction::Download(language) => {
+								self.timeline.translation_download = Some(language);
+							}
+							crate::translation::MessageAction::OpenSettings => {
+								self.timeline.translation_open_settings = true;
+							}
+							crate::translation::MessageAction::Toggle => {}
+						}
+					}
+					// The popover clears `prompt_ref` when it closes (outside click, Escape,
+					// button, or the missing state resolved); mirror that back.
+					if prompt_ref.is_none() {
+						self.translation.missing_prompt = None;
+					} else {
+						self.translation.missing_prompt = prompt_ref;
+					}
+				}
 				if let Some((message, emoji, open)) = self.timeline.reaction_users.take()
 					&& let Some(command) = state.request_reaction_users(message, emoji, open)
 				{
@@ -8014,6 +8052,11 @@ impl MessagingUi {
 		}
 		if let Some((channel, message)) = self.timeline.translate_request.take() {
 			self.request_message_translation(state, channel, message);
+			if let Some((id, anchor)) = self.timeline.translation_anchor
+				&& id == message
+			{
+				self.arm_missing_prompt(message, anchor);
+			}
 			ui.ctx().request_repaint();
 		}
 		if let Some(id) = self.timeline.translation_toggle.take()

@@ -234,6 +234,8 @@ pub struct TranslationUi {
 	pub results: Arc<BTreeMap<Id, Arc<MessageTranslation>>>,
 	next_request: u64,
 	result_order: VecDeque<Id>,
+	/// Missing-model popover: open message id plus its anchor rect (zero = arm on first draw).
+	pub missing_prompt: Option<(Id, egui::Rect)>,
 }
 
 impl Default for TranslationUi {
@@ -256,12 +258,14 @@ impl Default for TranslationUi {
 			results: Arc::new(BTreeMap::new()),
 			next_request: 1,
 			result_order: VecDeque::new(),
+			missing_prompt: None,
 		}
 	}
 }
 
 impl TranslationUi {
 	pub fn clear_account(&mut self) {
+		self.missing_prompt = None;
 		self.clear_results();
 		self.translate_requests.clear();
 		self.install_request = None;
@@ -276,6 +280,7 @@ impl TranslationUi {
 	}
 
 	pub fn clear_for_target(&mut self) {
+		self.missing_prompt = None;
 		self.clear_results();
 		self.pending_delete = None;
 	}
@@ -407,7 +412,17 @@ impl TranslationUi {
 				MessageState::SameLanguage { language_name }
 			}
 		};
+		let missing = matches!(entry.state, MessageState::Missing { .. });
 		self.insert_result(result.message, entry);
+		if missing {
+			let anchor = self
+				.missing_prompt
+				.as_ref()
+				.filter(|(id, _)| *id == result.message)
+				.map(|(_, anchor)| *anchor)
+				.unwrap_or(egui::Rect::NOTHING);
+			self.missing_prompt = Some((result.message, anchor));
+		}
 		Some(result.message)
 	}
 
@@ -482,6 +497,9 @@ impl TranslationUi {
 				changed.push(id);
 				continue;
 			}
+			if matches!(self.missing_prompt, Some((prompt, _)) if prompt == id) {
+				self.missing_prompt = None;
+			}
 			let request = self.next_request();
 			let mut entry = (*existing).clone();
 			entry.state = MessageState::Pending { request };
@@ -499,11 +517,55 @@ impl TranslationUi {
 	}
 }
 
+/// Settings > Translation row with a smaller title and vertically centred control.
+fn translation_row<R>(
+	ui: &mut egui::Ui,
+	title: &str,
+	detail: Option<&str>,
+	control: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+	let colors = design::palette(ui);
+	let width = ui.available_width();
+	let text_width = (width * 0.55).max(120.0);
+	let height = if detail.is_some() { 38.0 } else { 26.0 };
+	ui.allocate_ui_with_layout(
+		egui::vec2(width, height),
+		egui::Layout::left_to_right(egui::Align::Center),
+		|ui| {
+			ui.spacing_mut().item_spacing.x = 12.0;
+			ui.allocate_ui_with_layout(
+				egui::vec2(text_width, height),
+				egui::Layout::top_down(egui::Align::Min),
+				|ui| {
+					ui.spacing_mut().item_spacing.y = 2.0;
+					ui.add(
+						egui::Label::new(design::medium(ui, title, 14.0).color(colors.text_strong))
+							.wrap(),
+					);
+					if let Some(detail) = detail {
+						ui.add(
+							egui::Label::new(RichText::new(detail).size(13.0).color(colors.muted))
+								.wrap(),
+						);
+					}
+				},
+			);
+			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control)
+				.inner
+		},
+	)
+	.inner
+}
+
 /// Footer below a message body showing translation status and its actions.
 pub(super) fn message_footer(
 	ui: &mut egui::Ui,
+	surface: &mut crate::select::Surface,
 	entry: &MessageTranslation,
 ) -> Option<MessageAction> {
+	if matches!(entry.state, MessageState::Done { .. }) && entry.show_original {
+		return None;
+	}
 	let colors = design::palette(ui);
 	let mut action = None;
 	ui.horizontal_wrapped(|ui| {
@@ -520,22 +582,17 @@ pub(super) fn message_footer(
 					&[("language", source_name)],
 				);
 				ui.label(RichText::new(label).size(12.0).color(colors.muted));
-				if *truncated
-					&& ui
-						.label(
-							RichText::new(crate::i18n::translate("timeline-translation-truncated"))
-								.size(12.0)
-								.color(colors.warning),
-						)
-						.on_hover_text(crate::i18n::translate("timeline-translation-truncated"))
-						.clicked()
-				{}
-				let key = if entry.show_original {
-					"timeline-translation-show-translation"
-				} else {
-					"timeline-translation-show-original"
-				};
-				if design::text_action(ui, key).clicked() {
+				if *truncated {
+					ui.label(
+						RichText::new(crate::i18n::translate("timeline-translation-truncated"))
+							.size(12.0)
+							.color(colors.warning),
+					)
+					.on_hover_text(crate::i18n::translate("timeline-translation-truncated"));
+				}
+				let response = design::text_action(ui, "timeline-translation-show-original");
+				surface.keep(&response);
+				if response.clicked() {
 					action = Some(MessageAction::Toggle);
 				}
 			}
@@ -546,36 +603,7 @@ pub(super) fn message_footer(
 						.color(colors.muted),
 				);
 			}
-			MessageState::Missing {
-				language,
-				language_name,
-				bytes,
-			} => {
-				if *bytes > 0 {
-					let text = crate::i18n::translate_args(
-						"timeline-translation-missing",
-						&[
-							("language", language_name),
-							("size", &crate::attachments::format_size(*bytes)),
-						],
-					);
-					ui.label(RichText::new(text).size(12.0).color(colors.muted));
-					if design::text_action(ui, "attachments-download-button-download").clicked() {
-						action = Some(MessageAction::Download(language.clone()));
-					}
-				} else {
-					ui.label(
-						RichText::new(crate::i18n::translate(
-							"timeline-translation-missing-generic",
-						))
-						.size(12.0)
-						.color(colors.muted),
-					);
-				}
-				if design::text_action(ui, "timeline-translation-open-settings").clicked() {
-					action = Some(MessageAction::OpenSettings);
-				}
-			}
+			MessageState::Missing { .. } => {}
 			MessageState::Failed(failure) => {
 				ui.label(
 					RichText::new(crate::i18n::translate(failure.key()))
@@ -592,6 +620,197 @@ pub(super) fn message_footer(
 			}
 		}
 	});
+	action
+}
+
+fn missing_details(
+	ui: &TranslationUi,
+	message: Id,
+) -> Option<(String, String, u64, Option<(u64, u64)>, bool)> {
+	let entry = ui.results.get(&message)?;
+	let MessageState::Missing {
+		language,
+		language_name,
+		bytes,
+	} = &entry.state
+	else {
+		return None;
+	};
+	let downloading = ui
+		.active
+		.as_ref()
+		.filter(|active| &active.language == language)
+		.map(|active| (active.received, active.total));
+	let failed = ui
+		.packages
+		.iter()
+		.find(|package| &package.tag == language)
+		.is_some_and(|package| package.status == PackageStatus::Failed);
+	Some((
+		language.clone(),
+		language_name.clone(),
+		*bytes,
+		downloading,
+		failed,
+	))
+}
+
+/// Draw the missing-model popover anchored to `anchor`. Returns the action taken, if any.
+pub(super) fn missing_popover(
+	ui: &mut egui::Ui,
+	prompt: &mut Option<(Id, egui::Rect)>,
+	translation: &TranslationUi,
+	message: Id,
+	anchor: egui::Rect,
+) -> Option<MessageAction> {
+	let Some((prompt_message, stored)) = prompt.as_mut() else {
+		return None;
+	};
+	if *prompt_message != message {
+		return None;
+	}
+	// Keep the stored anchor attached to the live row rect.
+	*stored = anchor;
+	let Some((language, language_name, bytes, downloading, failed)) =
+		missing_details(translation, message)
+	else {
+		*prompt = None;
+		return None;
+	};
+	let ctx = ui.ctx().clone();
+	let id = egui::Id::unique(("translation-missing", message.0));
+	let mut action = None;
+	let mut close = false;
+	let mut open = true;
+	let width = 330.0_f32.min((ctx.content_rect().width() - 32.0).max(200.0));
+	let shown = egui::Popup::new(id, ctx, anchor, ui.layer_id())
+		.open_bool(&mut open)
+		.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+		.align(egui::RectAlign::BOTTOM_END)
+		.gap(8.0)
+		.width(width)
+		.show(|ui| {
+			crate::menu::frame(ui.ctx()).show(ui, |ui| {
+				ui.set_width(width - 16.0);
+				ui.spacing_mut().item_spacing.y = 8.0;
+				let colors = design::palette(ui);
+				ui.horizontal_top(|ui| {
+					ui.spacing_mut().item_spacing.x = 8.0;
+					let (rect, _) =
+						ui.allocate_exact_size(egui::Vec2::splat(18.0), egui::Sense::hover());
+					icons::paint(ui.painter(), icons::Icon::Translate, rect, colors.muted);
+					ui.add(
+						egui::Label::new(
+							design::semibold(
+								ui,
+								crate::i18n::translate("timeline-translation-missing-title"),
+								15.0,
+							)
+							.color(colors.text_strong),
+						)
+						.wrap(),
+					);
+					ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+						if icons::button(
+							ui,
+							icons::Icon::Close,
+							28.0,
+							&crate::i18n::translate("dialog-module-cancel"),
+						)
+						.clicked()
+						{
+							close = true;
+						}
+					});
+				});
+				let body = if bytes > 0 {
+					crate::i18n::translate_args(
+						"timeline-translation-missing",
+						&[
+							("language", &language_name),
+							("size", &crate::attachments::format_size(bytes)),
+						],
+					)
+				} else {
+					crate::i18n::translate("timeline-translation-missing-generic")
+				};
+				ui.add(egui::Label::new(RichText::new(body).size(13.0).color(colors.muted)).wrap());
+				if let Some((received, total)) = downloading {
+					let detail = if total > 0 {
+						crate::i18n::translate_args(
+							"translation-download-progress",
+							&[
+								("received", &crate::attachments::format_size(received)),
+								("total", &crate::attachments::format_size(total)),
+							],
+						)
+					} else {
+						crate::i18n::translate("translation-download-progress-starting")
+					};
+					ui.label(RichText::new(detail).size(13.0).color(colors.text));
+					crate::settings_page::meter(ui, received, total.max(1));
+					ui.add(
+						egui::Label::new(
+							RichText::new(crate::i18n::translate(
+								"timeline-translation-missing-downloading-note",
+							))
+							.size(12.0)
+							.color(colors.muted),
+						)
+						.wrap(),
+					);
+					ui.ctx().request_repaint();
+				} else {
+					if failed {
+						ui.add(
+							egui::Label::new(
+								RichText::new(crate::i18n::translate(
+									"timeline-translation-missing-failed-note",
+								))
+								.size(13.0)
+								.color(colors.danger),
+							)
+							.wrap(),
+						);
+					}
+					ui.allocate_ui_with_layout(
+						egui::vec2(ui.available_width(), 36.0),
+						egui::Layout::right_to_left(egui::Align::Center),
+						|ui| {
+							ui.spacing_mut().item_spacing.x = 8.0;
+							if design::button(
+								ui,
+								"attachments-download-button-download",
+								design::ButtonKind::Primary,
+							)
+							.clicked()
+							{
+								action = Some(MessageAction::Download(language.clone()));
+								close = true;
+							}
+							if design::button(
+								ui,
+								"dialog-module-cancel",
+								design::ButtonKind::Outline,
+							)
+							.clicked()
+							{
+								close = true;
+							}
+						},
+					);
+					if !failed
+						&& design::text_action(ui, "timeline-translation-open-settings").clicked()
+					{
+						action = Some(MessageAction::OpenSettings);
+						close = true;
+					}
+				}
+			});
+		});
+	if shown.is_none() || !open || close {
+		*prompt = None;
+	}
 	action
 }
 
@@ -703,6 +922,34 @@ impl MessagingUi {
 		self.open_language_settings();
 	}
 
+	/// Seed (or refresh) the missing-model popover anchor for `message`.
+	pub fn arm_missing_prompt(&mut self, message: Id, anchor: egui::Rect) {
+		self.translation.missing_prompt = Some((message, anchor));
+	}
+
+	/// Fixture-only: open the missing-model popover on `message` with a synthetic missing state.
+	#[cfg(feature = "demo")]
+	pub fn preview_missing_translation(&mut self, message: &model::Message, anchor: egui::Rect) {
+		let source_text = crate::i18n::message_text(message).into_owned();
+		self.translation.insert_result(
+			message.id,
+			MessageTranslation {
+				channel: message.channel,
+				original_hash: text_hash(&source_text),
+				source_text,
+				target: self.translation_target_tag(),
+				show_original: false,
+				state: MessageState::Missing {
+					language: "es".into(),
+					language_name: "Español".into(),
+					bytes: 45_600_000,
+				},
+			},
+		);
+		self.translation.missing_prompt = Some((message.id, anchor));
+		self.timeline.invalidate_height(message.id);
+	}
+
 	pub(super) fn translation_settings(&mut self, ui: &mut egui::Ui) {
 		let language = self.language;
 		let display_tag = language.translation_tag();
@@ -721,7 +968,32 @@ impl MessagingUi {
 		let target_display = self.language_name(&target_tag);
 
 		design::group(ui, "translation-settings", |ui| {
-			design::hint(ui, &language.text("translation-settings-description"));
+			ui.add_space(4.0);
+			let colors = design::palette(ui);
+			let link = ui.visuals().hyperlink_color;
+			let link_text = crate::i18n::translate("translation-settings-models-link");
+			let description = crate::i18n::translate_args(
+				"translation-settings-description",
+				&[("link", &link_text)],
+			);
+			ui.horizontal_wrapped(|ui| {
+				ui.spacing_mut().item_spacing.x = 0.0;
+				let (before, after) = description
+					.split_once(&link_text)
+					.map_or((description.as_str(), ""), |(before, after)| {
+						(before, after)
+					});
+				if !before.is_empty() {
+					ui.label(RichText::new(before).size(13.0).color(colors.muted));
+				}
+				ui.hyperlink_to(
+					RichText::new(&link_text).size(13.0).color(link),
+					"https://mozilla.github.io/translations/firefox-models/",
+				);
+				if !after.is_empty() {
+					ui.label(RichText::new(after).size(13.0).color(colors.muted));
+				}
+			});
 			design::card_divider(ui);
 
 			let mut pref = target_pref.clone();
@@ -797,12 +1069,14 @@ impl MessagingUi {
 				)
 				.color(design::palette(ui).text_strong),
 			);
-			let detail = language.text("translation-download-description");
-			ui.label(
-				RichText::new(detail)
-					.size(13.0)
-					.color(design::palette(ui).muted),
+			let detail = crate::i18n::translate_args(
+				"translation-download-description",
+				&[(
+					"size",
+					&crate::attachments::format_size(self.translation.total_bytes),
+				)],
 			);
+			design::hint(ui, &detail);
 			ui.add_space(6.0);
 
 			let download_options: Vec<&PackageView> = self
@@ -833,6 +1107,7 @@ impl MessagingUi {
 				.unwrap_or_else(|| language.text("translation-download-select"));
 			ui.add_enabled_ui(!active, |ui| {
 				ui.horizontal(|ui| {
+					ui.spacing_mut().item_spacing.x = 8.0;
 					let button_width = 104.0;
 					design::Select::from_id_salt("settings-translation-download")
 						.selected_text(selected_label)
@@ -900,7 +1175,7 @@ impl MessagingUi {
 						} else {
 							language.text("translation-download-progress-starting")
 						};
-						design::row(ui, &package.name, Some(&detail), |ui| {
+						translation_row(ui, &package.name, Some(&detail), |ui| {
 							let percent = if total > 0 {
 								format!("{}%", (received.saturating_mul(100) / total).min(100))
 							} else {
@@ -940,7 +1215,7 @@ impl MessagingUi {
 							"translation-download-delete-confirm",
 							&[("language", &package.name), ("size", &size)],
 						);
-						design::row(ui, &confirm, None, |ui| {
+						translation_row(ui, &confirm, None, |ui| {
 							ui.add_enabled_ui(!active, |ui| {
 								if design::button(
 									ui,
@@ -966,7 +1241,7 @@ impl MessagingUi {
 					}
 					PackageStatus::Downloaded => {
 						let label = format!("{} ({size})", package.name);
-						design::row(ui, &label, None, |ui| {
+						translation_row(ui, &label, None, |ui| {
 							ui.add_enabled_ui(!active, |ui| {
 								if icons::button(
 									ui,
@@ -984,16 +1259,6 @@ impl MessagingUi {
 					PackageStatus::NotDownloaded => {}
 				}
 			}
-			design::card_divider(ui);
-			let usage = crate::i18n::translate_args(
-				"translation-storage-usage",
-				&[(
-					"size",
-					&crate::attachments::format_size(self.translation.total_bytes),
-				)],
-			);
-			design::hint(ui, &usage);
-			design::hint(ui, &language.text("translation-settings-models-note"));
 		});
 
 		if self.translation_target != target_pref {

@@ -1989,7 +1989,12 @@ impl Desktop {
 					test_support::edited_messages_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-thread-card") {
 					test_support::thread_card_demo_state()
-				} else if std::env::args().any(|arg| arg == "--demo-chat") {
+				} else if std::env::args().any(|arg| {
+					arg == "--demo-chat"
+						|| arg == "--demo-translation"
+						|| arg == "--demo-translation-missing"
+						|| arg == "--demo-translation-downloading"
+				}) {
 					test_support::chat_demo_state()
 				} else {
 					let mut state = test_support::demo_state();
@@ -2519,17 +2524,50 @@ impl Desktop {
 		}
 		#[cfg(feature = "demo")]
 		if demo && std::env::args().any(|arg| arg == "--demo-translation") {
-			if let Some(message) = state.timeline.display_iter().find(|message| {
-				message.system_message().is_none()
-					&& !message.content.trim().is_empty()
-					&& message.channel == state.selected.unwrap_or(message.channel)
-			}) {
+			// The fixture must show the selected conversation's messages.
+			state.selected = Some(model::Id(20));
+			let message = state
+				.timeline
+				.display_iter()
+				.rev()
+				.find(|message| {
+					message.system_message().is_none()
+						&& !message.content.trim().is_empty()
+						&& message.attachments.is_empty()
+						&& message.embeds.is_empty()
+				})
+				.cloned();
+			if let Some(message) = message {
 				messaging.preview_translation(
-					message,
+					&message,
 					"Español",
 					"English",
 					"This is an offline demo translation. The original message stays on this device.",
 				);
+			}
+		}
+		#[cfg(feature = "demo")]
+		if demo
+			&& (std::env::args().any(|arg| arg == "--demo-translation-missing")
+				|| std::env::args().any(|arg| arg == "--demo-translation-downloading"))
+		{
+			state.selected = Some(model::Id(20));
+			let message = state
+				.timeline
+				.display_iter()
+				.rev()
+				.find(|message| {
+					message.system_message().is_none()
+						&& !message.content.trim().is_empty()
+						&& message.attachments.is_empty()
+						&& message.embeds.is_empty()
+				})
+				.cloned();
+			if let Some(message) = message {
+				// Wide anchor under the message row; the popover aligns BOTTOM_END to it.
+				let anchor =
+					egui::Rect::from_min_size(egui::pos2(560.0, 250.0), egui::vec2(420.0, 60.0));
+				messaging.preview_missing_translation(&message, anchor);
 			}
 		}
 		#[cfg(feature = "demo")]

@@ -231,9 +231,12 @@ pub struct TimelineView {
 	pub(super) translate_request: Option<(Id, Id)>,
 	/// Toggle a message between original and translated text.
 	pub(super) translation_toggle: Option<Id>,
-	/// Download the translation model for one language.
+	/// Missing-model popover anchor rect recorded for the row whose Translate
+	/// action produced a Missing result; synced with `translation.missing_prompt`.
+	pub(super) translation_anchor: Option<(Id, egui::Rect)>,
+	/// Download the translation model for one language (raised by the popover).
 	pub(super) translation_download: Option<String>,
-	/// Open Settings > Language & Time > Translation.
+	/// Open Settings > Language & Time > Translation (raised by the popover).
 	pub(super) translation_open_settings: bool,
 	/// Row whose menu Shift+F10 opened; it stays anchored to the row until it closes, even
 	/// after Shift is released and the More button returns.
@@ -3337,11 +3340,17 @@ impl TimelineView {
 						estimate = (estimate - GROUPED_ROW_SAVINGS).max(24.0);
 					}
 					estimate += reserved_chrome(ui, state, m, width);
-					if self
-						.translations
-						.get(&m.id)
-						.is_some_and(|entry| entry.matches(m))
-					{
+					if self.translations.get(&m.id).is_some_and(|entry| {
+						entry.matches(m)
+							&& !(matches!(
+								entry.state,
+								crate::translation::MessageState::Done { .. }
+							) && entry.show_original)
+							&& !matches!(
+								entry.state,
+								crate::translation::MessageState::Missing { .. }
+							)
+					}) {
 						estimate += 24.0;
 					}
 					if sticker.is_some_and(|s| !m.sticker_items.iter().any(|item| item.id == s.id))
@@ -5051,7 +5060,9 @@ impl TimelineView {
 												&& message.system_message().is_none()
 											{
 												match crate::translation::message_footer(
-													ui, entry,
+													ui,
+													&mut surface,
+													entry,
 												) {
 													Some(crate::translation::MessageAction::Toggle) => {
 														self.translation_toggle = Some(id);
@@ -5680,6 +5691,14 @@ impl TimelineView {
 						return;
 					}
 					let rect = row.response.rect;
+					if translation.as_ref().is_some_and(|entry| {
+						matches!(
+							entry.state,
+							crate::translation::MessageState::Missing { .. }
+						)
+					}) {
+						self.translation_anchor = Some((id, rect));
+					}
 					// A group start's toolbar rises into the gap above it but stops short of the
 					// previous message, as in Discord.
 					let toolbar_top = rect.top() - if compact { 10.0 } else { 12.0 };
@@ -6056,16 +6075,6 @@ impl TimelineView {
 								{
 									selected_reply = Some(id);
 								}
-								if translate
-									&& action_button(
-										&mut toolbar,
-										crate::icons::Icon::Globe,
-										"timeline-message-actions-translate",
-									)
-									.clicked()
-								{
-									self.translate_request = Some((message.channel, id));
-								}
 							}
 							if react && !shift {
 								let quick = self
@@ -6102,23 +6111,23 @@ impl TimelineView {
 									egui::Stroke::new(1.0, colors.border),
 								);
 							}
-							if !shift
-								&& translate
-								&& action_button(
-									&mut toolbar,
-									crate::icons::Icon::Globe,
-									"timeline-message-actions-translate",
-								)
-								.clicked()
-							{
-								self.translate_request = Some((message.channel, id));
-							}
 							if let Some((anchor, trigger)) = crate::reactions::add_button(
 								&mut toolbar,
 								react,
 								state.reactions.busy(),
 							) {
 								self.reaction_picker = Some((id, anchor, trigger));
+							}
+							if translate {
+								let response = action_button(
+									&mut toolbar,
+									crate::icons::Icon::Translate,
+									"timeline-message-actions-translate",
+								);
+								if response.clicked() {
+									self.translation_anchor = Some((id, response.rect));
+									self.translate_request = Some((message.channel, id));
+								}
 							}
 							let can_reply = state.can_send(message.channel) && !message.ephemeral;
 							let can_edit =
@@ -6361,6 +6370,7 @@ impl TimelineView {
 									);
 								}
 								Some(Choice::Translate) => {
+									self.translation_anchor = Some((id, toolbar_rect));
 									self.translate_request = Some((message.channel, id));
 								}
 								Some(Choice::ClearEmbeds(true)) => {
@@ -11455,8 +11465,8 @@ mod tests {
 		assert_eq!(view.reaction.take(), Some((id, Some(rocket.clone()))));
 		assert_eq!(view.quick_reaction_used.take(), Some("🚀"));
 
-		// Translate follows the three quick reactions and precedes Add Reaction.
-		for events in click(toolbar.left_center() + egui::vec2(104.0, 0.0), none) {
+		// Translate follows Add Reaction, after the three quick reactions.
+		for events in click(toolbar.left_center() + egui::vec2(134.0, 0.0), none) {
 			render(&mut view, &mut state, events, none);
 		}
 		assert_eq!(

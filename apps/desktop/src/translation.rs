@@ -178,14 +178,10 @@ impl Translation {
 		}
 		let requests = std::mem::take(&mut ui.translation.translate_requests);
 		for request in requests {
-			let sent =
-				self.jobs
-					.as_ref()
-					.is_some_and(|sender| match sender.try_send(request.clone()) {
-						Ok(()) => true,
-						Err(mpsc::TrySendError::Full(_)) => false,
-						Err(mpsc::TrySendError::Disconnected(_)) => false,
-					});
+			let sent = self
+				.jobs
+				.as_ref()
+				.is_some_and(|sender| sender.try_send(request.clone()).is_ok());
 			if !sent {
 				ui.fail_translation_request(request.id, ui::translation::TranslationFailure::Busy);
 			}
@@ -575,7 +571,6 @@ fn model_worker(
 			}
 		}
 	}
-	let _ = &mut worker;
 }
 
 impl ModelWorker {
@@ -858,10 +853,11 @@ pub struct EvidenceCapture {
 impl EvidenceCapture {
 	/// `--demo-translation-evidence=<path>` saves one native framebuffer capture and exits.
 	pub fn from_args() -> Option<Self> {
-		let output = std::env::args()
-			.find_map(|arg| arg.strip_prefix("--demo-translation-evidence="))
-			.filter(|path| !path.is_empty())
-			.map(PathBuf::from)?;
+		let output = std::env::args().find_map(|arg| {
+			arg.strip_prefix("--demo-translation-evidence=")
+				.filter(|path| !path.is_empty())
+				.map(PathBuf::from)
+		})?;
 		Some(Self {
 			output,
 			started: Instant::now(),
@@ -922,7 +918,7 @@ impl EvidenceCapture {
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 			return;
 		}
-		if !self.requested && self.started.elapsed() >= Duration::from_secs(2) {
+		if !self.requested && self.started.elapsed() >= Duration::from_secs(4) {
 			self.requested = true;
 			let (send, receive) = std::sync::mpsc::sync_channel(1);
 			self.screenshot = Some(receive);
@@ -936,7 +932,25 @@ impl EvidenceCapture {
 	}
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DemoSnapshotMode {
+	Normal,
+	Missing,
+	Downloading,
+}
+
+fn demo_snapshot_mode() -> DemoSnapshotMode {
+	if std::env::args().any(|arg| arg == "--demo-translation-downloading") {
+		DemoSnapshotMode::Downloading
+	} else if std::env::args().any(|arg| arg == "--demo-translation-missing") {
+		DemoSnapshotMode::Missing
+	} else {
+		DemoSnapshotMode::Normal
+	}
+}
+
 fn demo_snapshot() -> ui::translation::CatalogSnapshot {
+	let mode = demo_snapshot_mode();
 	use ui::translation::{LanguageOption, PackageStatus, PackageView};
 	let languages = [
 		("en", "English"),
@@ -944,12 +958,17 @@ fn demo_snapshot() -> ui::translation::CatalogSnapshot {
 		("fr", "Français"),
 		("de", "Deutsch"),
 	];
+	let es_status = match mode {
+		DemoSnapshotMode::Missing => PackageStatus::NotDownloaded,
+		DemoSnapshotMode::Downloading => PackageStatus::Downloading,
+		DemoSnapshotMode::Normal => PackageStatus::Downloaded,
+	};
 	let packages = vec![
 		PackageView {
 			tag: "es".into(),
 			name: "Español".into(),
 			bytes: 45_600_000,
-			status: PackageStatus::Downloaded,
+			status: es_status,
 		},
 		PackageView {
 			tag: "fr".into(),
@@ -978,6 +997,12 @@ fn demo_snapshot() -> ui::translation::CatalogSnapshot {
 			.collect(),
 		packages,
 		total_bytes: 64_000_000,
-		active: None,
+		active: (mode == DemoSnapshotMode::Downloading).then(|| {
+			ui::translation::DownloadProgress {
+				language: "es".into(),
+				received: 18_240_000,
+				total: 45_600_000,
+			}
+		}),
 	}
 }
