@@ -100,36 +100,52 @@ jobs:
             # dep in crates/platform) can break macOS/Windows builds that
             # ubuntu never compiles, so those stay full-matrix.
             full=false
+            # A lockfile-only change cannot be verified Linux-only from
+            # paths (it may bump a Windows/macOS caret dep within range),
+            # so it always stays on the full matrix.
+            if grep -qE '(^|/)Cargo\.lock$' <<<"$files" && ! grep -qE '(^|/)Cargo\.toml$' <<<"$files"; then
+              full=true
+            fi
+            mb="$(git merge-base "$BASE_SHA" "$HEAD_SHA" || true)"
             for manifest in $(grep -E '(^|/)Cargo\.toml$' <<<"$files" || true); do
-              # Map each added line to its section by new-file line number
-              # (-U0 hunks carry no context, so in-diff tracking misses the
-              # headers above the hunk). Sections come from the HEAD
-              # manifest itself.
+              [ "$full" = true ] && break
+              # Map every added/removed line to its section by file line
+              # number (-U0 hunks carry no context, so in-diff tracking
+              # misses the headers above the hunk). Additions use the
+              # HEAD_SHA manifest, removals the merge-base manifest —
+              # both sides of the three-dot diff. The checkout here is
+              # the PR merge commit, whose line numbers can differ.
+              # Any failed/empty read selects the full matrix.
               diff_file="$(mktemp)"
               head_manifest="$(mktemp)"
+              base_manifest="$(mktemp)"
               git diff --no-renames -U0 "$BASE_SHA...$HEAD_SHA" -- "$manifest" > "$diff_file" || true
-              # Sections must come from HEAD_SHA: the checkout here is the
-              # PR merge commit, whose line numbers can differ from the
-              # head-side diff hunks. A failed read leaves an empty map,
-              # so every addition counts as non-Linux (full matrix).
               git show "$HEAD_SHA:$manifest" > "$head_manifest" || true
-              if ! awk '
-                FNR==NR && /^\[/ { sec[++n]=$0; start[n]=FNR; next }
-                FNR==NR { next }
-                /^@@/ { if (match($0, /\+[0-9]+/)) { line=substr($0, RSTART+1, RLENGTH-1)+0 } next }
-                /^\+/ && !/^\+\+\+/ {
-                  if (line != "") {
-                    cur=""
-                    for (j=1; j<=n; j++) if (start[j] <= line) cur=sec[j]
-                    if (cur !~ /^\[target\..*cfg\(target_os = "linux"\)/) bad=1
-                    line++
-                  }
+              git show "$mb:$manifest" > "$base_manifest" || true
+              if [ ! -s "$head_manifest" ] || { git cat-file -e "$mb:$manifest" 2>/dev/null && [ ! -s "$base_manifest" ]; }; then
+                full=true
+              elif ! awk -v head="$head_manifest" -v base="$base_manifest" '
+                function is_linux(line, n, start, sec,    j, cur) {
+                  cur=""
+                  for (j=1; j<=n; j++) if (start[j] <= line) cur=sec[j]
+                  return (cur ~ /^\[target\..*cfg\(target_os = "linux"\)/)
                 }
-                END { exit bad ? 1 : 0 }' "$head_manifest" "$diff_file"; then
+                FILENAME==head && /^\[/ { hsec[++hn]=$0; hstart[hn]=FNR; next }
+                FILENAME==base && /^\[/ { bsec[++bn]=$0; bstart[bn]=FNR; next }
+                FILENAME==head || FILENAME==base { next }
+                /^@@/ {
+                  if (match($0, /-[0-9]+/)) oldline=substr($0, RSTART+1, RLENGTH-1)+0
+                  if (match($0, /\+[0-9]+/)) newline=substr($0, RSTART+1, RLENGTH-1)+0
+                  next
+                }
+                /^--- |^\+\+\+ / { next }
+                /^\+/ { if (newline != "" && !is_linux(newline, hn, hstart, hsec)) bad=1; newline++; next }
+                /^-/ { if (oldline != "" && !is_linux(oldline, bn, bstart, bsec)) bad=1; oldline++; next }
+                /^ / { oldline++; newline++; next }
+                END { exit bad ? 1 : 0 }' "$head_manifest" "$base_manifest" "$diff_file"; then
                 full=true
               fi
-              rm -f "$diff_file" "$head_manifest"
-              [ "$full" = true ] && break
+              rm -f "$diff_file" "$head_manifest" "$base_manifest"
             done
           fi
           extsdk=false
