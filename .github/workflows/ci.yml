@@ -111,14 +111,24 @@ jobs:
               if ! grep -qE '(^|/)Cargo\.toml$' <<<"$files"; then
                 full=true
               else
-                # Compare full package entries between the merge-base and
-                # HEAD lockfiles. A -U0 diff grep misses version-only
-                # bumps (the `name =` line is unchanged context there).
-                # Changed Apple-specific packages (prefix families as of
-                # this lockfile; re-check when the stack gains new ones).
-                apple_re='^(accesskit_macos|apple-|core-foundation|core-graphics|objc|security-framework|wgpu-core-deps-apple)'
-                # Changed Windows-specific packages.
-                windows_re='^(accesskit_windows|uds_windows|winapi|windows|wgpu-core-deps-windows)'
+                # Compare full (name, version, checksum) entries between
+                # the merge-base and HEAD lockfiles, in both directions.
+                # Keying by name alone collapses the duplicate versions a
+                # lockfile legitimately carries (e.g. several windows-sys
+                # releases), and a -U0 diff grep misses version-only bumps
+                # (the `name =` line is unchanged context there).
+                # Changed Apple-specific packages: every name in the
+                # Apple trees (x86_64 + aarch64 darwin, normal+build
+                # edges) that is absent from the Linux tree, as of this
+                # lockfile. `keyring`/`wry` are vendored-path packages
+                # whose Apple backends pull in the rest; re-derive with
+                # `cargo tree --target {x86_64,aarch64}-apple-darwin`
+                # minus `--target x86_64-unknown-linux-gnu` when the
+                # stack gains new platform deps.
+                apple_re='^(accesskit_macos|apple-|block2|core-foundation|core-graphics|coreaudio-rs|dispatch|dispatch2|doom-fish-utils|fax|futures-timer|keyring$|mac-notification-sys|mac-usernotifications|mach2|nix|objc|raw-window-metal|screencapturekit|security-framework|tiff|wgpu-core-deps-apple|wry$)'
+                # Changed Windows-specific packages, derived the same way
+                # against x86_64-pc-windows-msvc.
+                windows_re='^(accesskit_windows|aho-corasick|clipboard-win|dunce|error-code|gl_generator|glutin_wgl_sys|keyring$|khronos_api|range-alloc|tauri-winrt-notification|uds_windows|webview2-com|wgpu-core-deps-windows|winapi|windows|wry$|xml-rs)'
                 changed_pkgs="$(mktemp)"
                 {
                   git show "${mb}:Cargo.lock" 2>/dev/null | awk '/^\[\[package\]\]/{if (buf!="") print buf; buf=""} {buf=buf $0 "\n"} END{if (buf!="") print buf}'
@@ -128,10 +138,12 @@ jobs:
                 if awk -v apple="$apple_re" -v win="$windows_re" '
                   function flush(    ) {
                     if (n == "") return
-                    if (phase != 2) { base[n] = v "|" c }
-                    else if (!(n in base) || base[n] != (v "|" c)) { if (n ~ apple || n ~ win) bad=1 }
+                    key = n "|" v "|" c
+                    if (phase != 2) { base[key] = 1 }
+                    else { head[key] = 1 }
                     n = v = c = ""
                   }
+                  function platform(p) { return (p ~ apple || p ~ win) }
                   /^\[\[package\]\]/ { flush(); next }
                   /^===HEAD===$/ { flush(); phase=2; next }
                   {
@@ -140,7 +152,12 @@ jobs:
                     else if ($0 ~ /^checksum = /) c=$0
                   }
                   /^$/ { flush() }
-                  END { flush(); exit bad ? 1 : 0 }' "$changed_pkgs"; then
+                  END {
+                    flush()
+                    for (k in head) if (!(k in base)) { split(k, p, "|"); if (platform(p[1])) bad=1 }
+                    for (k in base) if (!(k in head)) { split(k, p, "|"); if (platform(p[1])) bad=1 }
+                    exit bad ? 1 : 0
+                  }' "$changed_pkgs"; then
                   :
                 else
                   full=true
