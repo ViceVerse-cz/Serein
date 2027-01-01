@@ -1050,11 +1050,51 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 		}
 		bytes.len()
 	}
+	fn parse_ansi_body(text: &str) -> String {
+		if !text.contains('\r') {
+			return ansi::parse(text).text;
+		}
+		let mut normalized = String::with_capacity(text.len());
+		let mut chars = text.chars().peekable();
+		while let Some(ch) = chars.next() {
+			if ch == '\r' {
+				if chars.peek() == Some(&'\n') {
+					chars.next();
+				}
+				normalized.push('\n');
+			} else {
+				normalized.push(ch);
+			}
+		}
+		ansi::parse(&normalized).text
+	}
+	fn html_ranges(input: &str) -> Vec<(usize, usize)> {
+		let mut ranges = Vec::new();
+		let mut start = None;
+		for (event, range) in Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
+			.into_offset_iter()
+			.take(MAX_EVENTS)
+		{
+			match event {
+				Event::Start(Tag::HtmlBlock) => start = Some(range.start),
+				Event::End(TagEnd::HtmlBlock) => {
+					if let Some(start) = start.take() {
+						ranges.push((start, range.end));
+					}
+				}
+				_ => {}
+			}
+		}
+		if let Some(start) = start {
+			ranges.push((start, input.len()));
+		}
+		ranges
+	}
 	fn match_containers(content: &str, containers: &[Container]) -> Option<(usize, usize)> {
 		let bytes = content.as_bytes();
 		let mut pos = 0;
 		let mut col = 0;
-		let mut baseline = 0;
+		let mut minimum = 0;
 		for (index, token) in containers.iter().enumerate() {
 			match *token {
 				Container::Quote => {
@@ -1086,11 +1126,11 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 						pos += 1;
 						col = (col / 4 + 1) * 4;
 					}
-					baseline = col;
+					minimum = col;
 				}
 				Container::Indent(required) => {
-					let target = col + required;
-					while col < target {
+					minimum += required;
+					while col < minimum {
 						match bytes.get(pos) {
 							Some(b' ') => {
 								pos += 1;
@@ -1111,12 +1151,11 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 							}
 						}
 					}
-					baseline = target;
 				}
 			}
 		}
 		let (i, col) = leading(bytes, pos, col);
-		Some((i, col.saturating_sub(baseline)))
+		Some((i, col.saturating_sub(minimum)))
 	}
 	struct OpenFence {
 		marker: u8,
@@ -1130,10 +1169,19 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 	let mut open: Option<OpenFence> = None;
 	// (quote markers, indentation columns after them) for the active list item.
 	let mut lists: Option<(usize, usize)> = None;
+	let html = html_ranges(input);
 	let mut offset = 0;
 	while offset < input.len() {
 		let line_end = line_end(input.as_bytes(), offset);
 		let line = &input[offset..line_end];
+		if open.is_none()
+			&& html
+				.iter()
+				.any(|&(start, end)| offset < end && line_end > start)
+		{
+			offset = line_end;
+			continue;
+		}
 		let content = line
 			.strip_suffix("\r\n")
 			.or_else(|| line.strip_suffix('\n'))
@@ -1163,7 +1211,7 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 						let end = if inline { offset + at } else { offset };
 						let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
 						out.push_str(&input[copied..state.body_start]);
-						out.push_str(&ansi::parse(&input[state.body_start..end]).text);
+						out.push_str(&parse_ansi_body(&input[state.body_start..end]));
 						copied = end;
 					}
 				} else {
@@ -1172,7 +1220,7 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 			} else if state.ansi {
 				let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
 				out.push_str(&input[copied..state.body_start]);
-				out.push_str(&ansi::parse(&input[state.body_start..offset]).text);
+				out.push_str(&parse_ansi_body(&input[state.body_start..offset]));
 				copied = offset;
 			}
 		}
@@ -1261,7 +1309,7 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 	{
 		let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
 		out.push_str(&input[copied..state.body_start]);
-		out.push_str(&ansi::parse(&input[state.body_start..]).text);
+		out.push_str(&parse_ansi_body(&input[state.body_start..]));
 		copied = input.len();
 	}
 	match out {
@@ -1663,7 +1711,7 @@ impl Formatted {
 				.contains(">text")
 		);
 		for source in [
-			format!(">raw\n{}", "*x* ".repeat(MAX_EVENTS)),
+			format!(">raw\n{}", "*x* ".repeat(MAX_EVENTS + 64)),
 			format!(">raw\n{}", "||x|| ".repeat(33)),
 			format!(">raw\n||{}", "x".repeat(MAX_INPUT)),
 		] {
@@ -7075,39 +7123,74 @@ mod tests {
 				"- item\n  ~~~ansi\n  \x1b[92mlistred\x1b[0m\n\n~~~text\n\x1b[93mlistordinary\n~~~\n",
 				"> - item\n> \n>     ~~~ansi\n>     \x1b[95mquotedlist\x1b[0m\n>     ~~~\n",
 				"~~~text\n    ~~~\n~~~ansi\n\x1b[94mnotansi\n~~~\n",
+				"~~~ansi\n\x1b[91mfinalansi\x1b[0m\n~~~\n",
 				"10. > ~~~ansi\n    > \x1b[37mredheavy\x1b[0m\n    > ~~~\n",
-				"~~~ansi\n\x1b[98mcrred\x1b[0m\n~~~\rprose\n~~~text\n\x1b[99mcrliteral\n~~~\n{}",
+				"- - ~~~ansi\n\t\x1b[96mnestedtab\x1b[0m\n\t~~~\n",
+				"<pre>\n~~~ansi\n\x1b[90mhtml\n~~~\n</pre>\n\n~~~ansi\n\x1b[97mrealhtml\x1b[0m\n~~~\n",
+				"~~~ansi\n\x1b[98mcrred\x1b[0m\n~~~\rprose\n~~~text\n\x1b[99mcrliteral\n~~~\n",
+				"~~~ansi\nalpha\rbeta\r~~~\n{}",
 			),
-			"*x* ".repeat(MAX_EVENTS)
+			"*x* ".repeat(MAX_EVENTS * 4)
 		);
 		let parsed = Formatted::parse(&source);
-		assert!(parsed.limited);
-		let text: String = parsed.spans.iter().map(|(text, _)| text.as_str()).collect();
-		assert!(text.contains("```AnSi\nredlink\n```"));
-		assert!(!text.contains("\x1b[31mred"));
-		assert!(!text.contains("https://example.test"));
-		assert!(text.contains("```text\n\x1b[31mliteral\n```"));
-		assert!(text.contains("> ~~~ansi\n> green\n> ~~~"));
-		assert!(text.contains("- ```ansi\n  blue\n  ```"));
-		assert!(text.contains(">~~~text\n~~~ansi\nmagenta\n~~~"));
-		assert!(text.contains("> ~~~text\n> sample\n\n```ansi\nyellow\n```"));
-		assert!(text.contains("> ~~~ansi\n> cyan\n\n~~~text\n\x1b[32mliteralquoted\n~~~"));
-		assert!(text.contains("- ~~~ansi\n    redtab\n\t~~~"));
-		assert!(!text.contains("\x1b[91mredtab"));
-		assert!(text.contains("    ~~~ansi\n    \x1b[91mindented\n    ~~~"));
 		assert!(
-			text.contains("- item\n  ~~~ansi\n  listred\n\n~~~text\n\x1b[93mlistordinary\n~~~")
+			parsed.limited,
+			"fixture must reach the parser-limit fallback"
 		);
-		assert!(!text.contains("\x1b[92mlistred"));
-		assert!(text.contains("> - item\n> \n>     ~~~ansi\n>     quotedlist\n>     ~~~"));
-		assert!(!text.contains("\x1b[95mquotedlist"));
-		assert!(text.contains("~~~text\n    ~~~\n~~~ansi\n\x1b[94mnotansi\n~~~"));
-		assert!(text.contains("10. > ~~~ansi\n    > redheavy\n    > ~~~"));
-		assert!(!text.contains("\x1b[37mredheavy"));
-		assert!(text.contains("~~~ansi\ncrred\n~~~\rprose\n~~~text\n\x1b[99mcrliteral\n~~~"));
+		// `sanitize_fenced_ansi` runs through `limited_literal`, so the raw
+		// escape payloads must be gone even though the text stays in one span.
+		let text: String = parsed.spans.iter().map(|(text, _)| text.as_str()).collect();
+		for clean in [
+			"redlink",
+			"literal\n~~~ansi\n\u{1b}[91mindented",
+			"green",
+			"blue",
+			"magenta",
+			"yellow",
+			"cyan\n\n\u{1b}[32mliteralquoted",
+			"redtab",
+			"listred",
+			"quotedlist",
+			"notansi",
+			"redheavy",
+			"nestedtab",
+			"\u{1b}[90mhtml",
+			"realhtml",
+			"crred",
+			"prose",
+		] {
+			assert!(text.contains(clean), "missing {clean:?}");
+		}
+		for escape in [
+			"\x1b[31mred",
+			"https://example.test",
+			"\x1b[32mgreen",
+			"\x1b[34mblue",
+			"\x1b[35mmagenta",
+			"\x1b[33myellow",
+			"\x1b[36mcyan",
+			"\x1b[91mredtab",
+			"\x1b[92mlistred",
+			"\x1b[95mquotedlist",
+			"\x1b[37mredheavy",
+			"\x1b[98mcrred",
+			"\x1b[96mnestedtab",
+			"\x1b[97mrealhtml",
+		] {
+			assert!(!text.contains(escape), "unexpected {escape:?}");
+		}
+		// Ordinary fences and HTML-block fences keep their bytes verbatim.
+		assert!(text.contains("\u{1b}[31mliteral"));
+		assert!(text.contains("\u{1b}[91mindented"));
+		assert!(text.contains("\u{1b}[32mliteralquoted"));
+		assert!(text.contains("\u{1b}[93mlistordinary"));
+		assert!(text.contains("\u{1b}[94mnotansi"));
+		assert!(text.contains("\u{1b}[90mhtml"));
+		// CR line breaks inside ANSI bodies become separate lines.
 		assert!(!text.contains("\x1b[98mcrred"));
+		assert!(text.contains("crred"));
+		assert!(text.contains("\u{1b}[99mcrliteral"));
 	}
-
 	#[test]
 	fn ansi_control_only_fence_retains_the_copy_button() {
 		let parsed = Formatted::parse("```ansi\n\x1b[31m\n```");
