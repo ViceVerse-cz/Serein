@@ -130,6 +130,7 @@ impl Presentation {
 /// while mixed with the call, queued to the device and resampled for its output rate.
 #[derive(Clone, Debug)]
 pub struct PlaybackFrame {
+	pub(crate) monitor_tick: Option<u64>,
 	/// Watch instance that owns these samples before call mixing.
 	pub(crate) watch_request: u64,
 	pub samples: crate::Frame,
@@ -154,6 +155,17 @@ pub(crate) enum Lead {
 	Stream(Presentation),
 }
 impl PlaybackFrame {
+	/// A silent slot produced by the same transport PCM clock as remote audio.
+	pub(crate) fn monitor_tick(generation: u64) -> Self {
+		Self {
+			monitor_tick: Some(generation),
+			..Self::from([0.0; 960])
+		}
+	}
+	pub(crate) fn playback_slot(frame: Option<Self>, generation: u64) -> Option<Self> {
+		frame.or_else(|| (generation != 0).then(|| Self::monitor_tick(generation)))
+	}
+
 	pub(crate) fn mix(
 		call: Option<crate::Frame>,
 		streams: impl IntoIterator<Item = Self>,
@@ -192,6 +204,7 @@ impl PlaybackFrame {
 impl From<crate::Frame> for PlaybackFrame {
 	fn from(samples: crate::Frame) -> Self {
 		Self {
+			monitor_tick: None,
 			samples,
 			presentation: None,
 			extra_presentations: Default::default(),

@@ -629,6 +629,30 @@ pub(super) struct ChatLink {
 	pub message: Option<Id>,
 }
 
+/// Normalize a Discord app link (`discord://`, `discordapp://`) to the https form the
+/// shared parser understands. Discord has used hosted forms (`discord://discord.com/...`),
+/// hostless forms (`discord://channels/...`) and the legacy `discord://-/...` spelling.
+fn deep_link_scheme(input: &str) -> Option<String> {
+	let (scheme, rest) = input.split_once("://")?;
+	if !scheme.eq_ignore_ascii_case("discord") && !scheme.eq_ignore_ascii_case("discordapp") {
+		return None;
+	}
+	let (authority, path) = rest.split_once('/')?;
+	let hosted = ["discord.com", "discordapp.com"].iter().any(|host| {
+		authority.eq_ignore_ascii_case(host)
+			|| authority.eq_ignore_ascii_case(&format!("{host}:443"))
+	});
+	// A hostless link keeps its authority as the first path segment; anything that is not a
+	// Discord host then fails the route check instead of becoming an internal route.
+	let route = if hosted {
+		path.to_owned()
+	} else {
+		format!("{authority}/{path}")
+	};
+	let route = route.strip_prefix("-/").unwrap_or(&route);
+	Some(format!("https://discord.com/{route}"))
+}
+
 /// Recognize the raw route, before URL parsing can remove dot segments or escaped dots.
 /// Query/fragment text is preserved on the link but never changes the navigation identity.
 pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
@@ -639,6 +663,7 @@ pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
 	{
 		return None;
 	}
+	let input = deep_link_scheme(input).unwrap_or_else(|| input.to_owned());
 	let (scheme, rest) = input.split_once("://")?;
 	if !scheme.eq_ignore_ascii_case("https") {
 		return None;
@@ -4938,6 +4963,46 @@ mod tests {
 			})
 		);
 		assert_eq!(
+			discord_chat_link("discord://discord.com/channels/1/2/3"),
+			Some(ChatLink {
+				guild: Some(Id(1)),
+				channel: Id(2),
+				message: Some(Id(3))
+			})
+		);
+		assert_eq!(
+			discord_chat_link("discordapp://discordapp.com/channels/@me/2/"),
+			Some(ChatLink {
+				guild: None,
+				channel: Id(2),
+				message: None
+			})
+		);
+		assert_eq!(
+			discord_chat_link("discord://channels/1/2/3"),
+			Some(ChatLink {
+				guild: Some(Id(1)),
+				channel: Id(2),
+				message: Some(Id(3))
+			})
+		);
+		assert_eq!(
+			discord_chat_link("discord://-/channels/1/2/3"),
+			Some(ChatLink {
+				guild: Some(Id(1)),
+				channel: Id(2),
+				message: Some(Id(3))
+			})
+		);
+		assert_eq!(
+			discord_chat_link("discord://discord.com:443/channels/1/2?jump=1#message"),
+			Some(ChatLink {
+				guild: Some(Id(1)),
+				channel: Id(2),
+				message: None
+			})
+		);
+		assert_eq!(
 			discord_chat_link("https://discord.com/channels/10/20/30?jump=1#message"),
 			Some(ChatLink {
 				guild: Some(Id(10)),
@@ -4971,6 +5036,46 @@ mod tests {
 		);
 		for target in [
 			"http://discord.com/channels/1/2",
+			"discord://evil.example/channels/1/2",
+			"discord://discord.com.evil/channels/1/2",
+			"discord://discord.com@evil.example/channels/1/2",
+			"discord://user@discord.com/channels/1/2",
+			"discord://discord.com:444/channels/1/2",
+			"discord://discord.gg/channels/1/2",
+			"discord://discord.com/invite/example",
+			"discord://discord.com/channels/1",
+			"discord://discord.com/channels/1/2/3/4",
+			"discord://discord.com/channels/0/2",
+			"discord://discord.com/channels/1/0",
+			"discord://discord.com/channels/1/2/0",
+			"discord://discord.com/channels/1/+2",
+			"discord://discord.com/channels/1/18446744073709551616",
+			"discord://discord.com/channels/1/%32",
+			"discord://discord.com/channels/1/2\n",
+			"discord://discord.com\\channels/1/2",
+			"discord://discord.com./channels/1/2/3",
+			"discord://discord.com:0443/channels/1/2/3",
+			"discord://discord.com:443:443/channels/1/2/3",
+			"discord://discord.com/CHANNELS/1/2/3",
+			"discord://discord.com/channels/@ME/2/3",
+			"discord://discord.com/channels/01/2/3",
+			"discord://discord.com/channels/1/02/3",
+			"discord://discord.com/channels/1/2/03",
+			"discord://discord.com/channels/1/2//",
+			"discord://discord.com/channels/1//2/3",
+			"discord://discord.com//channels/1/2/3",
+			"discord://discord.com/channels/1/2/3/extra?jump=1",
+			"discord://discord.com/not/../channels/10/20/30?x",
+			"discord://discord.com/./channels/1/2/3",
+			"discord://discord.com/channels/1/4/../2/3",
+			"discord://discord.com/channels/1/%2e/2/3",
+			"discord://discord.com/not/%2e%2e/channels/10/20/30#message",
+			"discord://discord.com/channels/1/2/3/%2E%2E",
+			"discord://discord.com/channels/1/%2F2/3",
+			"discord://discord%2Ecom/channels/1/2/3",
+			"discord://discord.com/channels/1/２/3",
+			"discord://discord.com/channels/1/2/3?q=%",
+			"discord://discord.com/channels/1/2/3#%zz",
 			"https://discord.com.evil.example/channels/1/2",
 			"https://evil.discord.com/channels/1/2",
 			"https://discord.gg/channels/1/2",

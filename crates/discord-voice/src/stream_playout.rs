@@ -172,6 +172,7 @@ mod tests {
 			send.send(PlaybackFrame {
 				samples: [0.8; 960],
 				presentation: Some(clock.stamp(std::time::Instant::now())),
+				monitor_tick: None,
 				watch_request: 0,
 				mixed: false,
 				extra_presentations: Default::default(),

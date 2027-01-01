@@ -140,6 +140,9 @@ friends-all = Tất cả
 friends-pending = Đang chờ xử lý
 friends-blocked-ignored = Bị chặn và bỏ qua
 friends-add = Thêm bạn bè
+friends-active-now = Đang hoạt động
+friends-no-activity = Hiện chưa có hoạt động nào của bạn bè.
+friends-activity-unavailable = Hiện không thể xem hoạt động của bạn bè.
 friends-search = Tìm kiếm
 friends-add-description = Bạn có thể thêm bạn bè bằng tên người dùng Discord của họ.
 friends-username = Tên người dùng
@@ -387,6 +390,10 @@ attachments-viewer-copy-attachment-id = Sao chép ID đính kèm
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Cuộn để thu phóng · Kéo để xoay · Nhấp đúp để đặt lại
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Kéo ảnh hoặc dùng các phím mũi tên để di chuyển. Cuộn hoặc dùng thanh trượt để thu phóng.
+# Context: avatar crop dialog
+avatar-crop-title = Chỉnh sửa ảnh
 # Context: show
 audio-show-loading-audio = Đang tải âm thanh…
 # Context: show
@@ -1844,6 +1851,11 @@ main-sign-in-header-welcome-back = Chào mừng trở lại
 main-sign-in-header-welcome-to-serein = Chào mừng đến với Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Sao chép chi tiết lỗi
+main-sign-in-login-window-crashed = Tiến trình web WebKit bị sập
+main-sign-in-login-window-memory-limit = Tiến trình web WebKit đã vượt giới hạn bộ nhớ
+main-sign-in-login-window-unexpected-end = Tiến trình web WebKit kết thúc bất ngờ
+main-sign-in-login-window-closed = Cửa sổ đăng nhập đã đóng trước khi đăng nhập hoàn tất
+main-sign-in-login-window-timed-out = Đăng nhập đã hết thời gian chờ trước khi hoàn tất
 main-sign-in-preview-explore-the-offline-preview = Khám phá bản xem trước ngoại tuyến
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Cuộc trò chuyện mẫu, không có kết nối Discord
@@ -1909,6 +1921,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = Sao chép biểu tượng cảm xúc
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = Kênh không có sẵn hoặc không được hỗ trợ trong phiên này
+deep-link-not-a-chat = Đường link này không phải kênh hay tin nhắn Discord.
 # Context: show_run
 markdown-show-run-load-channel = Tải kênh
 # Context: show_run
@@ -4479,7 +4492,9 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Mức đầu vào
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Rời khỏi cuộc gọi để kiểm tra micrô của bạn cục bộ.
+voice-microphone-preview-controls-in-call-unavailable = Giám sát cần cuộc gọi đã kết nối và micrô khả dụng, không bị tắt tiếng.
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Đang phát âm thanh micrô qua loa đã chọn.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Kiểm tra micro
 # Context: microphone_preview_controls
@@ -4638,6 +4653,20 @@ voice-voice-processing-controls-suppression-strength = Sức mạnh đàn áp
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Máy ảnh
+# Context: voice_settings_content
+voice-screen-share-developer = Chia sẻ màn hình (nhà phát triển)
+# Context: voice_settings_content
+voice-screen-share-amd = Viền an toàn trên AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Bật (tự động)
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = Buộc đổi kích thước trong một lượt trên AMD
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = Theo mặc định, AMD dùng hai lượt xử lý VA-API. Nếu người xem thấy các dải màu xanh lá, hãy tắt tùy chọn này. Hãy dừng rồi bắt đầu chia sẻ lại để áp dụng thay đổi.
+# Context: voice_settings_content
+voice-screen-share-border-safe = Buộc sử dụng viền an toàn trên các GPU khác
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Nếu thấy các dải màu xanh lá trên Intel hoặc GPU khác, tùy chọn này thêm một lượt xử lý VA-API và tăng tải cho GPU. Hãy dừng rồi bắt đầu chia sẻ lại để áp dụng thay đổi.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = So sánh với những người tham gia khác. Mã này thay đổi theo nhóm cuộc gọi được mã hóa.
 # Context: voice_settings_content

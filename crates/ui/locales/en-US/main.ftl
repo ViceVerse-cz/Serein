@@ -140,6 +140,9 @@ friends-all = All
 friends-pending = Pending
 friends-blocked-ignored = Blocked & Ignored
 friends-add = Add Friend
+friends-active-now = Active Now
+friends-no-activity = No friend activity right now.
+friends-activity-unavailable = Friend activity is currently unavailable.
 friends-search = Search
 friends-add-description = You can add friends with their Discord username.
 friends-username = Username
@@ -387,6 +390,10 @@ attachments-viewer-copy-attachment-id = Copy Attachment ID
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Scroll to zoom · Drag to pan · Double-click to reset
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Drag the picture or use the arrow keys to move it. Scroll or use the slider to zoom.
+# Context: avatar crop dialog
+avatar-crop-title = Edit picture
 # Context: show
 audio-show-loading-audio = Loading audio…
 # Context: show
@@ -1842,6 +1849,11 @@ main-sign-in-header-welcome-back = Welcome back
 main-sign-in-header-welcome-to-serein = Welcome to Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Copy failure details
+main-sign-in-login-window-crashed = WebKit web process crashed
+main-sign-in-login-window-memory-limit = WebKit web process exceeded its memory limit
+main-sign-in-login-window-unexpected-end = WebKit web process ended unexpectedly
+main-sign-in-login-window-closed = Login window closed before sign-in finished
+main-sign-in-login-window-timed-out = Login window timed out before sign-in finished
 main-sign-in-preview-explore-the-offline-preview = Explore the offline preview
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Sample conversations, no Discord connection
@@ -1907,6 +1919,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = Copy emoji
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = Channel unavailable or unsupported in this session
+deep-link-not-a-chat = That link is not a Discord channel or message.
 # Context: show_run
 markdown-show-run-load-channel = Load channel
 # Context: show_run
@@ -4485,7 +4498,9 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Input level
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Leave the call to test your microphone locally.
+voice-microphone-preview-controls-in-call-unavailable = Monitoring requires a connected call with an available, unmuted microphone.
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Playing your microphone through the selected speakers.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Microphone test
 # Context: microphone_preview_controls
@@ -4644,6 +4659,20 @@ voice-voice-processing-controls-suppression-strength = Suppression strength
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Camera
+# Context: voice_settings_content
+voice-screen-share-developer = Screen share (developer)
+# Context: voice_settings_content
+voice-screen-share-amd = Border-safe scaling on AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = On (automatic)
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = Force one-pass scaling on AMD
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = AMD uses two VA-API passes by default. If viewers see green bars, turn this off. Stop and restart your share to apply changes.
+# Context: voice_settings_content
+voice-screen-share-border-safe = Force border-safe scaling on non-AMD GPUs
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = If you see green bars on Intel or another GPU, this adds a second VA-API pass and uses more GPU time. Stop and restart your share to apply changes.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Compare with the other participants. This code changes with the encrypted call group.
 # Context: voice_settings_content

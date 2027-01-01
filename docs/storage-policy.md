@@ -793,6 +793,15 @@ icons use the existing bounded avatar cache; no new database or cache schema is
 introduced. Confirmed leave invalidates cached channel history through the
 existing access-removal path and keeps the user's text draft.
 
+Profile picture framing (December 29): main and per-server avatars use the same
+picker, decoder and output limits, with a crop dialog in between. While it is open
+the editor holds the chosen file's encoded bytes (at most 8 MiB) and one RGBA
+preview of at most 1024 pixels on its longest side; decoded full-size pixels are
+not kept. Apply decodes those bytes again under the same limits outside rendering.
+Closing the dialog or finishing the crop releases both; one left open by a session
+change is released when the editor is next shown. Nothing is persisted, and nothing
+is uploaded until Save.
+
 User context actions (September 11): close-DM, block and notification-mute preferences are
 written directly to Discord through the existing authenticated transport, never a new local
 settings file. Relationship state keeps at most 4000 fixed ID/bool entries with a 128 KiB
@@ -982,6 +991,7 @@ The owner explicitly withdrew the no-storage policy on 2026-09-09. Local files, 
 | Voice credentials, DAVE identities/keys and PCM/Opus audio | Session memory only; one call, bounded media queues; no recording or audio cache | Hangup, failure, logout and application teardown; no forensic-erasure claim |
 | Audio devices, input profile/custom processing, push-to-talk and gain | Device-wide `app_preferences` SQLite singleton, bounded to 16 KiB; device names ≤1,024 bytes each | Retained across restart/logout; demo changes remain in memory |
 | Confirm before switching calls | Boolean `confirm_call_switch` in the existing device-wide `app_preferences` singleton; defaults on, including older saved preferences | Retained across restart/logout; off joins another call without the "Switch calls?" prompt; demo changes remain in memory |
+| Linux VA screen-share scaling | Optional device-wide `va_scaling` SQLite singleton, created on first use outside the 16 KiB settings budget. Stores only the non-AMD override, AMD opt-out and observed automatic AMD scaling. Missing or unreadable metadata falls back to inline flags or off. | Retained across restart/logout. Changed flags and preferences commit together. If the scaling write fails, ordinary edits still save with the previous inline flags when they fit, and the error is reported. Only queued outgoing AMD two-pass frames set the indicator. No device identifiers stored. |
 | Automatic emoticon conversion | Boolean in the existing device-wide `app_preferences` singleton; defaults off, including older saved preferences | Retained across restart/logout; converts standalone emoticons on message send/edit; demo changes remain in memory |
 | Composer send-time timestamps, code-block unindent and text replacements | Booleans plus at most 32 literal rules (search ≤256 characters, replacement ≤1024 characters, ≤2048 bytes across all rules, no control characters; invalid or empty rules are not persisted) in the existing device-wide `app_preferences` singleton (whole blob capped at 16 KiB on save); all default off/empty, including older saved preferences | Retained across restart/logout; run in order on sends — emoticons, then replacements (outside code only; also on edits only when opted in), then timestamps (also skipping links and markup tokens, at most 16 per message) and unindent, then link cleaning when on; demo preset changes remain in memory |
 | Reduced motion | Enum in the existing device-wide `app_preferences` singleton; defaults to following the system, including older saved preferences | Retained across restart/logout; the system's own preference is read live and never stored; demo changes remain in memory |

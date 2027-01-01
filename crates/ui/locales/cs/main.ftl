@@ -144,6 +144,9 @@ friends-all = Všichni
 friends-pending = Čekající
 friends-blocked-ignored = Blokovaní a ignorovaní
 friends-add = Přidat přítele
+friends-active-now = Právě aktivní
+friends-no-activity = Přátelé teď nemají žádnou aktivitu.
+friends-activity-unavailable = Aktivita přátel je momentálně nedostupná.
 friends-search = Hledat
 friends-add-description = Přátele můžete přidat pomocí jejich uživatelského jména na Discordu.
 friends-username = Uživatelské jméno
@@ -391,6 +394,10 @@ attachments-viewer-copy-attachment-id = Kopírovat ID přílohy
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Posunutím zvětšíte · Přetažením posunete · Dvojitým kliknutím resetujete
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Obrázek přesunete tažením nebo klávesami se šipkami. Přiblížíte ho kolečkem myši nebo posuvníkem.
+# Context: avatar crop dialog
+avatar-crop-title = Upravit obrázek
 # Context: show
 audio-show-loading-audio = Načítání zvuku…
 # Context: show
@@ -1808,6 +1815,11 @@ main-sign-in-header-welcome-back = Vítejte zpět
 main-sign-in-header-welcome-to-serein = Vítejte v destinaci Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Kopírovat podrobnosti o chybě
+main-sign-in-login-window-crashed = WebKitový webový proces spadl
+main-sign-in-login-window-memory-limit = WebKitový webový proces překročil limit paměti
+main-sign-in-login-window-unexpected-end = WebKitový webový proces se neočekávaně ukončil
+main-sign-in-login-window-closed = Přihlašovací okno bylo zavřeno dříve, než bylo přihlášení dokončeno
+main-sign-in-login-window-timed-out = Přihlašování vypršelo dříve, než bylo dokončeno
 main-sign-in-preview-explore-the-offline-preview = Prozkoumejte offline náhled
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Ukázkové rozhovory. Žádné připojení Discord.
@@ -1873,6 +1885,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = Kopírovat emotikony
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = Kanál není v této relaci dostupný nebo není podporován
+deep-link-not-a-chat = Tento odkaz není Discord kanál ani zpráva.
 # Context: show_run
 markdown-show-run-load-channel = Načíst kanál
 # Context: show_run
@@ -4443,7 +4456,9 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Vstupní úroveň
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Opusťte hovor a otestujte svůj mikrofon lokálně.
+voice-microphone-preview-controls-in-call-unavailable = Odposlech vyžaduje aktivní hovor a dostupný, neztlumený mikrofon.
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Přehrávání mikrofonu přes vybrané reproduktory.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Test mikrofonu
 # Context: microphone_preview_controls
@@ -4601,6 +4616,20 @@ voice-voice-processing-controls-suppression-strength = Síla potlačení
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Fotoaparát
+# Context: voice_settings_content
+voice-screen-share-developer = Sdílení obrazovky (pro vývojáře)
+# Context: voice_settings_content
+voice-screen-share-amd = Bezpečné okraje na AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Zapnuto (automaticky)
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = Vynutit škálování jedním průchodem na AMD
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = Na AMD se ve výchozím nastavení používají dva průchody VA-API. Pokud diváci vidí zelené pruhy, tuto volbu vypněte. Aby se změny projevily, ukončete sdílení a spusťte ho znovu.
+# Context: voice_settings_content
+voice-screen-share-border-safe = Vynutit bezpečné okraje na ostatních GPU
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Pokud na Intelu nebo jiném GPU vidíte zelené pruhy, tato volba přidá druhý průchod VA-API a zvýší zátěž GPU. Aby se změny projevily, ukončete sdílení a spusťte ho znovu.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Porovnejte s ostatními účastníky. Tento kód se mění se šifrovanou hovorovou skupinou.
 # Context: voice_settings_content

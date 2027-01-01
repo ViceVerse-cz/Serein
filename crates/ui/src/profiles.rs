@@ -16,28 +16,43 @@ pub(crate) fn voice_users(state: &State) -> std::collections::BTreeSet<Id> {
 	if !state.gateway_connected {
 		return Default::default();
 	}
-	let mut users: std::collections::BTreeSet<_> = state
+	visible_voice_participants(state)
+		.map(|(_, participant)| participant.user)
+		.collect()
+}
+
+pub(crate) fn visible_voice_participants(
+	state: &State,
+) -> impl Iterator<Item = (Option<Id>, &client_core::voice::Participant)> {
+	state
 		.voice
 		.roster
 		.iter()
 		.filter(|entry| {
-			state.guilds.iter().any(|guild| guild.id == entry.guild)
+			state.gateway_connected
+				&& state.guilds.iter().any(|guild| guild.id == entry.guild)
 				&& state.can_view(entry.channel)
 		})
-		.map(|entry| entry.participant.user)
-		.collect();
-	for (channel, participants) in state.voice.dm_call_participants() {
-		if state.can_view(channel) {
-			users.extend(participants.iter().map(|participant| participant.user));
-		}
-	}
-	if let Some(call) = &state.voice.active
-		&& call.guild.is_none()
-		&& state.can_view(call.channel)
-	{
-		users.extend(call.participants.iter().map(|participant| participant.user));
-	}
-	users
+		.map(|entry| (Some(entry.guild), &entry.participant))
+		.chain(
+			state
+				.voice
+				.dm_call_participants()
+				.filter(|(channel, _)| state.gateway_connected && state.can_view(*channel))
+				.flat_map(|(_, participants)| participants)
+				.map(|participant| (None, participant)),
+		)
+		.chain(
+			state
+				.voice
+				.active
+				.iter()
+				.filter(|call| {
+					state.gateway_connected && call.guild.is_none() && state.can_view(call.channel)
+				})
+				.flat_map(|call| &call.participants)
+				.map(|participant| (None, participant)),
+		)
 }
 
 /// Same rules as `voice_users` for one person; stops at the first match and allocates nothing,
@@ -1693,7 +1708,7 @@ fn activity_verb(activity: &model::RichActivity) -> String {
 	})
 }
 
-fn activity_summary(activity: &model::RichActivity) -> String {
+pub(crate) fn activity_summary(activity: &model::RichActivity) -> String {
 	format!("{} {}", activity_verb(activity), activity.name)
 }
 

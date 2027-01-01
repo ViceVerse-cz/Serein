@@ -490,6 +490,8 @@ struct Rejoin {
 pub struct Voice {
 	camera_test: Option<CameraTest>,
 	mic_preview: Option<MicPreview>,
+	monitor_call: Option<(u64, Id, u64)>,
+	monitor_request: Option<(u64, u64, u64)>,
 	screen: crate::screen::Screen,
 	watches: [crate::watch::Watch; voice::MAX_WATCHED_STREAMS],
 	camera: Option<discord_voice::camera::Camera>,
@@ -1473,6 +1475,7 @@ impl Voice {
 				Some((request, ui.voice_stream_volume().saturating_mul(gain) / 100))
 			});
 			let output_volume = ui.voice_gain.output_percent;
+			let monitor_generation = live.audio.monitor_request().map_or(0, |request| request.0);
 			let activity_threshold_db = ui
 				.voice_processing
 				.effective()
@@ -1489,6 +1492,7 @@ impl Voice {
 					&& control.user_volumes == user_volumes
 					&& control.stream_gains == stream_gains
 					&& control.output_volume == output_volume
+					&& control.monitor_generation == monitor_generation
 					&& control.activity_threshold_db == activity_threshold_db
 					&& control.push_to_talk == push_to_talk
 					&& control.microphone == microphone
@@ -1501,6 +1505,7 @@ impl Voice {
 					control.user_volumes = user_volumes;
 					control.stream_gains = stream_gains;
 					control.output_volume = output_volume;
+					control.monitor_generation = monitor_generation;
 					control.activity_threshold_db = activity_threshold_db;
 					control.push_to_talk = push_to_talk;
 					control.microphone = microphone;
@@ -1513,6 +1518,9 @@ impl Voice {
 					input: ui.voice_input.clone(),
 					output: ui.voice_output.clone(),
 				};
+				ui.voice_preview_requested = false;
+				self.monitor_request = None;
+				live.audio.set_monitor(false);
 				live.audio.set_devices(devices.clone());
 				live.devices = devices;
 				live.device_deadline = None;
@@ -1548,6 +1556,8 @@ impl Voice {
 						});
 					}
 					Notice::Progress(phase) => {
+						ui.voice_preview_requested = false;
+						self.monitor_request = None;
 						live.waiting_for_peer = false;
 						live.media_ready = false;
 						ui.voice_privacy_code = None;
@@ -1888,15 +1898,68 @@ impl Voice {
 		None
 	}
 	fn poll_mic_preview(&mut self, state: &State, ui: &mut ui::MessagingUi, ctx: &egui::Context) {
-		if state.demo
-			|| !ui.voice_available
-			|| !ui.voice_settings_open()
-			|| state.voice.active.is_some()
+		let allowed = !state.demo && ui.voice_available && ui.voice_settings_open();
+		let in_call = state.voice.active.is_some()
 			|| self.pending.is_some()
 			|| self.live.is_some()
-		{
+			|| self.retiring.is_some();
+		let call_key = self.live.as_ref().and_then(|live| {
+			let call = state.voice.active.as_ref()?;
+			(live.generation == state.generation
+				&& live.channel == call.channel
+				&& live.request == call.request)
+				.then_some((live.generation, live.channel, live.request))
+		});
+		// A request belongs to the observed call, never to a later call or a new standalone preview.
+		if self.monitor_call != call_key || !allowed || (in_call && self.mic_preview.is_some()) {
+			self.monitor_request = None;
 			ui.voice_preview_requested = false;
 			ui.voice_preview_status = "";
+		}
+		self.monitor_call = call_key;
+		ui.voice_call_preview_available = false;
+		if in_call {
+			self.mic_preview = None;
+			let available = allowed
+				&& call_key.is_some()
+				&& self.live.as_ref().is_some_and(|live| {
+					state.voice.active.as_ref().is_some_and(|call| {
+						matches!(call.phase, Phase::Connected | Phase::Waiting)
+							&& call.reconnecting.is_none()
+							&& live.negotiation.is_none()
+							&& !microphone_muted(state, call, ui)
+							&& live.audio.microphone_ready()
+					})
+				});
+			ui.voice_call_preview_available = available;
+			if !available {
+				ui.voice_preview_requested = false;
+			}
+			if let Some(live) = &self.live {
+				if !ui.voice_preview_requested {
+					live.audio.set_monitor(false);
+					self.monitor_request = None;
+				} else if let Some(request) = self.monitor_request {
+					if live.audio.monitor_request() != Some(request) {
+						live.audio.set_monitor(false);
+						self.monitor_request = None;
+						ui.voice_preview_requested = false;
+					}
+				} else {
+					live.audio.set_monitor(true);
+					self.monitor_request = live.audio.monitor_request();
+					if self.monitor_request.is_none() {
+						live.audio.set_monitor(false);
+						ui.voice_preview_requested = false;
+					}
+				}
+			}
+			ui.voice_preview_status = if ui.voice_preview_requested {
+				"voice-microphone-preview-controls-playing"
+			} else {
+				""
+			};
+			return;
 		}
 		if !ui.voice_preview_requested {
 			if self.mic_preview.is_some() {
@@ -2307,7 +2370,7 @@ impl Voice {
 			receivers[index] = Some(receive);
 			send
 		});
-		let (playback, playback_receive) = mpsc::sync_channel(8);
+		let (playback, playback_receive) = discord_voice::playback_channel();
 		let (send, events) = mpsc::sync_channel(8);
 		let failure = Arc::new(OnceLock::new());
 		let audio_failure = failure.clone();
@@ -2336,6 +2399,7 @@ impl Voice {
 			},
 		)?;
 		let (controls, control_receive) = watch::channel(Controls {
+			monitor_generation: 0,
 			activity_threshold_db: ui
 				.voice_processing
 				.effective()
@@ -3183,7 +3247,7 @@ mod tests {
 		let generation = state.generation;
 		let request = state.voice.active.as_ref().unwrap().request;
 		let (capture, _captured) = mpsc::sync_channel(8);
-		let (_playback, playback) = mpsc::sync_channel(8);
+		let (_playback, playback) = discord_voice::playback_channel();
 		let audio = Audio::start(Devices::default(), capture, playback, |_| {}).unwrap();
 		let task = runtime.spawn(std::future::pending::<()>());
 		let (controls, _control_events) = watch::channel(Controls::default());
@@ -3841,7 +3905,7 @@ mod tests {
 		));
 		pending.negotiation_revision = Some(2);
 		let (capture, _captured) = mpsc::sync_channel(8);
-		let (_playback, playback) = mpsc::sync_channel(8);
+		let (_playback, playback) = discord_voice::playback_channel();
 		let (device_event, device_events) = mpsc::sync_channel(1);
 		let audio = Audio::start(Devices::default(), capture, playback, move |event| {
 			let _ = device_event.try_send(event);
@@ -3952,7 +4016,7 @@ mod tests {
 	/// An established call whose media is already running, with no transport behind it.
 	fn established_live(runtime: &Runtime, pending: Pending, request: u64) -> Live {
 		let (capture, _) = mpsc::sync_channel(8);
-		let (_, playback) = mpsc::sync_channel(8);
+		let (_, playback) = discord_voice::playback_channel();
 		let audio = Audio::start(Devices::default(), capture, playback, |_| {}).unwrap();
 		let (controls, _) = watch::channel(Controls::default());
 		let (_, events) = mpsc::sync_channel(8);

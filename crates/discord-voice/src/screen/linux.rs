@@ -48,11 +48,19 @@ fn drm_cards() -> impl Iterator<Item = std::fs::DirEntry> {
 		})
 }
 
-pub(super) fn amd_gpu() -> bool {
-	drm_cards().any(|entry| {
-		std::fs::read_to_string(entry.path().join("device/vendor"))
-			.is_ok_and(|vendor| vendor.trim() == "0x1002")
-	})
+/// Other DRM cards may affect encoder preference, but not this scaler's padding.
+pub(super) fn va_vendor(scaler: &gst::Element) -> Option<String> {
+	if !scaler.has_property("device-path") {
+		return None;
+	}
+	let path = scaler.property::<Option<String>>("device-path")?;
+	let node = std::path::Path::new(&path).file_name()?;
+	std::fs::read_to_string(
+		std::path::Path::new("/sys/class/drm")
+			.join(node)
+			.join("device/vendor"),
+	)
+	.ok()
 }
 
 /// Count picture arrivals at the source using a monotonic clock so wall-clock
@@ -394,6 +402,7 @@ pub(super) fn run(
 	audio_generation: Arc<AtomicU64>,
 	preview: Arc<Mutex<Option<image::RgbaImage>>>,
 	status: Arc<Mutex<&'static str>>,
+	amd_border_safe: Arc<AtomicBool>,
 	preview_visible: Arc<AtomicBool>,
 	captured: Arc<AtomicBool>,
 	wake: &impl Fn(),
@@ -877,6 +886,9 @@ pub(super) fn run(
 								{
 									waiting_keyframe = false;
 									*started = Instant::now();
+									if !attempt_output && pipeline.amd_border_safe {
+										amd_border_safe.store(true, Ordering::Relaxed);
+									}
 									attempt_output = true;
 									note_healthy_send(
 										&mut stream_retries,

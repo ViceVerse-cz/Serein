@@ -7,6 +7,7 @@ pub mod audio;
 pub mod badge;
 pub mod captcha;
 pub mod compositor;
+pub mod deep_link;
 pub mod game_activity;
 pub mod gsync;
 pub mod heic;
@@ -49,6 +50,32 @@ use std::{
 };
 #[cfg(not(target_os = "linux"))]
 use wry::{WebView, WebViewBuilder};
+/// Why a login window ended without a token. The desktop maps the variant to a localized
+/// banner; [`LoginView::failure_report`] keeps the stable English wording for the copied report.
+/// Defined unconditionally so every platform shares the same type, even though only Linux
+/// (and the non-Linux timeout) can produce most variants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginFailureDetail {
+	Crashed,
+	MemoryLimit,
+	UnexpectedEnd,
+	Closed,
+	TimedOut,
+}
+
+impl LoginFailureDetail {
+	/// Stable English wording for the copied diagnostic report.
+	pub fn report(self) -> &'static str {
+		match self {
+			Self::Crashed => "WebKit web process crashed",
+			Self::MemoryLimit => "WebKit web process exceeded its memory limit",
+			Self::UnexpectedEnd => "WebKit web process ended unexpectedly",
+			Self::Closed => "Login window closed before sign-in finished",
+			Self::TimedOut => "Login window timed out before sign-in finished",
+		}
+	}
+}
+
 #[cfg(target_os = "linux")]
 mod login_linux;
 #[cfg(target_os = "linux")]
@@ -634,6 +661,13 @@ impl LoginView {
 	}
 	pub fn crashed(&self) -> bool {
 		false
+	}
+	pub fn failure_detail(&self) -> Option<crate::LoginFailureDetail> {
+		self.expired()
+			.then_some(crate::LoginFailureDetail::TimedOut)
+	}
+	pub fn failure_report(&self) -> Option<&'static str> {
+		self.failure_detail().map(crate::LoginFailureDetail::report)
 	}
 	pub fn resize(&self, parent: &winit::window::Window) {
 		let _ = self.view.set_bounds(bounds(parent));

@@ -1,11 +1,14 @@
 name: Fluent catalogs
 on:
   # Only locale (or this workflow's own) changes run the catalog tests; every
-  # other PR gets them via the full suite in ci.yml.
+  # other PR gets them via the full suite in ci.yml. A new language also
+  # touches crates/ui/src/i18n.rs to register it, so that file belongs here
+  # too — ci.yml excludes both paths so such PRs stay on this narrow suite.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "crates/ui/locales/**"
+      - "crates/ui/src/i18n.rs"
       - ".github/workflows/fluent.yml"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
@@ -15,18 +18,33 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # .ftl files are embedded unparsed (include_str!), so only loading them catches
-  # an invalid catalog.
+  # .ftl files are embedded unparsed (include_str!), so only loading them
+  # catches an invalid catalog. i18n is a module of the ui crate, not its own
+  # crate, so a bare i18n.rs edit also needs fmt/clippy on that crate, the full
+  # ui lib tests (the Language::ALL tests in local_time and updates included),
+  # and serein checks so signature changes in i18n.rs cannot pass without
+  # compiling their Linux desktop callers, including test/demo targets.
+  # macOS/Windows-only callers are first checked by the unfiltered main push.
+  # The Linux deps mirror ci.yml's native job.
   fluent:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux native dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxrandr-dev libxcursor-dev libvulkan-dev libasound2-dev libpulse-dev cmake libclang-dev python3 dpkg-dev desktop-file-utils xvfb xauth
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2.9.2
         with:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test --locked -p ui --lib i18n
+      - run: cargo fmt -p ui --all -- --check
+      - run: cargo clippy --locked -p ui --all-targets -- -D warnings
+      - run: cargo test --locked -p ui --lib
+      - run: cargo check --locked -p serein --bin serein --no-default-features
+      - run: cargo check --locked -p serein -p ui --all-targets --features serein/demo

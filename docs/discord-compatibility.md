@@ -1000,6 +1000,10 @@ route, followed by readback verification on `GET /users/{user}/profile?...&guild
 Per-server avatars, pronouns, and bios may require Nitro on Discord; mock HTTP and
 reducer/UI tests pass, while live Discord server-profile writes remain unverified.
 
+Main and per-server avatars open a crop dialog after the file is chosen: drag or arrow
+keys to move, 1x to 2x zoom, and a circle mask. The upload is unchanged, a still square
+PNG of at most 256 pixels, so an animated picture still sends one frame.
+
 ## Guild tag info popout — December 4, 2026
 
 Clicking a user's guild/server tag (`primary_guild`) in their profile card (compact
@@ -2137,6 +2141,15 @@ The guild subscription sets `activities: true` so the Gateway delivers member ga
 and rich text alongside presence. Only received activity metadata is displayed; missing events remain
 unavailable. Offline status clears activity. Disconnect hides cached DM presence; a successful resume restores it and applies replayed changes. Fresh READY, resync and session reset discard the cache.
 Join/spectate actions and progress timers remain unsupported.
+
+The Friends overview can show Active Now alongside its Online and All lists on
+wide windows. It groups each eligible friend’s primary received activity and
+any membership or streaming status already known from a visible server voice
+channel. A private call or plain online status does not create a card. The
+panel adds no presence subscriptions, call queries, artwork requests, or stream
+previews. Cached
+startup data is excluded. Native synthetic fixtures cover the panel; live
+activity coverage remains unverified.
 
 DM recipients who are not friends (October 17, 2026): Discord subscribes a normal account
 to the presence of users it has an open DM with, but reports non-friends through guilds:

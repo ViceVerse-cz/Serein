@@ -348,6 +348,7 @@ impl Audio {
 			.iter_mut()
 			.for_each(|sample| *sample = sample.clamp(-1.0, 1.0));
 		heard.then_some(crate::PlaybackFrame {
+			monitor_tick: None,
 			watch_request: 0,
 			mixed: false,
 			extra_presentations: Default::default(),
