@@ -236,8 +236,6 @@ pub struct TimelineView {
 	pub(super) translation_anchor: Option<(Id, egui::Rect)>,
 	/// Download the translation model for one language (raised by the popover).
 	pub(super) translation_download: Option<String>,
-	/// Open Settings > Language & Time > Translation (raised by the popover).
-	pub(super) translation_open_settings: bool,
 	/// Row whose menu Shift+F10 opened; it stays anchored to the row until it closes, even
 	/// after Shift is released and the More button returns.
 	keyboard_menu_row: Option<Id>,
@@ -1866,6 +1864,9 @@ fn inspect_layout<'a>(
 	(hide_blocked, hide_ignored): (bool, bool),
 	boundary: Option<Id>,
 	expanded: &[Id],
+	translations: &std::sync::Arc<
+		std::collections::BTreeMap<Id, std::sync::Arc<crate::translation::MessageTranslation>>,
+	>,
 ) -> Vec<RowLayout<'a>> {
 	let starter_id = starter.map(|message| message.id);
 	let messages: Vec<&Message> = starter
@@ -1916,9 +1917,14 @@ fn inspect_layout<'a>(
 				RowGrouping::new(previous.replace(message), message, boundary, starts_day),
 				fold,
 			);
+			let showing_translation = translations
+				.get(&message.id)
+				.filter(|entry| entry.matches(message))
+				.is_some_and(|entry| entry.showing_translation());
 			rows.push(RowLayout {
 				message,
-				key: fold_key(row_key(message, grouping, boundary, state), fold),
+				key: fold_key(row_key(message, grouping, boundary, state), fold)
+					^ (showing_translation as u64).rotate_left(17),
 				deleted: state.timeline.is_deleted(message.id),
 				grouped: grouping.grouped,
 				fold,
@@ -3202,6 +3208,7 @@ impl TimelineView {
 				(hide_blocked, hide_ignored),
 				boundary,
 				&expanded,
+				&self.translations,
 			)
 		};
 		let mut layout_changed = false;
@@ -5064,18 +5071,17 @@ impl TimelineView {
 													&mut surface,
 													entry,
 												) {
-													Some(crate::translation::MessageAction::Toggle) => {
+													Some(
+														crate::translation::MessageAction::Toggle,
+													) => {
 														self.translation_toggle = Some(id);
 													}
-													Some(crate::translation::MessageAction::Download(
-														language,
-													)) => {
-														self.translation_download = Some(language);
-													}
 													Some(
-														crate::translation::MessageAction::OpenSettings,
+														crate::translation::MessageAction::Download(
+															language,
+														),
 													) => {
-														self.translation_open_settings = true;
+														self.translation_download = Some(language);
 													}
 													None => {}
 												}
@@ -7252,15 +7258,22 @@ mod tests {
 			state.timeline.insert(message, false, false).unwrap();
 		}
 		let layout = |state: &State, filter, expanded: &[Id]| {
-			inspect_layout(state, None, filter, None, expanded)
-				.into_iter()
-				.map(|row| {
-					(
-						row.message.id,
-						row.fold.map(|fold| (fold.kind, fold.count, fold.expanded)),
-					)
-				})
-				.collect::<Vec<_>>()
+			inspect_layout(
+				state,
+				None,
+				filter,
+				None,
+				expanded,
+				&std::sync::Arc::new(std::collections::BTreeMap::new()),
+			)
+			.into_iter()
+			.map(|row| {
+				(
+					row.message.id,
+					row.fold.map(|fold| (fold.kind, fold.count, fold.expanded)),
+				)
+			})
+			.collect::<Vec<_>>()
 		};
 		// Unknown relationship state never folds a message.
 		assert!(

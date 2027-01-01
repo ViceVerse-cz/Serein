@@ -100,7 +100,11 @@ fn path_size_bounded(path: &Path, entries: &mut usize) -> u64 {
 		if *entries >= MAX_SCAN_ENTRIES {
 			break;
 		}
-		if entry.file_name().to_string_lossy().starts_with('.') {
+		let file_name = entry.file_name();
+		let name = file_name.to_string_lossy();
+		// Count abandoned `.partial` installs so quota accounting stays honest; other
+		// dotfiles stay excluded.
+		if name.starts_with('.') && !name.ends_with(".partial") {
 			continue;
 		}
 		total = total.saturating_add(path_size_bounded(&entry.path(), entries));
@@ -317,6 +321,28 @@ impl ModelStore {
 			Ok(_) => Err(StoreError::InvalidName),
 			Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
 			Err(error) => Err(error.into()),
+		}
+	}
+
+	/// Remove abandoned `.partial` installs left by an interrupted process.
+	pub fn clear_partials(&self) {
+		let Ok(read) = fs::read_dir(&self.root) else {
+			return;
+		};
+		for entry in read.flatten().take(MAX_SCAN_ENTRIES) {
+			let Ok(kind) = entry.file_type() else {
+				continue;
+			};
+			if kind.is_dir()
+				&& let Ok(inner) = fs::read_dir(entry.path())
+			{
+				for file in inner.flatten().take(MAX_SCAN_ENTRIES) {
+					let name = file.file_name().to_string_lossy().into_owned();
+					if name.starts_with('.') && name.ends_with(".partial") {
+						let _ = fs::remove_file(file.path());
+					}
+				}
+			}
 		}
 	}
 

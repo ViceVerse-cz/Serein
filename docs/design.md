@@ -153,9 +153,9 @@ only while such a palette is active.
   red Delete. Right-click and Shift+F10 retain the full menu in either mode. Copy Text stays in
   that menu. Translate requests an offline translation of that message from the installed
   Firefox Translations model; the translated body replaces the original with a "Translated from"
-  footer and a Show original/Show translation toggle. A missing model shows a download action
-  (or a link to Settings › Language & Time › Translation when the catalog is unavailable), never a
-  browser handoff. Message text stays on the device; results are session-only. A bookmark is not
+  footer and a Show original toggle. A missing model shows a download popover anchored to the
+  message, never a browser handoff. When the catalog itself is unavailable the footer shows the
+  failure; open Settings › Language & Time › Translation to retry the catalog fetch. Message text stays on the device; results are session-only. A bookmark is not
   shown because Serein has no bookmark store/service path.
 - Settings › Language & Time › Translation mirrors Firefox's language manager: it chooses the
   target language (default: display language), lists each downloadable language with its full

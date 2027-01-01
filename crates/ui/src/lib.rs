@@ -7638,9 +7638,6 @@ impl MessagingUi {
 							crate::translation::MessageAction::Download(language) => {
 								self.timeline.translation_download = Some(language);
 							}
-							crate::translation::MessageAction::OpenSettings => {
-								self.timeline.translation_open_settings = true;
-							}
 							crate::translation::MessageAction::Toggle => {}
 						}
 					}
@@ -8068,9 +8065,6 @@ impl MessagingUi {
 		if let Some(language) = self.timeline.translation_download.take() {
 			self.request_translation_download(language);
 			ui.ctx().request_repaint();
-		}
-		if std::mem::take(&mut self.timeline.translation_open_settings) {
-			self.open_translation_settings();
 		}
 		if let Some((post, follow)) = self.timeline.follow_request.take() {
 			self.channel_menu.follow_post(post, follow);

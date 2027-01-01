@@ -686,10 +686,12 @@ pub fn save_cache(path: &Path, body: &[u8]) -> std::io::Result<()> {
 	}
 	let temp = path.with_extension("json.partial");
 	std::fs::write(&temp, body)?;
-	if path.exists() {
-		let _ = std::fs::remove_file(path);
+	// Rename over the destination in one step so a crash mid-write never loses the
+	// previously cached catalog (rename is atomic on the same filesystem).
+	if let Err(error) = std::fs::rename(&temp, path) {
+		let _ = std::fs::remove_file(&temp);
+		return Err(error);
 	}
-	std::fs::rename(&temp, path)?;
 	Ok(())
 }
 

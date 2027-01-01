@@ -1352,13 +1352,6 @@ impl MessagingUi {
 		self.translation_settings(ui);
 	}
 
-	/// Opens Settings directly on Language & Time (used by message translation prompts).
-	pub(super) fn open_language_settings(&mut self) {
-		self.settings.open = true;
-		self.settings.page = Page::LanguageTime;
-		self.settings.query.clear();
-	}
-
 	/// Open at login and start minimised; shared by Settings > General and setup.
 	pub(crate) fn startup_switches(&mut self, ui: &mut egui::Ui) {
 		let language = self.language;

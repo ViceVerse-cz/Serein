@@ -212,7 +212,6 @@ pub enum TranslationOutcome {
 pub(super) enum MessageAction {
 	Toggle,
 	Download(String),
-	OpenSettings,
 }
 
 #[derive(Clone)]
@@ -283,6 +282,24 @@ impl TranslationUi {
 		self.missing_prompt = None;
 		self.clear_results();
 		self.pending_delete = None;
+	}
+
+	/// Clear only entries not aimed at `target` (used when a snapshot confirms it).
+	fn retain_for_target(&mut self, target: &str) {
+		let keep: Vec<Id> = self
+			.results
+			.iter()
+			.filter(|(_, entry)| entry.target == target)
+			.map(|(id, _)| *id)
+			.collect();
+		let map = Arc::make_mut(&mut self.results);
+		map.retain(|id, _| keep.contains(id));
+		self.result_order.retain(|id| keep.contains(id));
+		if let Some((prompt, _)) = self.missing_prompt
+			&& !keep.contains(&prompt)
+		{
+			self.missing_prompt = None;
+		}
 	}
 
 	fn insert_result(&mut self, id: Id, entry: MessageTranslation) {
@@ -442,7 +459,9 @@ impl TranslationUi {
 	pub fn apply_snapshot(&mut self, snapshot: CatalogSnapshot) -> (bool, Vec<Id>) {
 		let target_changed = !self.target.is_empty() && self.target != snapshot.target;
 		if target_changed {
-			self.clear_for_target();
+			// Keep entries (incl. pending requests) already aimed at the new target;
+			// only stale-target results are dropped.
+			self.retain_for_target(&snapshot.target.clone());
 		}
 		self.revision = snapshot.revision;
 		self.loading = snapshot.loading;
@@ -460,10 +479,13 @@ impl TranslationUi {
 			self.selected_language.clear();
 		}
 		if self.pending_delete.as_ref().is_some_and(|tag| {
-			!self
-				.packages
-				.iter()
-				.any(|package| &package.tag == tag && package.status == PackageStatus::Downloaded)
+			!self.packages.iter().any(|package| {
+				&package.tag == tag
+					&& matches!(
+						package.status,
+						PackageStatus::Downloaded | PackageStatus::Failed
+					)
+			})
 		}) {
 			self.pending_delete = None;
 		}
@@ -515,6 +537,32 @@ impl TranslationUi {
 		}
 		(target_changed, changed)
 	}
+}
+
+/// Delete-confirmation row shared by downloaded and failed packages.
+fn delete_confirm_row(
+	ui: &mut egui::Ui,
+	package: &PackageView,
+	active: bool,
+	remove: &mut Option<String>,
+	pending_delete: &mut Option<String>,
+) {
+	let size = crate::attachments::format_size(package.bytes);
+	let confirm = crate::i18n::translate_args(
+		"translation-download-delete-confirm",
+		&[("language", &package.name), ("size", &size)],
+	);
+	translation_row(ui, &confirm, None, |ui| {
+		ui.add_enabled_ui(!active, |ui| {
+			if design::button(ui, "dialog-module-delete", design::ButtonKind::Danger).clicked() {
+				*remove = Some(package.tag.clone());
+				*pending_delete = None;
+			}
+			if design::button(ui, "dialog-module-cancel", design::ButtonKind::Outline).clicked() {
+				*pending_delete = None;
+			}
+		});
+	});
 }
 
 /// Settings > Translation row with a smaller title and vertically centred control.
@@ -623,10 +671,10 @@ pub(super) fn message_footer(
 	action
 }
 
-fn missing_details(
-	ui: &TranslationUi,
-	message: Id,
-) -> Option<(String, String, u64, Option<(u64, u64)>, bool)> {
+/// (language tag, language name, bytes, download progress, failed)
+type MissingDetails = (String, String, u64, Option<(u64, u64)>, bool);
+
+fn missing_details(ui: &TranslationUi, message: Id) -> Option<MissingDetails> {
 	let entry = ui.results.get(&message)?;
 	let MessageState::Missing {
 		language,
@@ -663,9 +711,7 @@ pub(super) fn missing_popover(
 	message: Id,
 	anchor: egui::Rect,
 ) -> Option<MessageAction> {
-	let Some((prompt_message, stored)) = prompt.as_mut() else {
-		return None;
-	};
+	let (prompt_message, stored) = prompt.as_mut()?;
 	if *prompt_message != message {
 		return None;
 	}
@@ -689,12 +735,19 @@ pub(super) fn missing_popover(
 		.align(egui::RectAlign::BOTTOM_END)
 		.gap(8.0)
 		.width(width)
+		.frame(
+			egui::Frame::popup(ui.style())
+				.inner_margin(egui::Margin::symmetric(12, 10))
+				.corner_radius(10),
+		)
 		.show(|ui| {
-			crate::menu::frame(ui.ctx()).show(ui, |ui| {
-				ui.set_width(width - 16.0);
-				ui.spacing_mut().item_spacing.y = 8.0;
-				let colors = design::palette(ui);
-				ui.horizontal_top(|ui| {
+			ui.set_width(width - 24.0);
+			ui.spacing_mut().item_spacing.y = 8.0;
+			let colors = design::palette(ui);
+			ui.allocate_ui_with_layout(
+				egui::vec2(ui.available_width(), 28.0),
+				egui::Layout::left_to_right(egui::Align::Center),
+				|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
 					let (rect, _) =
 						ui.allocate_exact_size(egui::Vec2::splat(18.0), egui::Sense::hover());
@@ -710,7 +763,7 @@ pub(super) fn missing_popover(
 						)
 						.wrap(),
 					);
-					ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+					ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 						if icons::button(
 							ui,
 							icons::Icon::Close,
@@ -722,92 +775,73 @@ pub(super) fn missing_popover(
 							close = true;
 						}
 					});
-				});
-				let body = if bytes > 0 {
+				},
+			);
+			let body = if bytes > 0 {
+				crate::i18n::translate_args(
+					"timeline-translation-missing",
+					&[
+						("language", &language_name),
+						("size", &crate::attachments::format_size(bytes)),
+					],
+				)
+			} else {
+				crate::i18n::translate("timeline-translation-missing-generic")
+			};
+			ui.add(egui::Label::new(RichText::new(body).size(13.0).color(colors.muted)).wrap());
+			if let Some((received, total)) = downloading {
+				let detail = if total > 0 {
 					crate::i18n::translate_args(
-						"timeline-translation-missing",
+						"translation-download-progress",
 						&[
-							("language", &language_name),
-							("size", &crate::attachments::format_size(bytes)),
+							("received", &crate::attachments::format_size(received)),
+							("total", &crate::attachments::format_size(total)),
 						],
 					)
 				} else {
-					crate::i18n::translate("timeline-translation-missing-generic")
+					crate::i18n::translate("translation-download-progress-starting")
 				};
-				ui.add(egui::Label::new(RichText::new(body).size(13.0).color(colors.muted)).wrap());
-				if let Some((received, total)) = downloading {
-					let detail = if total > 0 {
-						crate::i18n::translate_args(
-							"translation-download-progress",
-							&[
-								("received", &crate::attachments::format_size(received)),
-								("total", &crate::attachments::format_size(total)),
-							],
-						)
-					} else {
-						crate::i18n::translate("translation-download-progress-starting")
-					};
-					ui.label(RichText::new(detail).size(13.0).color(colors.text));
-					crate::settings_page::meter(ui, received, total.max(1));
+				ui.label(RichText::new(detail).size(13.0).color(colors.text));
+				crate::settings_page::meter(ui, received, total.max(1));
+				ui.ctx().request_repaint();
+			} else {
+				if failed {
 					ui.add(
 						egui::Label::new(
-							RichText::new(crate::i18n::translate(
-								"timeline-translation-missing-downloading-note",
+							RichText::new(crate::i18n::translate_args(
+								"translation-download-failed",
+								&[("language", &language_name)],
 							))
-							.size(12.0)
-							.color(colors.muted),
+							.size(13.0)
+							.color(colors.danger),
 						)
 						.wrap(),
 					);
-					ui.ctx().request_repaint();
-				} else {
-					if failed {
-						ui.add(
-							egui::Label::new(
-								RichText::new(crate::i18n::translate(
-									"timeline-translation-missing-failed-note",
-								))
-								.size(13.0)
-								.color(colors.danger),
-							)
-							.wrap(),
-						);
-					}
-					ui.allocate_ui_with_layout(
-						egui::vec2(ui.available_width(), 36.0),
-						egui::Layout::right_to_left(egui::Align::Center),
-						|ui| {
-							ui.spacing_mut().item_spacing.x = 8.0;
-							if design::button(
-								ui,
-								"attachments-download-button-download",
-								design::ButtonKind::Primary,
-							)
-							.clicked()
-							{
-								action = Some(MessageAction::Download(language.clone()));
-								close = true;
-							}
-							if design::button(
-								ui,
-								"dialog-module-cancel",
-								design::ButtonKind::Outline,
-							)
-							.clicked()
-							{
-								close = true;
-							}
-						},
-					);
-					if !failed
-						&& design::text_action(ui, "timeline-translation-open-settings").clicked()
-					{
-						action = Some(MessageAction::OpenSettings);
-						close = true;
-					}
 				}
-			});
+				ui.allocate_ui_with_layout(
+					egui::vec2(ui.available_width(), 36.0),
+					egui::Layout::right_to_left(egui::Align::Center),
+					|ui| {
+						ui.spacing_mut().item_spacing.x = 8.0;
+						if design::button(
+							ui,
+							"attachments-download-button-download",
+							design::ButtonKind::Primary,
+						)
+						.clicked()
+						{
+							action = Some(MessageAction::Download(language.clone()));
+						}
+						if design::button(ui, "dialog-module-cancel", design::ButtonKind::Outline)
+							.clicked()
+						{
+							close = true;
+						}
+					},
+				);
+			}
 		});
+
 	if shown.is_none() || !open || close {
 		*prompt = None;
 	}
@@ -868,6 +902,13 @@ impl MessagingUi {
 		let Some(content) = state
 			.timeline
 			.get_display(message)
+			.or_else(|| {
+				state
+					.interactions
+					.ephemeral
+					.iter()
+					.find(|entry| entry.id == message && entry.channel == channel)
+			})
 			.map(crate::i18n::message_text)
 			.filter(|text| !text.trim().is_empty())
 		else {
@@ -917,11 +958,6 @@ impl MessagingUi {
 		self.translation.install_request = Some(language);
 	}
 
-	/// A missing-model message action asked to open settings.
-	pub fn open_translation_settings(&mut self) {
-		self.open_language_settings();
-	}
-
 	/// Seed (or refresh) the missing-model popover anchor for `message`.
 	pub fn arm_missing_prompt(&mut self, message: Id, anchor: egui::Rect) {
 		self.translation.missing_prompt = Some((message, anchor));
@@ -960,12 +996,7 @@ impl MessagingUi {
 		let mut remove = None;
 		let mut refresh = false;
 		let active = self.translation.active.is_some();
-		let target_tag = if target_pref.is_some() {
-			target_pref.clone().unwrap_or_default()
-		} else {
-			display_tag.to_owned()
-		};
-		let target_display = self.language_name(&target_tag);
+		let display_name = self.language_name(display_tag);
 
 		design::group(ui, "translation-settings", |ui| {
 			ui.add_space(4.0);
@@ -999,7 +1030,7 @@ impl MessagingUi {
 			let mut pref = target_pref.clone();
 			let follow_label = crate::i18n::translate_args(
 				"translation-follow-display",
-				&[("language", &target_display)],
+				&[("language", &display_name)],
 			);
 			let selected_text = match &pref {
 				None => follow_label.clone(),
@@ -1177,7 +1208,14 @@ impl MessagingUi {
 						};
 						translation_row(ui, &package.name, Some(&detail), |ui| {
 							let percent = if total > 0 {
-								format!("{}%", (received.saturating_mul(100) / total).min(100))
+								format!(
+									"{}%",
+									received
+										.checked_mul(100)
+										.and_then(|v| v.checked_div(total))
+										.unwrap_or(100)
+										.min(100)
+								)
 							} else {
 								String::new()
 							};
@@ -1189,12 +1227,17 @@ impl MessagingUi {
 						});
 						crate::settings_page::meter(ui, received, total.max(1));
 					}
+					PackageStatus::Failed
+						if pending_delete.as_deref() == Some(package.tag.as_str()) =>
+					{
+						delete_confirm_row(ui, package, active, &mut remove, &mut pending_delete);
+					}
 					PackageStatus::Failed => {
 						let detail = crate::i18n::translate_args(
 							"translation-download-failed",
 							&[("language", &package.name)],
 						);
-						design::row(ui, &package.name, Some(&detail), |ui| {
+						translation_row(ui, &package.name, Some(&detail), |ui| {
 							ui.add_enabled_ui(!active, |ui| {
 								if design::button(
 									ui,
@@ -1205,39 +1248,23 @@ impl MessagingUi {
 								{
 									install = Some(package.tag.clone());
 								}
+								if icons::button(
+									ui,
+									icons::Icon::Trash,
+									24.0,
+									&crate::i18n::translate("dialog-module-delete"),
+								)
+								.clicked()
+								{
+									pending_delete = Some(package.tag.clone());
+								}
 							});
 						});
 					}
 					PackageStatus::Downloaded
 						if pending_delete.as_deref() == Some(package.tag.as_str()) =>
 					{
-						let confirm = crate::i18n::translate_args(
-							"translation-download-delete-confirm",
-							&[("language", &package.name), ("size", &size)],
-						);
-						translation_row(ui, &confirm, None, |ui| {
-							ui.add_enabled_ui(!active, |ui| {
-								if design::button(
-									ui,
-									"dialog-module-delete",
-									design::ButtonKind::Danger,
-								)
-								.clicked()
-								{
-									remove = Some(package.tag.clone());
-									pending_delete = None;
-								}
-								if design::button(
-									ui,
-									"dialog-module-cancel",
-									design::ButtonKind::Outline,
-								)
-								.clicked()
-								{
-									pending_delete = None;
-								}
-							});
-						});
+						delete_confirm_row(ui, package, active, &mut remove, &mut pending_delete);
 					}
 					PackageStatus::Downloaded => {
 						let label = format!("{} ({size})", package.name);
@@ -1317,8 +1344,10 @@ mod tests {
 
 	#[test]
 	fn downloaded_model_retries_a_missing_translation() {
-		let mut ui = TranslationUi::default();
-		ui.target = "en".into();
+		let mut ui = TranslationUi {
+			target: "en".into(),
+			..Default::default()
+		};
 		ui.queue_translation(Id(1), Id(2), "hola", "en");
 		let request = ui.translate_requests.remove(0);
 		let missing = ui
@@ -1362,8 +1391,10 @@ mod tests {
 
 	#[test]
 	fn toggling_translate_click_switches_done_result() {
-		let mut ui = TranslationUi::default();
-		ui.target = "en".into();
+		let mut ui = TranslationUi {
+			target: "en".into(),
+			..Default::default()
+		};
 		assert!(ui.queue_translation(Id(1), Id(2), "hola", "en"));
 		let request = match &ui.results.get(&Id(2)).unwrap().state {
 			MessageState::Pending { request } => *request,

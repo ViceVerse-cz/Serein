@@ -288,6 +288,7 @@ impl ModelWorker {
 	fn new(root: PathBuf) -> Option<Self> {
 		create_private_dir(&root.join("models")).ok()?;
 		create_private_dir(&root.join("downloads")).ok()?;
+		ModelStore::new(root.join("models")).clear_partials();
 		// Isolated workers never resume a stale partial file; clear files left by a crash.
 		if let Ok(entries) = fs::read_dir(root.join("downloads")) {
 			for entry in entries.flatten().take(64) {
@@ -357,20 +358,24 @@ impl ModelWorker {
 			let Some(package) = catalog.package(&self.target, &language.tag) else {
 				continue;
 			};
-			let installed = package
-				.pairs
+			// A language counts as downloaded when any of its directional pairs in the
+			// current catalog is fully cached, independent of the current target: switching
+			// targets must not hide (or make undeletable) models already on disk.
+			let installed_any = catalog
+				.pairs()
 				.iter()
-				.all(|pair| self.store.pair_is_cached(pair));
+				.filter(|pair| pair.source == language.tag || pair.target == language.tag)
+				.any(|pair| self.store.pair_is_cached(pair));
 			let status = if self
 				.active
 				.as_ref()
 				.is_some_and(|active| active.language == language.tag)
 			{
 				ui::translation::PackageStatus::Downloading
+			} else if installed_any {
+				ui::translation::PackageStatus::Downloaded
 			} else if self.failed.contains(&language.tag) {
 				ui::translation::PackageStatus::Failed
-			} else if installed {
-				ui::translation::PackageStatus::Downloaded
 			} else {
 				ui::translation::PackageStatus::NotDownloaded
 			};
@@ -561,7 +566,7 @@ fn model_worker(
 					worker.failed.clear();
 					worker.target = target;
 				}
-				worker.publish(&shared, &wake, false, false);
+				worker.publish(&shared, &wake, false, worker.catalog.is_none());
 			}
 			ModelRequest::Install { language, target } => {
 				worker.install(&shared, &wake, &language, &target);
@@ -699,12 +704,50 @@ impl ModelWorker {
 		let language = catalog
 			.resolve(language)
 			.unwrap_or_else(|| language.to_owned());
-		let pairs: Vec<(String, String)> = catalog
+		// Pairs named by other fully-installed packages must survive: deleting a hub
+		// language (e.g. English) would otherwise delete pivot legs other languages need.
+		let installed = self.store.installed_pairs();
+		let protected: std::collections::BTreeSet<(String, String)> = installed
+			.iter()
+			.filter(|(source, target_lang)| {
+				(source != &language && target_lang != &language)
+					&& catalog.pair(source, target_lang).is_some_and(|_| {
+						catalog
+							.package(&self.target, source)
+							.is_some_and(|package| {
+								package.pairs.iter().any(|pair| {
+									&pair.source == source && &pair.target == target_lang
+								})
+							})
+							|| catalog
+								.package(&self.target, target_lang)
+								.is_some_and(|package| {
+									package.pairs.iter().any(|pair| {
+										&pair.source == source && &pair.target == target_lang
+									})
+								})
+					})
+			})
+			.cloned()
+			.collect();
+		let mut pairs: Vec<(String, String)> = catalog
 			.pairs()
 			.iter()
-			.filter(|pair| pair.source == language || pair.target == language)
+			.filter(|pair| {
+				(pair.source == language || pair.target == language)
+					&& !protected.contains(&(pair.source.clone(), pair.target.clone()))
+			})
 			.map(|pair| (pair.source.clone(), pair.target.clone()))
 			.collect();
+		// Orphaned on-disk pairs (removed from the catalog) naming this language go too.
+		for installed_pair in &installed {
+			if (installed_pair.0 == language || installed_pair.1 == language)
+				&& !protected.contains(installed_pair)
+				&& !pairs.contains(installed_pair)
+			{
+				pairs.push(installed_pair.clone());
+			}
+		}
 		let mut failed_remove = false;
 		for (source, target_lang) in pairs {
 			if self.store.remove_pair(&source, &target_lang).is_err() {

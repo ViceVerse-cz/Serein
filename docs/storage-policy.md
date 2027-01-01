@@ -6,8 +6,10 @@ Settings › Language & Time › Translation downloads released Firefox Translat
 existing routed HTTP client into `<data_dir>/translation/models/<source>-<target>/`. The catalog
 response (`translation/catalog.json`) is validated, capped at 2 MiB / 4,096 records and refreshed
 when older than seven days or on Retry. Models are device state, not account data, and survive
-logout; deleting a language removes the cached directional pairs that name that language, while
-leaving the target language's hub pairs. Models are downloaded one file at a time, streamed through
+logout; deleting a language removes the cached directional pairs in the current catalog that
+name that language, including orphaned on-disk pairs, while preserving hub pairs other
+installed languages still depend on. Pairs removed from the catalog before this cleanup ran
+may remain until their language is deleted again. Models are downloaded one file at a time, streamed through
 a temporary `translation/downloads/` file, zstd-decompressed while hashing, and atomically renamed
 only after SHA-256 and decompressed-size verification. Malformed records, path traversal names,
 hashes and oversized payloads are rejected.
