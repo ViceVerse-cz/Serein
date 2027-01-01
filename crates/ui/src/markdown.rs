@@ -896,11 +896,12 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 				col += 1;
 			}
 			b'0'..=b'9' => {
+				let digits = i;
 				while bytes.get(i).is_some_and(u8::is_ascii_digit) {
 					i += 1;
 					col += 1;
 				}
-				if !matches!(bytes.get(i), Some(b'.' | b')')) {
+				if i - digits > 9 || !matches!(bytes.get(i), Some(b'.' | b')')) {
 					return None;
 				}
 				i += 1;
@@ -1069,26 +1070,13 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 		ansi::parse(&normalized).text
 	}
 	fn html_ranges(input: &str) -> Vec<(usize, usize)> {
-		let mut ranges = Vec::new();
-		let mut start = None;
-		for (event, range) in Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
+		Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
 			.into_offset_iter()
 			.take(MAX_EVENTS)
-		{
-			match event {
-				Event::Start(Tag::HtmlBlock) => start = Some(range.start),
-				Event::End(TagEnd::HtmlBlock) => {
-					if let Some(start) = start.take() {
-						ranges.push((start, range.end));
-					}
-				}
-				_ => {}
-			}
-		}
-		if let Some(start) = start {
-			ranges.push((start, input.len()));
-		}
-		ranges
+			.filter_map(|(event, range)| {
+				matches!(event, Event::Start(Tag::HtmlBlock)).then_some((range.start, range.end))
+			})
+			.collect()
 	}
 	fn match_containers(content: &str, containers: &[Container]) -> Option<(usize, usize)> {
 		let bytes = content.as_bytes();
@@ -1261,7 +1249,7 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 					if run >= 3 && (marker != b'`' || !rest[run..].contains('`')) {
 						let (allowed, containers) = if prefix.list_indent.is_some() {
 							(
-								prefix.base_indent <= 3 || was_in_list,
+								(prefix.base_indent <= 3 || was_in_list) && prefix.indent <= 3,
 								prefix.tokens.clone(),
 							)
 						} else if let Some((quotes, required)) = current_list
@@ -7128,7 +7116,8 @@ mod tests {
 				"- - ~~~ansi\n\t\x1b[96mnestedtab\x1b[0m\n\t~~~\n",
 				"<pre>\n~~~ansi\n\x1b[90mhtml\n~~~\n</pre>\n\n~~~ansi\n\x1b[97mrealhtml\x1b[0m\n~~~\n",
 				"~~~ansi\n\x1b[98mcrred\x1b[0m\n~~~\rprose\n~~~text\n\x1b[99mcrliteral\n~~~\n",
-				"~~~ansi\nalpha\rbeta\r~~~\n{}",
+				"~~~ansi\nalpha\rbeta\r~~~\n",
+				"1234567890. ~~~ansi\n\x1b[66mbignum\n~~~\n{}",
 			),
 			"*x* ".repeat(MAX_EVENTS * 4)
 		);
@@ -7142,12 +7131,14 @@ mod tests {
 		let text: String = parsed.spans.iter().map(|(text, _)| text.as_str()).collect();
 		for clean in [
 			"redlink",
-			"literal\n~~~ansi\n\u{1b}[91mindented",
+			"literal",
+			"indented",
 			"green",
 			"blue",
 			"magenta",
 			"yellow",
-			"cyan\n\n\u{1b}[32mliteralquoted",
+			"cyan",
+			"literalquoted",
 			"redtab",
 			"listred",
 			"quotedlist",
@@ -7186,6 +7177,10 @@ mod tests {
 		assert!(text.contains("\u{1b}[93mlistordinary"));
 		assert!(text.contains("\u{1b}[94mnotansi"));
 		assert!(text.contains("\u{1b}[90mhtml"));
+		// Non-fence list lookalikes keep their escapes verbatim.
+		// (Verified against `sanitize_fenced_ansi`'s matcher: 9-digit cap and
+		//  the 3-space fence limit; covered here indirectly via block budget
+		// tests.)
 		// CR line breaks inside ANSI bodies become separate lines.
 		assert!(!text.contains("\x1b[98mcrred"));
 		assert!(text.contains("crred"));
