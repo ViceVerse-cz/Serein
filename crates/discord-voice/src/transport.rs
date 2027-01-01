@@ -3121,6 +3121,7 @@ mod tests {
 				height: 720,
 				fps: 30,
 				cursor: true,
+				va_scaling: Default::default(),
 				audio: false,
 				audio_filter: Default::default(),
 			});
@@ -3154,6 +3155,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
+			va_scaling: Default::default(),
 			audio: false,
 			audio_filter: Default::default(),
 		};
@@ -3301,6 +3303,7 @@ mod tests {
 				height: 720,
 				fps: 30,
 				cursor: true,
+				va_scaling: Default::default(),
 				audio: true,
 				audio_filter: Default::default(),
 			},

@@ -132,6 +132,9 @@ struct Preview {
 
 #[derive(Default)]
 pub(super) struct Screen {
+	/// Shared across capture attempts so a stop or replacement cannot drop the first send.
+	#[cfg(target_os = "linux")]
+	amd_border_safe: Arc<std::sync::atomic::AtomicBool>,
 	preview: Option<Preview>,
 	preview_retiring: Option<mpsc::Receiver<Result<(), Cow<'static, str>>>>,
 	pending: Option<Pending>,
@@ -373,6 +376,12 @@ impl Screen {
 		ctx: &egui::Context,
 		call: Option<Call<'_>>,
 	) -> Option<Command> {
+		#[cfg(target_os = "linux")]
+		if !ui.screen_share_amd_border_safe {
+			ui.screen_share_amd_border_safe = self
+				.amd_border_safe
+				.load(std::sync::atomic::Ordering::Relaxed);
+		}
 		// Pushed directly: a deletion reason may already hold the single toast slot.
 		if let Some(error) = self.finish_retiring(Instant::now()) {
 			ui.toasts.push(ui::design::Level::Error, error);
@@ -605,9 +614,13 @@ impl Screen {
 							ui.screen.preview = None;
 						}
 						let wake = ctx.clone();
-						match Worker::start(settings, self.live.is_some(), move || {
-							wake.request_repaint()
-						}) {
+						match Worker::start(
+							settings,
+							self.live.is_some(),
+							#[cfg(target_os = "linux")]
+							self.amd_border_safe.clone(),
+							move || wake.request_repaint(),
+						) {
 							Ok((worker, video)) => {
 								self.preview = Some(Preview {
 									context,
@@ -1074,6 +1087,7 @@ mod tests {
 				height: 720,
 				fps: 30,
 				cursor: true,
+				va_scaling: Default::default(),
 				audio: false,
 				audio_filter: Default::default(),
 			}));
@@ -1238,6 +1252,7 @@ mod tests {
 					height: 1,
 					fps: 30,
 					cursor: true,
+					va_scaling: Default::default(),
 					audio: false,
 					audio_filter: Default::default(),
 				},
@@ -1286,6 +1301,7 @@ mod tests {
 						height: 720,
 						fps: 30,
 						cursor: true,
+						va_scaling: Default::default(),
 						audio: false,
 						audio_filter: Default::default(),
 					},
@@ -1412,6 +1428,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
+			va_scaling: Default::default(),
 			audio: false,
 			audio_filter: Default::default(),
 		}));
@@ -1509,6 +1526,24 @@ mod tests {
 	}
 
 	#[test]
+	#[cfg(target_os = "linux")]
+	fn amd_scaling_survives_stop_before_the_next_poll() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		let (done, result) = mpsc::sync_channel(1);
+		let (mut desktop, state, mut ui, ctx, _, _) = live_screen(&runtime, result);
+		let sent = desktop.amd_border_safe.clone();
+		desktop.stop();
+		// The last frame was queued while shutdown raced the encoder's status update.
+		sent.store(true, std::sync::atomic::Ordering::Relaxed);
+		done.send(Ok(())).unwrap();
+		desktop.poll(&runtime, &state, &mut ui, &ctx, None);
+		assert!(ui.screen_share_amd_border_safe);
+		assert!(!ui.screen_share_va.force_non_amd);
+	}
+
+	#[test]
 	fn app_inventory_pauses_the_outgoing_display_before_preview() {
 		let runtime = tokio::runtime::Builder::new_current_thread()
 			.build()
@@ -1541,6 +1576,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
+			va_scaling: Default::default(),
 			audio: false,
 			audio_filter: Default::default(),
 		};
@@ -1631,6 +1667,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
+			va_scaling: Default::default(),
 			audio: false,
 			audio_filter: Default::default(),
 		}));

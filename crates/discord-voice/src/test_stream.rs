@@ -143,6 +143,7 @@ async fn exchange(rekey_timeout: bool) {
 		height: 240,
 		fps: 30,
 		cursor: false,
+		va_scaling: Default::default(),
 		audio: true,
 		audio_filter: Default::default(),
 	};
@@ -700,6 +701,7 @@ async fn local_stage_stream_sender_and_viewer_deliver_audio_and_video_without_da
 			height: 240,
 			fps: 30,
 			cursor: false,
+			va_scaling: Default::default(),
 			audio: true,
 			audio_filter: Default::default(),
 		};

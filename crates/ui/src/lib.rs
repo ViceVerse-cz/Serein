@@ -400,6 +400,9 @@ pub struct MessagingUi {
 	pub username_display: model::UsernameDisplay,
 	/// Show desktop/mobile/web/VR device icons beside names.
 	pub show_device_indicator: bool,
+	pub screen_share_va: client_core::screen::VaScaling,
+	/// Remember observed AMD scaling separately from the manual overrides.
+	pub screen_share_amd_border_safe: bool,
 	/// Whether interface motion is off; the app resolves `System` and calls
 	/// [`design::set_reduced_motion`].
 	pub reduce_motion: model::ReduceMotion,
@@ -7829,7 +7832,7 @@ impl MessagingUi {
 		self.new_message
 			.show(&ctx, state, &mut self.avatars, &mut commands);
 		self.attachment_viewer(&ctx, state);
-		self.screen.show(&ctx, state);
+		self.screen.show(&ctx, state, self.screen_share_va);
 		if let Some(id) = self.timeline.channel_reference_load.take()
 			&& state.channel(id).is_none()
 			&& state.channel_reference_name(id).is_none()

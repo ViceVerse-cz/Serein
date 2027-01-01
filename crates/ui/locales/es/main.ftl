@@ -4575,6 +4575,20 @@ voice-voice-processing-controls-suppression-strength = Fuerza de supresión
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Cámara
 # Context: voice_settings_content
+voice-screen-share-developer = Compartir pantalla (desarrolladores)
+# Context: voice_settings_content
+voice-screen-share-amd = Escalado con bordes seguros en AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Activado (automático)
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = Forzar una sola pasada de escalado en AMD
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = AMD usa dos pasadas de VA-API de forma predeterminada. Si los espectadores ven franjas verdes, desactiva esta opción. Detén la transmisión y vuelve a iniciarla para aplicar los cambios.
+# Context: voice_settings_content
+voice-screen-share-border-safe = Forzar el escalado con bordes seguros en GPU que no sean AMD
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Si ves franjas verdes en Intel u otra GPU, esta opción añade una segunda pasada de VA-API y aumenta el uso de la GPU. Detén la transmisión y vuelve a iniciarla para aplicar los cambios.
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Comparar con los demás participantes. Este código cambia con el grupo de llamadas cifradas.
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = Dispositivos y niveles
