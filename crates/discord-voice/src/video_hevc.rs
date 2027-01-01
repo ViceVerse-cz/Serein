@@ -51,7 +51,7 @@ fn parse(nal: &[u8]) -> Option<()> {
 	let height = bits.ue()?;
 	// Allow up to one 64-pixel coding-block alignment around the largest visible image.
 	let max_side = platform::video::MAX_LIVE_DIMENSION.div_ceil(64) * 64;
-	let max_pixels = u64::from(max_side) * (2160_u64.div_ceil(64) * 64);
+	let max_pixels = 3840 * (2160_u64.div_ceil(64) * 64);
 	if width == 0
 		|| height == 0
 		|| width > max_side
@@ -166,6 +166,7 @@ mod tests {
 		assert!(bounded_sps(&sps(2560, 1440, 0, 1, 0)));
 		assert!(bounded_sps(&sps(3840, 2160, 0, 1, 0)));
 		assert!(bounded_sps(&sps(3840, 2176, 8, 1, 2)));
+		assert!(bounded_sps(&sps(5120, 1440, 0, 1, 0)));
 		for nal in [
 			sps(3840, 2176, 0, 1, 0),
 			sps(4096, 2160, 0, 1, 0),

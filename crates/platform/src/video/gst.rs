@@ -129,6 +129,7 @@ impl Decoder {
 		);
 		let decodebin = make("decodebin")?;
 		skip_nvidia_decoders(&decodebin);
+		enable_av1_loop_filters(&decodebin);
 		pipeline
 			.add_many([appsrc.upcast_ref::<gst::Element>(), &decodebin])
 			.map_err(|_| UNSUPPORTED)?;
@@ -404,6 +405,30 @@ fn skip_nvidia_decoders(decodebin: &gst::Element) {
 			.and_then(|value| value.get::<gst::ElementFactory>().ok())
 			.is_some_and(|factory| skips_decoder(&factory));
 		results.to_value_by_nick(if skip { "skip" } else { "try" })
+	});
+}
+
+/// `dav1ddec` leaves AV1's in-loop filters off by default, but their output is what later
+/// pictures predict from: without them every prediction drifts further into block artifacts.
+pub(super) fn enable_av1_loop_filters(decodebin: &gst::Element) {
+	let Some(bin) = decodebin.downcast_ref::<gst::Bin>() else {
+		return;
+	};
+	bin.connect_element_added(|_, element| {
+		let filters = element
+			.find_property("inloop-filters")
+			.and_then(|property| gst::glib::FlagsClass::with_type(property.value_type()))
+			.and_then(|flags| {
+				flags
+					.builder()
+					.set_by_nick("deblock")
+					.set_by_nick("cdef")
+					.set_by_nick("restoration")
+					.build()
+			});
+		if let Some(filters) = filters {
+			element.set_property_from_value("inloop-filters", &filters);
+		}
 	});
 }
 
@@ -775,7 +800,7 @@ mod tests {
 		assert_eq!(decoded.data[0], 16);
 		assert_eq!(decoded.data.last(), Some(&240));
 		// No buffer is needed to reject these: check dimensions before mapping/allocating.
-		for (width, height) in [(3841, 1), (3840, 2161), (3840, 3840)] {
+		for (width, height) in [(7681, 1), (3840, 2161), (3840, 3840)] {
 			let caps = gst_video::VideoInfo::builder(gst_video::VideoFormat::I420, width, height)
 				.build()
 				.unwrap()

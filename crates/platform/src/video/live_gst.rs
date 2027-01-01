@@ -124,6 +124,7 @@ impl H264Decoder {
 		appsrc.set_block(false);
 		let parse = make(parser)?;
 		let decodebin = make("decodebin")?;
+		super::gst::enable_av1_loop_filters(&decodebin);
 		pipeline
 			.add_many([appsrc.upcast_ref::<gst::Element>(), &parse, &decodebin])
 			.map_err(|_| UNSUPPORTED)?;
@@ -351,6 +352,34 @@ mod tests {
 		assert!(check(true));
 		assert!(check(false));
 		assert_eq!(calls, 3);
+	}
+
+	#[test]
+	fn av1_pictures_match_the_reference_decoder() {
+		if !supports_av1() {
+			return; // No GStreamer AV1 plugins on this machine.
+		}
+		let luma = Arc::new(Mutex::new(Vec::new()));
+		let output = luma.clone();
+		let mut decoder = H264Decoder::new_av1_timed(Box::new(move |frame, _| {
+			*output.lock().unwrap() = frame.data[..128 * 72].to_vec();
+		}))
+		.unwrap();
+		decoder
+			.decode(include_bytes!(
+				"../../../../apps/desktop/tests/fixtures/av1-keyframe.obu"
+			))
+			.unwrap();
+		decoder.flush();
+		// AV1 decoding is exact, loop filters included. FNV-1a of libaom's luma plane.
+		let hash = luma
+			.lock()
+			.unwrap()
+			.iter()
+			.fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+				(hash ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3)
+			});
+		assert_eq!(hash, 0x3195_12a6_7a83_dd24);
 	}
 
 	#[test]

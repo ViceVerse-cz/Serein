@@ -217,7 +217,7 @@ struct VideoSizes {
 
 impl VideoSizes {
 	fn dimensions(key: u64) -> (u64, u64) {
-		((key >> 12) & 4095, key & 4095)
+		((key >> 13) & 8191, key & 8191)
 	}
 	fn merge(&mut self, next: Self) {
 		if next.last != 0 {
@@ -261,9 +261,9 @@ impl VideoSizeCounters {
 		if !self.enabled {
 			return;
 		}
-		debug_assert!(width > 0 && height > 0 && width <= 3840 && height <= 3840);
-		let key = ((u64::from(width) * u64::from(height)) << 24)
-			| (u64::from(width) << 12)
+		debug_assert!(width > 0 && height > 0 && width <= 8191 && height <= 8191);
+		let key = ((u64::from(width) * u64::from(height)) << 26)
+			| (u64::from(width) << 13)
 			| u64::from(height);
 		let previous = self.last.swap(key, Ordering::Relaxed);
 		if previous != 0 && previous != key {
@@ -964,7 +964,13 @@ mod tests {
 			enabled: true,
 			..VideoSizeCounters::default()
 		};
-		for (width, height) in [(2560, 1440), (3840, 2160), (1920, 1080), (2160, 3840)] {
+		for (width, height) in [
+			(2560, 1440),
+			(3840, 2160),
+			(5120, 1440),
+			(1920, 1080),
+			(2160, 3840),
+		] {
 			sizes.record(width, height);
 			assert_eq!(
 				VideoSizes::dimensions(sizes.last.load(Ordering::Relaxed)),

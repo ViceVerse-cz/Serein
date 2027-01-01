@@ -1227,7 +1227,7 @@ linked in [voice.md](voice.md#incoming-stream-recovery-and-pacing).
 Received codecs are selected per source from advertised RTP payload types, independently
 of the outgoing session `video_codec`. A forward primary codec change retires that source's
 buffered video/decoder state and requires a recovery picture with VPS/SPS/PPS; delayed old
-packets/RTX and session-only updates do not reset unrelated received media. SPS validation enforces the 3840×2160 live receive bound before native submission.
+packets/RTX and session-only updates do not reset unrelated received media. SPS validation enforces the live receive bound (3840×2160 worth of pixels, sides up to 7680) before native submission.
 Offline encrypted reassembly, malformed packet/bounds and native reference-picture checks
 cover the implementation. An owner-operated October 23 comparison of the same stream
 confirmed H.265, 1280×718 and approximately 30 fps in both Serein and official Discord;

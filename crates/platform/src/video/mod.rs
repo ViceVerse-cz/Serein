@@ -40,8 +40,11 @@ pub mod live;
 pub const MAX_ACCESS_UNIT: usize = 2 * 1024 * 1024 + 64 * 1024;
 
 /// Live reception accepts UHD or portrait/ultrawide pictures within the same pixel budget.
-pub const MAX_LIVE_DIMENSION: u32 = 3840;
+/// Sides may reach 7680 (two 4K monitors side by side), under the renderer's 8192 texture edge.
+pub const MAX_LIVE_DIMENSION: u32 = 7680;
 pub const MAX_LIVE_PIXELS: u64 = 3840 * 2160;
+/// Longest side of an inline attachment picture; larger sources are scaled to fit.
+const MAX_INLINE_DIMENSION: u32 = 3840;
 
 pub fn check_live_dimensions(width: u32, height: u32) -> Result<(), &'static str> {
 	if width == 0 || height == 0 {
@@ -129,14 +132,14 @@ impl Decoder {
 	}
 }
 
-/// The shared inline-player texture bound, the same as live reception: 4K worth of pixels
+/// The shared inline-player texture bound, with the live pixel budget: 4K worth of pixels
 /// within a 3840 px square, so portrait and ultrawide videos fit too.
 pub fn check_dimensions(width: u32, height: u32) -> Result<(), &'static str> {
 	if width == 0 || height == 0 {
 		return Err(INVALID);
 	}
-	if width > MAX_LIVE_DIMENSION
-		|| height > MAX_LIVE_DIMENSION
+	if width > MAX_INLINE_DIMENSION
+		|| height > MAX_INLINE_DIMENSION
 		|| u64::from(width) * u64::from(height) > MAX_LIVE_PIXELS
 	{
 		return Err(TOO_LARGE);
@@ -152,7 +155,7 @@ pub fn playback_dimensions(width: u32, height: u32) -> Result<(u32, u32), &'stat
 		return Err(INVALID);
 	}
 	let (w, h) = (f64::from(width), f64::from(height));
-	let scale = (f64::from(MAX_LIVE_DIMENSION) / w.max(h))
+	let scale = (f64::from(MAX_INLINE_DIMENSION) / w.max(h))
 		.min((MAX_LIVE_PIXELS as f64 / (w * h)).sqrt())
 		.min(1.0);
 	let fitted = (
@@ -230,6 +233,11 @@ mod tests {
 		assert!(check_dimensions(3841, 1).is_err());
 		assert!(check_dimensions(3840, 3840).is_err());
 		assert!(check_dimensions(0, 1).is_err());
+		// Live streams keep their source shape, such as two monitors side by side.
+		assert!(check_live_dimensions(5120, 1440).is_ok());
+		assert!(check_live_dimensions(1440, 5120).is_ok());
+		assert!(check_live_dimensions(7681, 1).is_err());
+		assert!(check_live_dimensions(5120, 2160).is_err());
 		// A 2x1 frame with distinct pixels rotates into a 1x2 column.
 		let frame = [1, 1, 1, 255, 2, 2, 2, 255];
 		assert_eq!(

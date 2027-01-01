@@ -1075,6 +1075,8 @@ TU-aligned native buffers additionally start with an empty temporal delimiter OB
 RTP senders normally omit that OBU; it is restored only after DAVE authentication,
 without changing authenticated wire framing or duplicating an existing leading delimiter.
 The two-byte delimiter remains inside the existing AU byte bound.
+GStreamer's `dav1ddec` disables the deblocking, CDEF and restoration filters by default. AV1
+predicts from filtered pictures, so Serein enables all three to keep references exact.
 Neither RTP nor codec syntax can bypass transport/DAVE or keyframe gates. AU size,
 packet repair, playback queues and presentation tags retain their existing bounds.
 Each RTP packet has at most 64 OBU elements and each frame at most 256 OBUs. Reassembly
@@ -1085,8 +1087,8 @@ estimate is introduced. Codec preference does not promise a particular delivered
 Numeric `av1_packets`, `av1_frames` and `session_av1` distinguish admitted packets,
 decrypted frames and outgoing session-selection announcements, as for HEVC/H.264.
 
-Live H.264/H.265 reception accepts up to 4K (3840×2160), including 1440p and portrait/ultrawide
-pictures within the same pixel and per-side bounds. The original 1080p cap was introduced
+Live reception accepts up to 4K (3840×2160) worth of pixels with sides up to 7680, including
+1440p, portrait and ultrawide pictures such as 5120×1440. The original 1080p cap was introduced
 with the first RGBA receiver (`b0f57be`); its history identifies a frame-allocation bound,
 not a demonstrated decoder or protocol limit. Live output now uses native planar YUV and
 GPU conversion. Inline attachment playback and sending presets keep their own existing

@@ -66,3 +66,11 @@ and is embedded only in decoder tests. Generated with FFmpeg 6.1.1:
 ```sh
 ffmpeg -f lavfi -i color=c=blue:s=4096x64:r=1 -frames:v 2 -c:v libx264 -threads 2 -preset ultrafast -crf 30 -pix_fmt yuv420p -movflags +faststart video-wide.mov
 ```
+
+`av1-keyframe.obu` is an original single 128×72 AV1 keyframe of FFmpeg's synthetic test
+pattern, under the same MIT OR Apache-2.0 license. It checks that native decoding applies
+AV1's in-loop filters. It is embedded only in decoder tests. Generated with FFmpeg:
+
+```sh
+ffmpeg -f lavfi -i testsrc2=s=128x72:r=30:d=1 -frames:v 1 -pix_fmt yuv420p -c:v libaom-av1 -usage realtime -cpu-used 8 -crf 50 -b:v 0 -lag-in-frames 0 -f obu av1-keyframe.obu
+```
