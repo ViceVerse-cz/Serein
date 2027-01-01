@@ -848,6 +848,96 @@ pub(super) fn take_never_ask(ctx: &egui::Context) -> bool {
 		.unwrap_or(false)
 }
 
+/// Bounded literal fallback keeps the raw source verbatim, except that recognized
+/// `ansi` fence bodies still have their controls stripped for previews and
+/// accessibility. Ordinary fences and everything outside them stay unchanged.
+fn sanitize_fenced_ansi(input: &str) -> String {
+	if !input.contains("```") && !input.contains("~~~") {
+		return input.to_owned();
+	}
+	fn first_run(bytes: &[u8], marker: u8, min: usize) -> Option<usize> {
+		let mut i = 0;
+		while i < bytes.len() {
+			if bytes[i] != marker {
+				i += 1;
+				continue;
+			}
+			let start = i;
+			while i < bytes.len() && bytes[i] == marker {
+				i += 1;
+			}
+			if i - start >= min {
+				return Some(start);
+			}
+		}
+		None
+	}
+	let mut out: Option<String> = None;
+	let mut copied = 0;
+	// marker, opening run length, ansi, body start
+	let mut open: Option<(u8, usize, bool, usize)> = None;
+	let mut offset = 0;
+	while offset < input.len() {
+		let line_end = input[offset..]
+			.find('\n')
+			.map_or(input.len(), |n| offset + n + 1);
+		let line = &input[offset..line_end];
+		let content = line.strip_suffix('\n').unwrap_or(line);
+		let content = content.strip_suffix('\r').unwrap_or(content);
+		let indent = content.bytes().take_while(|&b| b == b' ').count();
+		let rest = &content[indent..];
+		if let Some((marker, len, ansi, body_start)) = open {
+			let close = if marker == b'`' {
+				first_run(rest.as_bytes(), marker, len).and_then(|at| {
+					let at = indent + at;
+					(indent <= 3 || !content[..at].trim().is_empty()).then_some(at)
+				})
+			} else {
+				let run = rest.bytes().take_while(|&b| b == marker).count();
+				(indent <= 3
+					&& run >= len
+					&& rest[run..].bytes().all(|b| matches!(b, b' ' | b'\t')))
+				.then_some(indent)
+			};
+			if let Some(at) = close {
+				let close = offset + at;
+				if ansi {
+					let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
+					out.push_str(&input[copied..body_start]);
+					out.push_str(&ansi::parse(&input[body_start..close]).text);
+					copied = close;
+				}
+				open = None;
+			}
+		} else if indent <= 3
+			&& let Some(&marker) = rest.as_bytes().first().filter(|b| matches!(b, b'`' | b'~'))
+		{
+			let run = rest.bytes().take_while(|&b| b == marker).count();
+			if run >= 3 && (marker != b'`' || !rest[run..].contains('`')) {
+				let ansi = rest[run..]
+					.split_whitespace()
+					.next()
+					.is_some_and(|word| word.eq_ignore_ascii_case("ansi"));
+				open = Some((marker, run, ansi, line_end));
+			}
+		}
+		offset = line_end;
+	}
+	if let Some((_, _, true, body_start)) = open {
+		let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
+		out.push_str(&input[copied..body_start]);
+		out.push_str(&ansi::parse(&input[body_start..]).text);
+		copied = input.len();
+	}
+	match out {
+		Some(mut out) => {
+			out.push_str(&input[copied..]);
+			out
+		}
+		None => input.to_owned(),
+	}
+}
+
 /// Insert a newline before a closing ``` that ends a line of fenced content and after one that
 /// is followed by more text, so CommonMark sees the fence Discord would. A fence whose opening
 /// line already holds the closing run (` ```one line``` `) is left for the code-span path.
@@ -1695,7 +1785,7 @@ impl Formatted {
 	fn limited_literal(input: &str, concealed: bool) -> Self {
 		let mut formatted = Self {
 			spans: vec![(
-				input.to_owned(),
+				sanitize_fenced_ansi(input),
 				Style {
 					spoiler: concealed.then_some(0),
 					..Default::default()
@@ -6633,6 +6723,21 @@ mod tests {
 		assert!(!fallback.contains("https://example.test"));
 		assert!(!fallback.contains("\x1b[31mred"));
 		assert!(fallback.contains("\x1b[31mliteral"));
+	}
+
+	#[test]
+	fn ansi_fences_in_the_parser_limit_fallback_are_sanitized() {
+		let source = format!(
+			"```AnSi\n\x1b[31mred\x1b[0m\x1b]8;;https://example.test\x07link\n```\n```text\n\x1b[31mliteral\n```\n{}",
+			"*x* ".repeat(MAX_EVENTS)
+		);
+		let parsed = Formatted::parse(&source);
+		assert!(parsed.limited);
+		let text: String = parsed.spans.iter().map(|(text, _)| text.as_str()).collect();
+		assert!(text.contains("```AnSi\nredlink\n```"));
+		assert!(!text.contains("\x1b[31mred"));
+		assert!(!text.contains("https://example.test"));
+		assert!(text.contains("```text\n\x1b[31mliteral\n```"));
 	}
 
 	#[test]
