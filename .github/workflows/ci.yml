@@ -60,14 +60,190 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # Scopes the subtree-lockfile jobs and the PR native matrix. GitHub path
+  # filters are workflow-level only, so a lockfile bump otherwise pays the
+  # full macOS/Windows matrix plus the extension-sdk and fuzz workspaces,
+  # whose own lockfiles it cannot affect. Push/dispatch always run
+  # everything (draft PRs skip the workflow's jobs entirely, as before);
+  # a path-listing failure also falls back to everything.
+  changes:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      extsdk: ${{ steps.scope.outputs.extsdk }}
+      fuzz: ${{ steps.scope.outputs.fuzz }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -uo pipefail
+          # --no-renames: rename detection would hide the removed source
+          # path (e.g. extensions/ -> assets/licenses/), misclassifying it.
+          files="$(git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA" || true)"
+          echo "$files"
+          full=true
+          # Anchored full-path matches only: the glob-style `Cargo\.toml$`
+          # or any `/licenses/` directory would wrongly admit source files
+          # like `crates/platform/src/licenses/mod.rs` as bump-only.
+          if [ -n "$files" ] && ! grep -qvE '(^|/)Cargo\.toml$|(^|/)Cargo\.lock$|^THIRD_PARTY_NOTICES\.md$|^assets/licenses/|^\.cargo/audit\.toml$' <<<"$files"; then
+            # Bump-only diff (lockfiles, manifests, license notices): the
+            # ubuntu native job compiles the bumped crates; macOS/Windows
+            # do not link Linux-gated deps, and security/licenses below
+            # still cover the advisory/licensing surface. Manifest edits
+            # outside a Linux-gated section (e.g. a Windows-only `windows`
+            # dep in crates/platform) can break macOS/Windows builds that
+            # ubuntu never compiles, so those stay full-matrix.
+            full=false
+            # The lockfile can move a Windows/macOS caret dep within range
+            # even when the manifest edit is Linux-only, so inspect which
+            # packages changed there. A platform-specific package change
+            # (or a lockfile with no manifest edit to verify against)
+            # stays on the full matrix; a rescue bump touching only
+            # shared/Linux packages keeps the Ubuntu-only shortcut.
+            mb="$(git merge-base "$BASE_SHA" "$HEAD_SHA" || true)"
+            if grep -qE '(^|/)Cargo\.lock$' <<<"$files"; then
+              if ! grep -qE '(^|/)Cargo\.toml$' <<<"$files"; then
+                full=true
+              else
+                # Compare full (name, version, checksum) entries between
+                # the merge-base and HEAD lockfiles, in both directions.
+                # Keying by name alone collapses the duplicate versions a
+                # lockfile legitimately carries (e.g. several windows-sys
+                # releases), and a -U0 diff grep misses version-only bumps
+                # (the `name =` line is unchanged context there).
+                # Changed Apple-specific packages: every name in the
+                # Apple trees (x86_64 + aarch64 darwin, normal+build
+                # edges) that is absent from the Linux tree, as of this
+                # lockfile. `keyring`/`wry` are vendored-path packages
+                # whose Apple backends pull in the rest; re-derive with
+                # `cargo tree --target {x86_64,aarch64}-apple-darwin`
+                # minus `--target x86_64-unknown-linux-gnu` when the
+                # stack gains new platform deps.
+                apple_re='^(accesskit_macos|apple-|block2|core-foundation|core-graphics|coreaudio-rs|dispatch|dispatch2|doom-fish-utils|fax|futures-timer|keyring$|mac-notification-sys|mac-usernotifications|mach2|nix|objc|raw-window-metal|screencapturekit|security-framework|tiff|wgpu-core-deps-apple|wry$)'
+                # Changed Windows-specific packages, derived the same way
+                # against x86_64-pc-windows-msvc.
+                windows_re='^(accesskit_windows|aho-corasick|clipboard-win|dunce|error-code|gl_generator|glutin_wgl_sys|keyring$|khronos_api|range-alloc|tauri-winrt-notification|uds_windows|webview2-com|wgpu-core-deps-windows|winapi|windows|wry$|xml-rs)'
+                changed_pkgs="$(mktemp)"
+                # A failed/empty lockfile read must not look like
+                # "nothing changed": fail closed to the full matrix.
+                lock_ok=true
+                git show "${mb}:Cargo.lock" > "${changed_pkgs}.base" 2>/dev/null || lock_ok=false
+                git show "${HEAD_SHA}:Cargo.lock" > "${changed_pkgs}.head" 2>/dev/null || lock_ok=false
+                if [ "$lock_ok" = true ]; then
+                  {
+                    awk '/^\[\[package\]\]/{if (buf!="") print buf; buf=""} {buf=buf $0 "\n"} END{if (buf!="") print buf}' "${changed_pkgs}.base"
+                    echo "===HEAD==="
+                    awk '/^\[\[package\]\]/{if (buf!="") print buf; buf=""} {buf=buf $0 "\n"} END{if (buf!="") print buf}' "${changed_pkgs}.head"
+                  } > "$changed_pkgs" || lock_ok=false
+                fi
+                if [ "$lock_ok" != true ] || [ ! -s "${changed_pkgs}.base" ] || [ ! -s "${changed_pkgs}.head" ]; then
+                  full=true
+                elif awk -v apple="$apple_re" -v win="$windows_re" '
+                  function flush(    ) {
+                    if (n == "") return
+                    key = n "|" v "|" c
+                    if (phase != 2) { base[key] = 1 }
+                    else { head[key] = 1 }
+                    n = v = c = ""
+                  }
+                  function platform(p) { return (p ~ apple || p ~ win) }
+                  /^\[\[package\]\]/ { flush(); next }
+                  /^===HEAD===$/ { flush(); phase=2; next }
+                  {
+                    if ($0 ~ /^name = /) { n=$0; sub(/^name = "/, "", n); sub(/".*/, "", n) }
+                    else if ($0 ~ /^version = /) v=$0
+                    else if ($0 ~ /^checksum = /) c=$0
+                  }
+                  /^$/ { flush() }
+                  END {
+                    flush()
+                    for (k in head) if (!(k in base)) { split(k, p, "|"); if (platform(p[1])) bad=1 }
+                    for (k in base) if (!(k in head)) { split(k, p, "|"); if (platform(p[1])) bad=1 }
+                    exit bad ? 1 : 0
+                  }' "$changed_pkgs"; then
+                  :
+                else
+                  full=true
+                fi
+                rm -f "$changed_pkgs" "${changed_pkgs}.base" "${changed_pkgs}.head"
+              fi
+            fi
+            for manifest in $(grep -E '(^|/)Cargo\.toml$' <<<"$files" || true); do
+              [ "$full" = true ] && break
+              # Map every added/removed line to its section by file line
+              # number (-U0 hunks carry no context, so in-diff tracking
+              # misses the headers above the hunk). Additions use the
+              # HEAD_SHA manifest, removals the merge-base manifest —
+              # both sides of the three-dot diff. The checkout here is
+              # the PR merge commit, whose line numbers can differ.
+              # Any failed/empty read selects the full matrix.
+              diff_file="$(mktemp)"
+              head_manifest="$(mktemp)"
+              base_manifest="$(mktemp)"
+              # A failed diff must not look like "no changes": fail closed.
+              diff_ok=true
+              git diff --no-renames -U0 "$BASE_SHA...$HEAD_SHA" -- "$manifest" > "$diff_file" || diff_ok=false
+              git show "$HEAD_SHA:$manifest" > "$head_manifest" || true
+              git show "$mb:$manifest" > "$base_manifest" || true
+              if [ "$diff_ok" != true ] || [ ! -s "$head_manifest" ] || { git cat-file -e "$mb:$manifest" 2>/dev/null && [ ! -s "$base_manifest" ]; }; then
+                full=true
+              elif ! awk -v head="$head_manifest" -v base="$base_manifest" '
+                function is_linux(line, n, start, sec,    j, cur) {
+                  cur=""
+                  for (j=1; j<=n; j++) if (start[j] <= line) cur=sec[j]
+                  return (cur ~ /^\[target\..*cfg\(target_os = "linux"\)/)
+                }
+                FILENAME==head && /^[ \t]*\[/ { h=$0; sub(/^[ \t]*/, "", h); hsec[++hn]=h; hstart[hn]=FNR; next }
+                FILENAME==base && /^[ \t]*\[/ { b=$0; sub(/^[ \t]*/, "", b); bsec[++bn]=b; bstart[bn]=FNR; next }
+                FILENAME==head || FILENAME==base { next }
+                /^@@/ {
+                  if (match($0, /-[0-9]+/)) oldline=substr($0, RSTART+1, RLENGTH-1)+0
+                  if (match($0, /\+[0-9]+/)) newline=substr($0, RSTART+1, RLENGTH-1)+0
+                  next
+                }
+                /^--- |^\+\+\+ / { next }
+                /^\+/ { if (newline != "" && !is_linux(newline, hn, hstart, hsec)) bad=1; newline++; next }
+                /^-/ { if (oldline != "" && !is_linux(oldline, bn, bstart, bsec)) bad=1; oldline++; next }
+                /^ / { oldline++; newline++; next }
+                END { exit bad ? 1 : 0 }' "$head_manifest" "$base_manifest" "$diff_file"; then
+                full=true
+              fi
+              rm -f "$diff_file" "$head_manifest" "$base_manifest"
+            done
+          fi
+          extsdk=false
+          # The extension-sdk job also tests crates/extensions from the root
+          # workspace, so a root lockfile/manifest change can affect it too.
+          if [ "$full" = true ] || grep -qE '^(crates/extensions/|extensions/|examples/extensions/)' <<<"$files" || grep -qE '(^|/)Cargo\.(toml|lock)$' <<<"$files"; then
+            extsdk=true
+          fi
+          fuzzrun=false
+          if [ "$full" = true ] || grep -qE '^(fuzz/|crates/(discord-protocol|client-core|model|session-cache)/)' <<<"$files"; then
+            fuzzrun=true
+          fi
+          {
+            echo "full=$full"
+            echo "extsdk=$extsdk"
+            echo "fuzz=$fuzzrun"
+          } >> "$GITHUB_OUTPUT"
   native:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     strategy:
       fail-fast: false
       matrix:
         # Architecture runners stay on main pushes and manual dispatches; pull requests use the
-        # primary trio so ARM-only flakes do not hold up review.
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["macos-latest", "windows-latest", "ubuntu-latest"]') || fromJSON('["macos-latest", "macos-26-intel", "windows-latest", "windows-11-arm", "ubuntu-latest"]') }}
+        # primary trio so ARM-only flakes do not hold up review. Bump-only PRs
+        # (manifests/lockfiles/notices, no sources) run ubuntu only: the
+        # Linux-native crates are the ones a bump can break, and main pushes
+        # run the full matrix unfiltered.
+        os: ${{ (github.event_name == 'pull_request' && needs.changes.outputs.full == 'false') && fromJSON('["ubuntu-latest"]') || (github.event_name == 'pull_request' && fromJSON('["macos-latest", "windows-latest", "ubuntu-latest"]') || fromJSON('["macos-latest", "macos-26-intel", "windows-latest", "windows-11-arm", "ubuntu-latest"]')) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -123,7 +299,8 @@ jobs:
           name: serein-${{ runner.os }}-${{ runner.arch }}-unsigned
           path: dist/
   extension-sdk:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.changes.outputs.extsdk != 'false' || needs.changes.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -203,7 +380,8 @@ jobs:
           - run: cargo xtask licenses
           - run: bun tests/license-policy.cjs
   fuzz:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.changes.outputs.fuzz != 'false' || needs.changes.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
