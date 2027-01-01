@@ -4645,6 +4645,20 @@ voice-voice-processing-controls-suppression-strength = Intensitat de la supressi
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Càmera
 # Context: voice_settings_content
+voice-screen-share-developer = Compartir pantalla (desenvolupador)
+# Context: voice_settings_content
+voice-screen-share-amd = Escalat segur de vores en AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Activat (automàtic)
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = Força l’escalat en una sola passada en AMD
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = AMD fa servir dues passades VA-API per defecte. Si els espectadors veuen barres verdes, desactiva-ho. Atura i reinicia la compartició perquè els canvis s’apliquin.
+# Context: voice_settings_content
+voice-screen-share-border-safe = Força l’escalat segur de vores en GPU no AMD
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Si veus barres verdes en Intel o en una altra GPU, això afegeix una segona passada VA-API i fa servir més temps de GPU. Atura i reinicia la compartició perquè els canvis s’apliquin.
+# Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Compara’l amb els altres participants. Aquest codi canvia amb el grup de la trucada xifrada.
 # Context: voice_settings_content
 voice-voice-settings-content-devices-levels = Dispositius i nivells
