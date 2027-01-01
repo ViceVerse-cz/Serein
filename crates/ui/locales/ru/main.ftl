@@ -1823,6 +1823,11 @@ main-sign-in-header-welcome-back = С возвращением
 main-sign-in-header-welcome-to-serein = Добро пожаловать в Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Копировать сведения об ошибке
+main-sign-in-login-window-crashed = Веб-процесс WebKit аварийно завершился
+main-sign-in-login-window-memory-limit = Веб-процесс WebKit превысил лимит памяти
+main-sign-in-login-window-unexpected-end = Веб-процесс WebKit завершился неожиданно
+main-sign-in-login-window-closed = Окно входа было закрыто до завершения входа
+main-sign-in-login-window-timed-out = Время входа истекло до его завершения
 main-sign-in-preview-explore-the-offline-preview = Открыть офлайн-демо
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Примеры разговоров без подключения к Discord

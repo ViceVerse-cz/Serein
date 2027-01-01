@@ -1808,6 +1808,11 @@ main-sign-in-header-welcome-back = Vítejte zpět
 main-sign-in-header-welcome-to-serein = Vítejte v destinaci Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Kopírovat podrobnosti o chybě
+main-sign-in-login-window-crashed = WebKitový webový proces spadl
+main-sign-in-login-window-memory-limit = WebKitový webový proces překročil limit paměti
+main-sign-in-login-window-unexpected-end = WebKitový webový proces se neočekávaně ukončil
+main-sign-in-login-window-closed = Přihlašovací okno bylo zavřeno dříve, než bylo přihlášení dokončeno
+main-sign-in-login-window-timed-out = Přihlašování vypršelo dříve, než bylo dokončeno
 main-sign-in-preview-explore-the-offline-preview = Prozkoumejte offline náhled
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Ukázkové rozhovory. Žádné připojení Discord.

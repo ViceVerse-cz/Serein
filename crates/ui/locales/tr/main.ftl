@@ -1790,6 +1790,11 @@ main-sign-in-header-welcome-back = tekrar hoşgeldiniz
 main-sign-in-header-welcome-to-serein = Serein'e hoş geldiniz
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Hata ayrıntılarını kopyala
+main-sign-in-login-window-crashed = WebKit web süreci çöktü
+main-sign-in-login-window-memory-limit = WebKit web süreci bellek sınırını aştı
+main-sign-in-login-window-unexpected-end = WebKit web süreci beklenmedik şekilde sonlandı
+main-sign-in-login-window-closed = Oturum açma tamamlanmadan oturum açma penceresi kapatıldı
+main-sign-in-login-window-timed-out = Oturum açma zaman aşımına uğradı
 main-sign-in-preview-explore-the-offline-preview = Çevrimdışı önizlemeyi keşfedin
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Örnek konuşmalar. Discord bağlantısı yok.

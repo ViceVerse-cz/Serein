@@ -1015,6 +1015,9 @@ pub struct State {
 	pub status: &'static str,
 	/// User-copyable cause of the last session failure, cleared by the next READY.
 	pub failure_detail: Option<Box<str>>,
+	/// Stable English wording of `failure_detail` for the copied report when the detail is a
+	/// Fluent key; `None` falls back to `failure_detail` itself.
+	pub failure_report: Option<Box<str>>,
 	pub drafts: BTreeMap<Id, String>,
 	pub pending: Vec<Pending>,
 	/// Discord rate-limited a send; the UI shows "sending too quickly" until dismissed.
@@ -1270,6 +1273,7 @@ impl Default for State {
 			freshness: Freshness::Stale,
 			status: "Disconnected",
 			failure_detail: None,
+			failure_report: None,
 			drafts: BTreeMap::new(),
 			pending: vec![],
 			send_throttled: false,
@@ -3172,6 +3176,7 @@ impl State {
 		if matches!(envelope.event, Event::Ready { .. } | Event::Resync) {
 			self.startup_warnings = Default::default();
 			self.failure_detail = None;
+			self.failure_report = None;
 		}
 		if matches!(envelope.event, Event::Resync) {
 			self.read_state.reset();
@@ -4669,6 +4674,7 @@ impl State {
 			}
 			Event::FailureDetail(detail) => {
 				self.failure_detail = Some(detail);
+				self.failure_report = None;
 				Ok(())
 			}
 			Event::Rejected(command) => {

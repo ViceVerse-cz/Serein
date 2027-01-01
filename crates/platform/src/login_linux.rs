@@ -10,6 +10,30 @@ use std::{
 	sync::Arc,
 	time::{Duration, Instant},
 };
+
+/// Why a login window ended without a token. The desktop maps the variant to a localized
+/// banner; [`LoginView::failure_detail`] keeps the stable English wording for the copied report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginFailureDetail {
+	Crashed,
+	MemoryLimit,
+	UnexpectedEnd,
+	Closed,
+	TimedOut,
+}
+
+impl LoginFailureDetail {
+	/// Stable English wording for the copied diagnostic report.
+	pub fn report(self) -> &'static str {
+		match self {
+			Self::Crashed => "WebKit web process crashed",
+			Self::MemoryLimit => "WebKit web process exceeded its memory limit",
+			Self::UnexpectedEnd => "WebKit web process ended unexpectedly",
+			Self::Closed => "Login window closed before sign-in finished",
+			Self::TimedOut => "Login window timed out before sign-in finished",
+		}
+	}
+}
 use webkit6::{gio, glib, prelude::*};
 
 const LIFETIME: Duration = Duration::from_secs(600);
@@ -20,7 +44,7 @@ struct Handoff {
 	opened: Instant,
 	closed: Cell<bool>,
 	crashed: Cell<bool>,
-	termination: Cell<Option<&'static str>>,
+	termination: Cell<Option<LoginFailureDetail>>,
 	window_closed: Cell<bool>,
 	pending: Cell<bool>,
 	querying: Cell<bool>,
@@ -72,29 +96,28 @@ impl Handoff {
 		match reason {
 			webkit6::WebProcessTerminationReason::Crashed => {
 				self.crashed.set(true);
-				self.termination.set(Some("WebKit web process crashed"));
+				self.termination.set(Some(LoginFailureDetail::Crashed));
 			}
 			webkit6::WebProcessTerminationReason::ExceededMemoryLimit => {
 				self.crashed.set(true);
-				self.termination
-					.set(Some("WebKit web process exceeded its memory limit"));
+				self.termination.set(Some(LoginFailureDetail::MemoryLimit));
 			}
 			webkit6::WebProcessTerminationReason::TerminatedByApi => {}
 			_ => {
 				self.crashed.set(true);
 				self.termination
-					.set(Some("WebKit web process ended unexpectedly"));
+					.set(Some(LoginFailureDetail::UnexpectedEnd));
 			}
 		}
 		self.close();
 	}
 
-	fn failure_detail(&self) -> Option<&'static str> {
+	fn failure_detail(&self) -> Option<LoginFailureDetail> {
 		self.termination.get().or_else(|| {
 			if self.window_closed.get() {
-				Some("Login window closed before sign-in finished")
+				Some(LoginFailureDetail::Closed)
 			} else if self.opened.elapsed() > LIFETIME {
-				Some("Login window timed out before sign-in finished")
+				Some(LoginFailureDetail::TimedOut)
 			} else {
 				None
 			}
@@ -385,8 +408,13 @@ impl LoginView {
 	}
 
 	/// Redacted reason for the sign-in report when the window ends without a token.
-	pub fn failure_detail(&self) -> Option<&'static str> {
+	pub fn failure_detail(&self) -> Option<LoginFailureDetail> {
 		self.state.failure_detail()
+	}
+
+	/// Stable English wording of [`Self::failure_detail`] for the copied diagnostic report.
+	pub fn failure_report(&self) -> Option<&'static str> {
+		self.state.failure_detail().map(LoginFailureDetail::report)
 	}
 
 	pub fn resize(&self, _parent: &winit::window::Window) {}
@@ -574,6 +602,10 @@ mod tests {
 		assert!(state.crashed.get());
 		assert_eq!(
 			state.failure_detail(),
+			Some(LoginFailureDetail::MemoryLimit)
+		);
+		assert_eq!(
+			state.failure_detail().map(LoginFailureDetail::report),
 			Some("WebKit web process exceeded its memory limit")
 		);
 
@@ -582,15 +614,12 @@ mod tests {
 		closed.close();
 		closed.terminated(webkit6::WebProcessTerminationReason::TerminatedByApi);
 		assert!(!closed.crashed.get());
-		assert_eq!(
-			closed.failure_detail(),
-			Some("Login window closed before sign-in finished")
-		);
+		assert_eq!(closed.failure_detail(), Some(LoginFailureDetail::Closed));
 
 		let timed_out = handoff(opened - LIFETIME - Duration::from_secs(1));
 		assert_eq!(
 			timed_out.failure_detail(),
-			Some("Login window timed out before sign-in finished")
+			Some(LoginFailureDetail::TimedOut)
 		);
 	}
 }

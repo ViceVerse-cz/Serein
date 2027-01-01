@@ -1842,6 +1842,11 @@ main-sign-in-header-welcome-back = Welcome back
 main-sign-in-header-welcome-to-serein = Welcome to Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Copy failure details
+main-sign-in-login-window-crashed = WebKit web process crashed
+main-sign-in-login-window-memory-limit = WebKit web process exceeded its memory limit
+main-sign-in-login-window-unexpected-end = WebKit web process ended unexpectedly
+main-sign-in-login-window-closed = Login window closed before sign-in finished
+main-sign-in-login-window-timed-out = Login window timed out before sign-in finished
 main-sign-in-preview-explore-the-offline-preview = Explore the offline preview
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Sample conversations, no Discord connection

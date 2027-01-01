@@ -51,8 +51,25 @@ use std::{
 use wry::{WebView, WebViewBuilder};
 #[cfg(target_os = "linux")]
 mod login_linux;
+/// Why a login window ended without a token; defined with the Linux `LoginView` and re-exported
+/// here so the cross-platform fallback below shares the same type.
 #[cfg(target_os = "linux")]
-pub use login_linux::LoginView;
+pub use login_linux::{LoginFailureDetail, LoginView};
+/// Fallback for non-Linux builds, where the login window can only time out.
+#[cfg(not(target_os = "linux"))]
+#[doc(hidden)]
+pub enum LoginFailureDetail {
+	TimedOut,
+}
+#[cfg(not(target_os = "linux"))]
+impl LoginFailureDetail {
+	/// Stable English wording for the copied diagnostic report.
+	pub fn report(self) -> &'static str {
+		match self {
+			Self::TimedOut => "Login window timed out before sign-in finished",
+		}
+	}
+}
 #[cfg(target_os = "linux")]
 mod webkit_linux;
 
@@ -635,9 +652,12 @@ impl LoginView {
 	pub fn crashed(&self) -> bool {
 		false
 	}
-	pub fn failure_detail(&self) -> Option<&'static str> {
+	pub fn failure_detail(&self) -> Option<crate::LoginFailureDetail> {
 		self.expired()
-			.then_some("Login window timed out before sign-in finished")
+			.then_some(crate::LoginFailureDetail::TimedOut)
+	}
+	pub fn failure_report(&self) -> Option<&'static str> {
+		self.failure_detail().map(crate::LoginFailureDetail::report)
 	}
 	pub fn resize(&self, parent: &winit::window::Window) {
 		let _ = self.view.set_bounds(bounds(parent));

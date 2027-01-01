@@ -1793,6 +1793,11 @@ main-sign-in-header-welcome-back = Bienvenido de nuevo
 main-sign-in-header-welcome-to-serein = Bienvenido a Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Copiar detalles del error
+main-sign-in-login-window-crashed = El proceso web de WebKit se bloqueó
+main-sign-in-login-window-memory-limit = El proceso web de WebKit superó su límite de memoria
+main-sign-in-login-window-unexpected-end = El proceso web de WebKit terminó inesperadamente
+main-sign-in-login-window-closed = La ventana de inicio de sesión se cerró antes de completarlo
+main-sign-in-login-window-timed-out = El inicio de sesión expiró antes de completarse
 main-sign-in-preview-explore-the-offline-preview = Explora la vista previa sin conexión
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Conversaciones de muestra. Sin conexión de Discord.
