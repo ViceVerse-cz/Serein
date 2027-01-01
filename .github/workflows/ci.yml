@@ -110,7 +110,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
   native:
     needs: changes
-    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.changes.outputs.full != 'false' || needs.changes.result == 'skipped') }}
+    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     strategy:
       fail-fast: false
       matrix:
