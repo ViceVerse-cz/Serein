@@ -140,6 +140,9 @@ friends-all = Tots
 friends-pending = Pendents
 friends-blocked-ignored = Blocats i ignorats
 friends-add = Afegeix un amic
+friends-active-now = Actius ara
+friends-no-activity = Els amics no tenen cap activitat ara mateix.
+friends-activity-unavailable = L’activitat dels amics no està disponible ara mateix.
 friends-search = Cerca
 friends-add-description = Pots afegir amics amb el seu nom d’usuari de Discord.
 friends-username = Nom d’usuari
@@ -387,6 +390,10 @@ attachments-viewer-copy-attachment-id = Copia l’ID de l’adjunt
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Roda per ampliar · Arrossega per moure · Doble clic per restablir
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Arrossega la imatge o fes servir les tecles de fletxa per moure-la. Fes servir la roda del ratolí o el control lliscant per fer zoom.
+# Context: avatar crop dialog
+avatar-crop-title = Edita la imatge
 # Context: show
 audio-show-loading-audio = S’està carregant l’àudio…
 # Context: show
@@ -4478,6 +4485,10 @@ voice-live-badge-streaming = En directe
 voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-use-headphones-to-avoid = Escolta’t pels altaveus seleccionats. Fes servir auriculars per evitar l’acoblament.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Nivell d’entrada
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-in-call-unavailable = L’escolta requereix una trucada connectada i un micròfon disponible sense silenciar.
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = S’està reproduint el micròfon pels altaveus seleccionats.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Surt de la trucada per provar el micròfon localment.
 # Context: microphone_preview_controls
