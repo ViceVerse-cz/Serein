@@ -136,6 +136,9 @@ friends-all = すべて
 friends-pending = 保留中
 friends-blocked-ignored = ブロックされ無視されました
 friends-add = フレンドを追加
+friends-active-now = 現在のアクティビティ
+friends-no-activity = 現在、フレンドのアクティビティはありません。
+friends-activity-unavailable = 現在、フレンドのアクティビティを表示できません。
 friends-search = 検索
 friends-add-description = Discordのユーザー名を使用してフレンドを追加できます。
 friends-username = ユーザー名
@@ -369,6 +372,10 @@ attachments-viewer-open-in-browser = ブラウザで開く
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = スクロールしてズーム · ドラッグしてパン · ダブルクリックしてリセット
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = ドラッグまたは矢印キーで写真を移動します。スクロールまたはスライダーで拡大・縮小します。
+# Context: avatar crop dialog
+avatar-crop-title = 写真を編集
 # Context: show
 audio-show-loading-audio = 音声を読み込んでいます…
 # Context: show
@@ -1723,6 +1730,11 @@ main-sign-in-header-welcome-back = おかえりなさい
 main-sign-in-header-welcome-to-serein = Sereinへようこそ
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = エラーの詳細をコピー
+main-sign-in-login-window-crashed = WebKit ウェブプロセスがクラッシュしました
+main-sign-in-login-window-memory-limit = WebKit ウェブプロセスがメモリ上限を超えました
+main-sign-in-login-window-unexpected-end = WebKit ウェブプロセスが予期せず終了しました
+main-sign-in-login-window-closed = サインインが完了する前にログインウィンドウが閉じられました
+main-sign-in-login-window-timed-out = サインインが完了する前にタイムアウトしました
 main-sign-in-preview-explore-the-offline-preview = オフライン プレビューを確認する
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = 会話例。 Discord接続がありません。
@@ -1788,6 +1800,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = 絵文字をコピーする
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = このセッションではチャネルが使用できないかサポートされていません
+deep-link-not-a-chat = このリンクはDiscordのチャンネルまたはメッセージではありません。
 # Context: show_run
 markdown-show-run-load-channel = ロードチャンネル
 # Context: show_run
@@ -4295,7 +4308,9 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = 入力レベル
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = 通話を終了してマイクをローカルでテストします。
+voice-microphone-preview-controls-in-call-unavailable = モニタリングには接続中の通話と、ミュートされていない使用可能なマイクが必要です。
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = 選択したスピーカーからマイクの音声を再生しています。
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = マイクテスト
 # Context: microphone_preview_controls
@@ -4444,6 +4459,20 @@ voice-voice-processing-controls-suppression-strength = 抑制力
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = カメラ
+# Context: voice_settings_content
+voice-screen-share-developer = 画面共有（開発者向け）
+# Context: voice_settings_content
+voice-screen-share-amd = AMD での緑帯対策
+# Context: voice_settings_content
+voice-screen-share-automatic = オン（自動）
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = AMD でのスケーリングを強制的に 1 パスにする
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = AMD では標準で VA-API による処理を 2 回行います。視聴者に緑色の帯が見える場合はオフにしてください。変更を適用するには、画面共有を停止してから再開してください。
+# Context: voice_settings_content
+voice-screen-share-border-safe = 他の GPU でも緑帯対策を強制する
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Intel などで緑色の帯が出る場合に有効にすると、VA-API で 2 回処理するため GPU 負荷が増えます。変更を適用するには、画面共有を停止してから再開してください。
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = 他の参加者と比較してください。このコードは、暗号化された通話グループに応じて変更されます。
 # Context: voice_settings_content

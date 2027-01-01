@@ -82,6 +82,7 @@ mod group_menu;
 mod guild_folders;
 mod highlight;
 pub mod icons;
+pub mod image_crop;
 mod inbox;
 mod invites;
 pub mod local_time;
@@ -400,6 +401,9 @@ pub struct MessagingUi {
 	pub username_display: model::UsernameDisplay,
 	/// Show desktop/mobile/web/VR device icons beside names.
 	pub show_device_indicator: bool,
+	pub screen_share_va: client_core::screen::VaScaling,
+	/// Remember observed AMD scaling separately from the manual overrides.
+	pub screen_share_amd_border_safe: bool,
 	/// Whether interface motion is off; the app resolves `System` and calls
 	/// [`design::set_reduced_motion`].
 	pub reduce_motion: model::ReduceMotion,
@@ -758,6 +762,7 @@ pub struct MessagingUi {
 	pub voice_processing: model::voice_settings::VoiceProcessing,
 	pub voice_microphone_quality: model::voice_settings::MicrophoneQuality,
 	pub voice_preview_requested: bool,
+	pub voice_call_preview_available: bool,
 	pub voice_preview_level: Option<f32>,
 	pub voice_preview_status: &'static str,
 	/// Device-local application shortcuts; the desktop host mirrors the global binding.
@@ -1206,6 +1211,21 @@ impl MessagingUi {
 	/// Pending profile picture selection: (generation, own user, editor revision).
 	pub fn take_profile_picture_request(&mut self) -> Option<(u64, Id, u64)> {
 		self.settings.editor.avatar_request.take()
+	}
+	/// Opens the framing dialog on the picture chosen for `request`.
+	pub fn frame_profile_picture(
+		&mut self,
+		ctx: &egui::Context,
+		request: (u64, Id, u64),
+		result: Result<Option<image_crop::CropSource>, &'static str>,
+	) {
+		if let Err(error) = self.settings.editor.frame_avatar(ctx, request, result) {
+			self.toasts.push(design::Level::Error, error);
+		}
+	}
+	/// The applied framing, for the desktop shell to encode away from the UI thread.
+	pub fn take_profile_crop_request(&mut self) -> Option<image_crop::CropRequest> {
+		self.settings.editor.crop_request.take()
 	}
 	pub fn accept_profile_picture(
 		&mut self,
@@ -6243,6 +6263,26 @@ impl MessagingUi {
 			.as_ref()
 			.and_then(|interface| interface.tree.size)
 	}
+	/// Open a channel or message link delivered by the OS or a launcher. The caller applies
+	/// the returned commands. A link that is not a Discord chat route is reported in the UI;
+	/// access errors use the same status as in-message links.
+	pub fn open_deep_link(&mut self, url: &str, state: &mut State) -> Vec<Command> {
+		let Some(link) = markdown::discord_chat_link(url) else {
+			self.toasts.push(
+				design::Level::Error,
+				crate::i18n::translate("deep-link-not-a-chat"),
+			);
+			return Vec::new();
+		};
+		match state.open_chat_link(link.guild, link.channel, link.message) {
+			Ok(Some(command)) => vec![command],
+			Ok(None) => Vec::new(),
+			Err(message) => {
+				state.status = message;
+				Vec::new()
+			}
+		}
+	}
 	/// Draws one frame of the signed-in client and returns the commands it produced for the
 	/// service layer.
 	pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
@@ -7829,7 +7869,7 @@ impl MessagingUi {
 		self.new_message
 			.show(&ctx, state, &mut self.avatars, &mut commands);
 		self.attachment_viewer(&ctx, state);
-		self.screen.show(&ctx, state);
+		self.screen.show(&ctx, state, self.screen_share_va);
 		if let Some(id) = self.timeline.channel_reference_load.take()
 			&& state.channel(id).is_none()
 			&& state.channel_reference_name(id).is_none()

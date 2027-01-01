@@ -144,6 +144,9 @@ friends-all = Все
 friends-pending = В ожидании
 friends-blocked-ignored = Заблокированные и игнорируемые
 friends-add = Добавить друга
+friends-active-now = Активны сейчас
+friends-no-activity = Сейчас у друзей нет активности.
+friends-activity-unavailable = Активность друзей сейчас недоступна.
 friends-search = Поиск
 friends-add-description = Вы можете добавлять друзей, используя их имя пользователя Discord.
 friends-username = Имя пользователя
@@ -385,6 +388,10 @@ attachments-viewer-copy-attachment-id = Копировать ID вложения
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Прокрутка — масштаб · Перетаскивание — сдвиг · Двойной щелчок — сброс
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Перетаскивайте изображение или двигайте его клавишами со стрелками. Масштаб меняется прокруткой или ползунком.
+# Context: avatar crop dialog
+avatar-crop-title = Изменить изображение
 # Context: show
 audio-show-loading-audio = Загрузка аудио…
 # Context: show
@@ -1823,6 +1830,11 @@ main-sign-in-header-welcome-back = С возвращением
 main-sign-in-header-welcome-to-serein = Добро пожаловать в Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Копировать сведения об ошибке
+main-sign-in-login-window-crashed = Веб-процесс WebKit аварийно завершился
+main-sign-in-login-window-memory-limit = Веб-процесс WebKit превысил лимит памяти
+main-sign-in-login-window-unexpected-end = Веб-процесс WebKit завершился неожиданно
+main-sign-in-login-window-closed = Окно входа было закрыто до завершения входа
+main-sign-in-login-window-timed-out = Время входа истекло до его завершения
 main-sign-in-preview-explore-the-offline-preview = Открыть офлайн-демо
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Примеры разговоров без подключения к Discord
@@ -1888,6 +1900,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = Копировать эмодзи
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = Канал недоступен или не поддерживается в этом сеансе
+deep-link-not-a-chat = Эта ссылка не является каналом или сообщением Discord.
 # Context: show_run
 markdown-show-run-load-channel = Загрузить канал
 # Context: show_run
@@ -4453,7 +4466,9 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Уровень входного сигнала
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Покиньте звонок, чтобы проверить микрофон локально.
+voice-microphone-preview-controls-in-call-unavailable = Для прослушивания необходим активный звонок и доступный, не отключённый микрофон.
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Воспроизведение звука микрофона через выбранные динамики.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Тест микрофона
 # Context: microphone_preview_controls
@@ -4612,6 +4627,20 @@ voice-voice-processing-controls-suppression-strength = Сила подавлен
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Камера
+# Context: voice_settings_content
+voice-screen-share-developer = Демонстрация экрана (для разработчиков)
+# Context: voice_settings_content
+voice-screen-share-amd = Безопасные края на AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Вкл. (автоматически)
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = Принудительное масштабирование за один проход на AMD
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = На AMD по умолчанию используется два прохода VA-API. Если зрители видят зелёные полосы, отключите эту настройку. Чтобы применить изменения, остановите трансляцию и запустите её снова.
+# Context: voice_settings_content
+voice-screen-share-border-safe = Принудительно включать безопасные края на других видеокартах
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Если на Intel или другой видеокарте видны зелёные полосы, эта настройка добавит второй проход VA-API и увеличит нагрузку на видеокарту. Чтобы применить изменения, остановите трансляцию и запустите её снова.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Сравните с кодом других участников. Код меняется вместе с группой шифрования звонка.
 # Context: voice_settings_content

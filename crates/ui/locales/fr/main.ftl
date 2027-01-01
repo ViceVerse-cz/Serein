@@ -140,6 +140,9 @@ friends-all = Tous
 friends-pending = En attente
 friends-blocked-ignored = Bloqué et ignoré
 friends-add = Ajouter un ami
+friends-active-now = Actifs maintenant
+friends-no-activity = Aucune activité de vos amis pour le moment.
+friends-activity-unavailable = L’activité de vos amis est momentanément indisponible.
 friends-search = Recherche
 friends-add-description = Vous pouvez ajouter des amis avec leur nom d'utilisateur Discord.
 friends-username = Nom d'utilisateur
@@ -380,6 +383,10 @@ attachments-viewer-copy-attachment-id = Copier l'ID de la pièce jointe
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Faites défiler pour zoomer · Faites glisser pour faire un panoramique · Double-cliquez pour réinitialiser
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Faites glisser la photo ou utilisez les touches fléchées pour la déplacer. Utilisez la molette ou le curseur pour zoomer.
+# Context: avatar crop dialog
+avatar-crop-title = Modifier la photo
 # Context: show
 audio-show-loading-audio = Chargement de l'audio…
 # Context: show
@@ -1793,6 +1800,11 @@ main-sign-in-header-welcome-back = Content de te revoir
 main-sign-in-header-welcome-to-serein = Bienvenue à Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Copier les détails de l’erreur
+main-sign-in-login-window-crashed = Le processus web WebKit s’est planté
+main-sign-in-login-window-memory-limit = Le processus web WebKit a dépassé sa limite de mémoire
+main-sign-in-login-window-unexpected-end = Le processus web WebKit s’est terminé de manière inattendue
+main-sign-in-login-window-closed = La fenêtre de connexion a été fermée avant la fin de la connexion
+main-sign-in-login-window-timed-out = La connexion a expiré avant d’être terminée
 main-sign-in-preview-explore-the-offline-preview = Explorez l'aperçu hors ligne
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Exemples de conversations. Pas de connexion Discord.
@@ -1870,6 +1882,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = Copier l'emoji
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = Chaîne indisponible ou non prise en charge dans cette session
+deep-link-not-a-chat = Ce lien n’est pas un canal ou un message Discord.
 # Context: show_run
 markdown-show-run-load-channel = Canal de chargement
 # Context: show_run
@@ -4428,7 +4441,9 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Niveau d'entrée
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Quittez l'appel pour tester votre microphone localement.
+voice-microphone-preview-controls-in-call-unavailable = Le retour micro nécessite un appel connecté et un microphone disponible non coupé.
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Écoute de votre microphone sur les haut-parleurs sélectionnés.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Test de micro
 # Context: microphone_preview_controls
@@ -4586,6 +4601,20 @@ voice-voice-processing-controls-suppression-strength = Force de suppression
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Caméra
+# Context: voice_settings_content
+voice-screen-share-developer = Partage d’écran (développeur)
+# Context: voice_settings_content
+voice-screen-share-amd = Bordures sûres sur AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Activé (automatique)
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = Forcer la mise à l’échelle en une passe sur AMD
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = Par défaut, AMD utilise deux passes VA-API. Si les spectateurs voient des bandes vertes, désactivez cette option. Arrêtez puis relancez le partage pour appliquer les modifications.
+# Context: voice_settings_content
+voice-screen-share-border-safe = Forcer les bordures sûres sur les autres GPU
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Si des bandes vertes apparaissent sur Intel ou un autre GPU, cette option ajoute une seconde passe VA-API et sollicite davantage le GPU. Arrêtez puis relancez le partage pour appliquer les modifications.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Comparez avec les autres participants. Ce code change avec le groupe d'appel crypté.
 # Context: voice_settings_content

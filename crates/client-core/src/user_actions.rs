@@ -792,6 +792,22 @@ impl State {
 			.map(|(user, _)| user)
 			.filter(|user| self.user_blocked(user.id) == Some(false))
 	}
+	/// Whether the activity view can report an empty result from settled relationship state.
+	pub fn friend_activity_relationships_known(&self) -> bool {
+		self.demo
+			|| (self.user_actions.known
+				&& self.restricted_users_known()
+				&& !matches!(
+					&self.user_actions.pending,
+					Some((Action::Block { user, .. } | Action::Ignore { user, .. }, _, _))
+						if self.user_actions.friends.contains_key(user)
+				))
+	}
+	/// Activity can reveal retained service data, so optimistic relationship changes do not grant it.
+	pub fn friend_for_activity(&self, user: Id) -> Option<&model::User> {
+		self.friend(user)
+			.filter(|_| self.service_author_excluded(user) == Some(false))
+	}
 	/// Rebuilds the friend map from a snapshot; `None` leaves friends unknown.
 	fn replace_friends(
 		&mut self,

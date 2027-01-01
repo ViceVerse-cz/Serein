@@ -121,6 +121,9 @@ impl Settings {
 			dm_call_heights: ui.dm_call_heights,
 			split_chat_widths: ui.split_chat_widths,
 			show_device_indicator: ui.show_device_indicator,
+			screen_share_border_safe: ui.screen_share_va.force_non_amd,
+			screen_share_amd_single_pass: ui.screen_share_va.amd_single_pass,
+			screen_share_amd_border_safe: ui.screen_share_amd_border_safe,
 			hide_blocked_messages: ui.hide_blocked_messages,
 			hide_ignored_messages: ui.hide_ignored_messages,
 			hide_chat_server_tags: ui.hide_chat_server_tags,
@@ -199,6 +202,9 @@ impl Settings {
 		ui.dm_call_heights = value.dm_call_heights;
 		ui.split_chat_widths = value.split_chat_widths;
 		ui.show_device_indicator = value.show_device_indicator;
+		ui.screen_share_va.force_non_amd = value.screen_share_border_safe;
+		ui.screen_share_va.amd_single_pass = value.screen_share_amd_single_pass;
+		ui.screen_share_amd_border_safe = value.screen_share_amd_border_safe;
 		ui.hide_blocked_messages = value.hide_blocked_messages;
 		ui.hide_ignored_messages = value.hide_ignored_messages;
 		ui.hide_chat_server_tags = value.hide_chat_server_tags;
@@ -828,6 +834,7 @@ mod tests {
 		settings.current.language = Some("cs".into());
 		settings.current.notification_options.current_channel = true;
 		settings.current.graphics_api = model::GraphicsApi::OpenGl;
+		settings.current.screen_share_amd_border_safe = true;
 		settings.loaded = true;
 		settings.apply(&mut ui);
 		ui.native_title_bar_required = true;
@@ -835,10 +842,21 @@ mod tests {
 		assert_eq!(ui.language, ui::i18n::Language::Czech);
 		assert!(ui.notification_options.current_channel);
 		assert_eq!(ui.graphics_api, model::GraphicsApi::OpenGl);
+		assert!(ui.screen_share_amd_border_safe);
+		assert!(!ui.screen_share_va.force_non_amd);
+		assert!(!ui.screen_share_va.amd_single_pass);
 		assert!(!ui.hide_title_bar);
 		assert!(!settings.current.hide_title_bar);
 		assert!(!settings.state.touched);
 		assert!(!settings.state.dirty);
+		ui.screen_share_va.amd_single_pass = true;
+		settings.observe(&ui);
+		assert!(settings.current.screen_share_amd_single_pass);
+		assert!(settings.current.screen_share_amd_border_safe);
+		assert!(!settings.current.screen_share_border_safe);
+		ui.screen_share_va = Default::default();
+		settings.apply(&mut ui);
+		assert!(ui.screen_share_va.amd_single_pass);
 		ui.graphics_api = model::GraphicsApi::Vulkan;
 		settings.observe(&ui);
 		assert_eq!(settings.current.graphics_api, model::GraphicsApi::Vulkan);

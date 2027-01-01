@@ -18,6 +18,17 @@ const SIGN_IN_WIDE: f32 = 684.0 + CARD_PADDING * 2.0;
 
 /// The sign-in banner compares raw status values and diagnostics copy them verbatim.
 /// Translate only known local labels, after filtering and deduplication.
+/// Fluent key for a login-window failure cause, shown in the sign-in banner.
+pub(crate) fn login_failure_detail_key(detail: platform::LoginFailureDetail) -> &'static str {
+	match detail {
+		platform::LoginFailureDetail::Crashed => "main-sign-in-login-window-crashed",
+		platform::LoginFailureDetail::MemoryLimit => "main-sign-in-login-window-memory-limit",
+		platform::LoginFailureDetail::UnexpectedEnd => "main-sign-in-login-window-unexpected-end",
+		platform::LoginFailureDetail::Closed => "main-sign-in-login-window-closed",
+		platform::LoginFailureDetail::TimedOut => "main-sign-in-login-window-timed-out",
+	}
+}
+
 fn sign_in_text(language: ui::i18n::Language, status: &str) -> String {
 	let key = match status {
 		"Reconnecting…" => "reconnecting",
@@ -137,6 +148,7 @@ impl Desktop {
 		self.state.auth = AuthState::Authenticating;
 		self.state.status = "Connecting to Discord…";
 		self.state.failure_detail = None;
+		self.state.failure_report = None;
 		let secret = Arc::new(secret);
 		self.pending_save = save.then(|| secret.clone());
 		self.pending_account_save = Some(secret.clone());
@@ -729,6 +741,7 @@ impl Desktop {
 			self.state.auth = AuthState::Unauthenticated;
 			self.state.status = "Disconnected";
 			self.state.failure_detail = None;
+			self.state.failure_report = None;
 		}
 		let waiting = self.state.auth == AuthState::Authenticating;
 		let idle = !waiting && !self.forgetting;
@@ -789,12 +802,17 @@ impl Desktop {
 		}
 		self.native.close();
 		self.credential_status = "";
+		// Clear before opening: a retry that fails inside `open` must not keep the last cause.
+		self.state.failure_detail = None;
+		self.state.failure_report = None;
 		let wake = ctx.clone();
 		match platform::LoginView::open(self.window.clone(), move || wake.request_repaint()) {
 			Ok(login) => {
 				self.login = Some(login);
 				self.state.auth = AuthState::Authenticating;
 				self.state.status = "Waiting for Discord login";
+				self.state.failure_detail = None;
+				self.state.failure_report = None;
 			}
 			Err(error) => {
 				self.state.auth = AuthState::Failed;
@@ -1090,9 +1108,13 @@ impl Desktop {
 	fn sign_in_failure_details(&mut self, ui: &mut egui::Ui, muted: egui::Color32) {
 		if let Some(detail) = &self.state.failure_detail {
 			ui.add(
-				egui::Label::new(egui::RichText::new(&**detail).size(12.0).color(muted))
-					.wrap()
-					.selectable(true),
+				egui::Label::new(
+					egui::RichText::new(ui::i18n::translate_if_key(detail))
+						.size(12.0)
+						.color(muted),
+				)
+				.wrap()
+				.selectable(true),
 			);
 		}
 		ui.add_space(4.0);
@@ -1113,9 +1135,10 @@ impl Desktop {
 				"### Sign-in failure\n- **Reason:** {}\n- **Cause:** {}\n{}",
 				self.state.status,
 				self.state
-					.failure_detail
+					.failure_report
 					.as_deref()
-					.unwrap_or("No decode detail recorded"),
+					.or(self.state.failure_detail.as_deref())
+					.unwrap_or("No failure detail recorded"),
 				self.messaging.diagnostic_info(ui.ctx())
 			);
 			ui.ctx().copy_text(report);

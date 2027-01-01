@@ -4506,8 +4506,8 @@ impl MessagingUi {
 			15.0,
 		));
 		ui.label(
-			RichText::new(crate::i18n::translate_if_key(if active {
-				"voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally"
+			RichText::new(crate::i18n::translate_if_key(if active && !self.voice_call_preview_available {
+				"voice-microphone-preview-controls-in-call-unavailable"
 			} else {
 				"voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-use-headphones-to-avoid"
 			}))
@@ -4516,28 +4516,31 @@ impl MessagingUi {
 		);
 		ui.horizontal(|ui| {
 			ui.spacing_mut().item_spacing.x = 12.0;
-			ui.add_enabled_ui(!active, |ui| {
-				if design::button(
-					ui,
-					&crate::i18n::translate_if_key(if self.voice_preview_requested {
-						"voice-microphone-preview-controls-stop-testing"
-					} else {
-						"voice-microphone-preview-controls-start-testing"
-					}),
-					if self.voice_preview_requested {
-						design::ButtonKind::Outline
-					} else {
-						design::ButtonKind::Primary
-					},
-				)
-				.clicked()
-				{
-					self.voice_preview_requested = !self.voice_preview_requested;
-					self.voice_preview_status = "";
-					self.voice_preview_level = None;
-					ui.ctx().request_repaint();
-				}
-			});
+			ui.add_enabled_ui(
+				!active || self.voice_call_preview_available || self.voice_preview_requested,
+				|ui| {
+					if design::button(
+						ui,
+						&crate::i18n::translate_if_key(if self.voice_preview_requested {
+							"voice-microphone-preview-controls-stop-testing"
+						} else {
+							"voice-microphone-preview-controls-start-testing"
+						}),
+						if self.voice_preview_requested {
+							design::ButtonKind::Outline
+						} else {
+							design::ButtonKind::Primary
+						},
+					)
+					.clicked()
+					{
+						self.voice_preview_requested = !self.voice_preview_requested;
+						self.voice_preview_status = "";
+						self.voice_preview_level = None;
+						ui.ctx().request_repaint();
+					}
+				},
+			);
 			if self.voice_preview_requested || active {
 				let db = self.voice_preview_level.unwrap_or(-100.0);
 				ui.label(
@@ -4642,6 +4645,29 @@ impl MessagingUi {
 			&crate::i18n::translate("voice-voice-settings-content-camera"),
 			|ui| self.camera_settings_content(ui, demo),
 		);
+		if cfg!(target_os = "linux") && !compact {
+			design::group(ui, "voice-screen-share-developer", |ui| {
+				if self.screen_share_amd_border_safe && !self.screen_share_va.amd_single_pass {
+					design::row(ui, "voice-screen-share-amd", None, |ui| {
+						ui.label(crate::i18n::translate("voice-screen-share-automatic"));
+					});
+					design::card_divider(ui);
+				}
+				design::switch(
+					ui,
+					"voice-screen-share-amd-single-pass",
+					Some("voice-screen-share-amd-single-pass-description"),
+					&mut self.screen_share_va.amd_single_pass,
+				);
+				design::card_divider(ui);
+				design::switch(
+					ui,
+					"voice-screen-share-border-safe",
+					Some("voice-screen-share-border-safe-description"),
+					&mut self.screen_share_va.force_non_amd,
+				);
+			});
+		}
 		if active && let Some(code) = &self.voice_privacy_code {
 			egui::CollapsingHeader::new(crate::i18n::translate(
 				"voice-voice-settings-content-voice-privacy-code",

@@ -375,7 +375,7 @@ impl Worker {
 			audio_generation: Arc::new(AtomicU64::new(0)),
 			done: Some(done),
 			#[cfg(target_os = "linux")]
-			status: Arc::new(Mutex::new("")),
+			status: Arc::default(),
 			preview_visible: Arc::new(AtomicBool::new(true)),
 			captured: Arc::new(AtomicBool::new(false)),
 			#[cfg(target_os = "windows")]
@@ -388,6 +388,7 @@ impl Worker {
 	pub fn start(
 		settings: Settings,
 		replacement_preview: bool,
+		#[cfg(target_os = "linux")] amd_border_safe: Arc<AtomicBool>,
 		wake: impl Fn() + Send + 'static,
 	) -> Result<(Self, Video), &'static str> {
 		if !settings.valid() || !supported() {
@@ -469,6 +470,7 @@ impl Worker {
 					worker_audio_generation.clone(),
 					worker_preview,
 					worker_status,
+					amd_border_safe,
 					worker_preview_visible,
 					worker_captured,
 					&wake,
@@ -1495,6 +1497,7 @@ mod tests {
 			fps: 30,
 			audio: true,
 			cursor: true,
+			va_scaling: Default::default(),
 			audio_filter: AudioFilter::System,
 		};
 		let mut next = Settings { fps: 60, ..current };
@@ -1624,6 +1627,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: true,
+			va_scaling: Default::default(),
 			audio: false,
 			audio_filter: Default::default(),
 		};

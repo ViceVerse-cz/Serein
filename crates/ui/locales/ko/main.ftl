@@ -140,6 +140,9 @@ friends-all = 전체
 friends-pending = 대기 중
 friends-blocked-ignored = 차단 및 무시
 friends-add = 친구 추가
+friends-active-now = 현재 활동
+friends-no-activity = 지금은 친구의 활동이 없어요.
+friends-activity-unavailable = 지금은 친구의 활동을 확인할 수 없어요.
 friends-search = 검색
 friends-add-description = Discord 사용자명으로 친구를 추가할 수 있습니다.
 friends-username = 사용자명
@@ -387,6 +390,10 @@ attachments-viewer-copy-attachment-id = 첨부 파일 ID 복사
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = 스크롤로 확대/축소 · 드래그로 이동 · 두 번 클릭해 초기화
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = 드래그하거나 화살표 키를 눌러 사진을 옮기세요. 스크롤하거나 슬라이더를 움직여 확대/축소하세요.
+# Context: avatar crop dialog
+avatar-crop-title = 사진 편집
 # Context: show
 audio-show-loading-audio = 오디오 불러오는 중…
 # Context: show
@@ -1760,6 +1767,11 @@ main-sign-in-header-welcome-back = 다시 만나서 반가워요
 main-sign-in-header-welcome-to-serein = Serein에 오신 것을 환영합니다
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = 실패 세부 정보 복사
+main-sign-in-login-window-crashed = WebKit 웹 프로세스가 충돌했습니다
+main-sign-in-login-window-memory-limit = WebKit 웹 프로세스가 메모리 한도를 초과했습니다
+main-sign-in-login-window-unexpected-end = WebKit 웹 프로세스가 예기치 않게 종료되었습니다
+main-sign-in-login-window-closed = 로그인이 완료되기 전에 로그인 창이 닫혔습니다
+main-sign-in-login-window-timed-out = 로그인이 완료되기 전에 시간 초과되었습니다
 main-sign-in-preview-explore-the-offline-preview = 오프라인 미리보기 둘러보기
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = 예시 대화, Discord에 연결하지 않음
@@ -1825,6 +1837,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = 이모지 복사
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = 이 세션에서 사용할 수 없거나 지원하지 않는 채널
+deep-link-not-a-chat = 이 링크는 Discord 채널 또는 메시지가 아닙니다.
 # Context: show_run
 markdown-show-run-load-channel = 채널 불러오기
 # Context: show_run
@@ -4360,7 +4373,9 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = 입력 레벨
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = 로컬에서 마이크를 테스트하려면 통화를 나가세요.
+voice-microphone-preview-controls-in-call-unavailable = 모니터링하려면 연결된 통화와 음소거되지 않은 사용 가능한 마이크가 필요합니다.
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = 선택한 스피커로 마이크 소리를 재생 중입니다.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = 마이크 테스트
 # Context: microphone_preview_controls
@@ -4519,6 +4534,20 @@ voice-voice-processing-controls-suppression-strength = 억제 강도
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = 카메라
+# Context: voice_settings_content
+voice-screen-share-developer = 화면 공유 (개발자)
+# Context: voice_settings_content
+voice-screen-share-amd = AMD 테두리 보호
+# Context: voice_settings_content
+voice-screen-share-automatic = 켜짐(자동)
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = AMD에서 단일 패스 크기 조정 강제 사용
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = AMD에서는 기본적으로 VA-API로 두 번 처리합니다. 시청자에게 녹색 띠가 보이면 이 옵션을 끄세요. 변경 사항을 적용하려면 화면 공유를 중지한 후 다시 시작하세요.
+# Context: voice_settings_content
+voice-screen-share-border-safe = 다른 GPU에서도 테두리 보호 강제 적용
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Intel 등 다른 GPU에서 녹색 띠가 보일 때 이 옵션을 켜면 VA-API로 두 번 처리하므로 GPU 부하가 늘어납니다. 변경 사항을 적용하려면 화면 공유를 중지한 후 다시 시작하세요.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = 다른 참여자와 비교하세요. 이 코드는 암호화된 통화 그룹에 따라 변경됩니다.
 # Context: voice_settings_content

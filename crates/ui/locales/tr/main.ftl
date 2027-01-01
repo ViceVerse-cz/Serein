@@ -140,6 +140,9 @@ friends-all = Tüm
 friends-pending = Askıda olması
 friends-blocked-ignored = Engellendi ve Yoksayıldı
 friends-add = Arkadaş Ekle
+friends-active-now = Şu An Aktif
+friends-no-activity = Şu anda arkadaş etkinliği yok.
+friends-activity-unavailable = Arkadaş etkinlikleri şu anda kullanılamıyor.
 friends-search = Aramak
 friends-add-description = Discord kullanıcı adlarıyla arkadaş ekleyebilirsiniz.
 friends-username = Kullanıcı adı
@@ -381,6 +384,10 @@ attachments-viewer-copy-attachment-id = Ek Kimliğini Kopyala
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Yakınlaştırmak için kaydırın · Kaydırmak için sürükleyin · Sıfırlamak için çift tıklayın
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Resmi taşımak için sürükleyin veya ok tuşlarını kullanın. Yakınlaştırmak için fare tekerleğini veya kaydırıcıyı kullanın.
+# Context: avatar crop dialog
+avatar-crop-title = Resmi düzenle
 # Context: show
 audio-show-loading-audio = Ses yükleniyor…
 # Context: show
@@ -1790,6 +1797,11 @@ main-sign-in-header-welcome-back = tekrar hoşgeldiniz
 main-sign-in-header-welcome-to-serein = Serein'e hoş geldiniz
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Hata ayrıntılarını kopyala
+main-sign-in-login-window-crashed = WebKit web süreci çöktü
+main-sign-in-login-window-memory-limit = WebKit web süreci bellek sınırını aştı
+main-sign-in-login-window-unexpected-end = WebKit web süreci beklenmedik şekilde sonlandı
+main-sign-in-login-window-closed = Oturum açma tamamlanmadan oturum açma penceresi kapatıldı
+main-sign-in-login-window-timed-out = Oturum açma zaman aşımına uğradı
 main-sign-in-preview-explore-the-offline-preview = Çevrimdışı önizlemeyi keşfedin
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Örnek konuşmalar. Discord bağlantısı yok.
@@ -1855,6 +1867,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = Emojiyi kopyala
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = Kanal bu oturumda kullanılamıyor veya desteklenmiyor
+deep-link-not-a-chat = Bu bağlantı bir Discord kanalı veya mesajı değil.
 # Context: show_run
 markdown-show-run-load-channel = Kanalı yükle
 # Context: show_run
@@ -4406,7 +4419,9 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Giriş seviyesi
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Mikrofonunuzu yerel olarak test etmek için aramadan çıkın.
+voice-microphone-preview-controls-in-call-unavailable = Dinleme için bağlı bir arama ve kullanılabilir, sesi kapatılmamış bir mikrofon gerekir.
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Mikrofonunuz seçili hoparlörlerden çalınıyor.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Mikrofon testi
 # Context: microphone_preview_controls
@@ -4564,6 +4579,20 @@ voice-voice-processing-controls-suppression-strength = Bastırma gücü
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Kamera
+# Context: voice_settings_content
+voice-screen-share-developer = Ekran paylaşımı (geliştirici)
+# Context: voice_settings_content
+voice-screen-share-amd = AMD’de güvenli kenarlar
+# Context: voice_settings_content
+voice-screen-share-automatic = Açık (otomatik)
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = AMD’de tek geçişli ölçeklemeyi zorla
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = AMD’de varsayılan olarak iki VA-API geçişi kullanılır. İzleyiciler yeşil şeritler görürse bu seçeneği kapatın. Değişiklikleri uygulamak için paylaşımı durdurup yeniden başlatın.
+# Context: voice_settings_content
+voice-screen-share-border-safe = Diğer GPU’larda güvenli kenarları zorla
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Intel veya başka bir GPU’da yeşil şeritler görüyorsanız bu seçenek ikinci bir VA-API geçişi ekler ve GPU yükünü artırır. Değişiklikleri uygulamak için paylaşımı durdurup yeniden başlatın.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Diğer katılımcılarla karşılaştırın. Bu kod şifreli çağrı grubuna göre değişir.
 # Context: voice_settings_content

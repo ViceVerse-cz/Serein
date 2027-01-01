@@ -193,6 +193,13 @@ impl AudioFilter {
 	}
 }
 
+/// Independent preferences because the active VA device can change between shares.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VaScaling {
+	pub amd_single_pass: bool,
+	pub force_non_amd: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
 	pub source: SourceId,
@@ -200,6 +207,7 @@ pub struct Settings {
 	pub height: u32,
 	pub fps: u32,
 	pub cursor: bool,
+	pub va_scaling: VaScaling,
 	/// Share system audio with the screen; call microphone settings are independent.
 	pub audio: bool,
 	pub audio_filter: AudioFilter,

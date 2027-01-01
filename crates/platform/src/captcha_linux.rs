@@ -63,13 +63,13 @@ impl CaptchaView {
 		proxy: Option<&Proxy>,
 		wake: impl Fn() + Send + Sync + 'static,
 	) -> Result<Self, &'static str> {
+		crate::ensure_gtk_application_id();
 		crate::webkit_linux::load().map_err(|error| {
 			eprintln!("Linux verification: WebKitGTK 6.0 is unavailable: {error}");
 			client_core::auth::WEBKIT_MISSING
 		})?;
 		gtk4::init().map_err(|_| "Linux verification window unavailable.")?;
 		crate::ensure_webkit_locale()?;
-		crate::ensure_gtk_application_id();
 		let (capability, captcha_script, html) = page(challenge, dark)?;
 		let script = include_str!("captcha-linux-bridge.js")
 			.replace("__SEREIN_CAPTCHA_CAPABILITY__", &capability)

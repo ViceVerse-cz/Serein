@@ -1,5 +1,9 @@
 //! Bounded, session-only drafts for the account's global and per-server profiles.
-use crate::{avatars::Avatars, design, icons};
+use crate::{
+	avatars::Avatars,
+	design, icons,
+	image_crop::{CropAction, CropDialog, CropRequest, CropSource},
+};
 use client_core::{Command, State};
 use model::{GuildProfile, Id, ProfileEdit, ServerProfileEdit, UserProfile};
 
@@ -191,6 +195,10 @@ pub(super) struct Editor {
 	preview_link: Option<String>,
 	/// Set when the picture button is pressed; the desktop shell opens the native picker.
 	pub avatar_request: Option<(u64, Id, u64)>,
+	/// The chosen picture while it is being framed; the draft changes once it is encoded.
+	crop: Option<CropDialog>,
+	/// Set when the framing is applied; the desktop shell encodes it.
+	pub crop_request: Option<CropRequest>,
 	revision: u64,
 	choosing: bool,
 	picking_scope: Scope,
@@ -208,6 +216,8 @@ impl Editor {
 			self.revision = self.revision.wrapping_add(1);
 			self.choosing = false;
 			self.avatar_request = None;
+			self.crop = None;
+			self.crop_request = None;
 			self.picking_guild = None;
 		}
 	}
@@ -256,23 +266,47 @@ impl Editor {
 		self.pending_guild_switch = None;
 	}
 
+	fn awaits(&self, request: (u64, Id, u64)) -> bool {
+		self.choosing
+			&& request
+				== (
+					self.generation.unwrap_or_default(),
+					request.1,
+					self.revision,
+				)
+	}
+
 	/// Result of the native picker. Errors are returned so the caller can toast them.
+	pub fn frame_avatar(
+		&mut self,
+		ctx: &egui::Context,
+		request: (u64, Id, u64),
+		result: Result<Option<CropSource>, &'static str>,
+	) -> Result<(), &'static str> {
+		match result {
+			Ok(Some(source)) => {
+				if self.awaits(request) {
+					self.crop = Some(CropDialog::new(ctx, request, source));
+				}
+				Ok(())
+			}
+			Ok(None) => self.accept_avatar(ctx, request, Ok(None)),
+			Err(error) => self.accept_avatar(ctx, request, Err(error)),
+		}
+	}
+
+	/// The framed and encoded picture, or the reason there is none.
 	pub fn accept_avatar(
 		&mut self,
 		ctx: &egui::Context,
 		request: (u64, Id, u64),
 		result: Result<Option<(String, egui::ColorImage)>, &'static str>,
 	) -> Result<(), &'static str> {
-		if !self.choosing
-			|| request
-				!= (
-					self.generation.unwrap_or_default(),
-					request.1,
-					self.revision,
-				) {
+		if !self.awaits(request) {
 			return Ok(());
 		}
 		self.choosing = false;
+		self.crop = None;
 		match result {
 			Ok(Some((uri, image))) => {
 				if !model::valid_avatar_uri(&uri)
@@ -355,6 +389,11 @@ impl Editor {
 		match self.scope {
 			Scope::Global => self.show_global(ui, state, avatars, commands),
 			Scope::Server => self.show_server(ui, state, avatars, commands),
+		}
+		match self.crop.as_mut().and_then(|crop| crop.show(ui.ctx())) {
+			Some(CropAction::Apply(request)) => self.crop_request = Some(request),
+			Some(CropAction::Cancel) => self.cancel_pending_pick(),
+			None => {}
 		}
 	}
 

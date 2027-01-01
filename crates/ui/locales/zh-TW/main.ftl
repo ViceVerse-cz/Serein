@@ -140,6 +140,9 @@ friends-all = 全部
 friends-pending = 待處理
 friends-blocked-ignored = 封鎖及忽略
 friends-add = 新增朋友
+friends-active-now = 目前動態
+friends-no-activity = 好友目前沒有動態。
+friends-activity-unavailable = 暫時無法查看好友動態。
 friends-search = 搜尋
 friends-add-description = 可用對方的 Discord 使用者名稱新增朋友。
 friends-username = 使用者名稱
@@ -381,6 +384,10 @@ attachments-viewer-copy-attachment-id = 複製附件 ID
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = 滾輪縮放 · 拖曳平移 · 雙擊重設
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = 拖曳圖片或使用方向鍵移動。捲動滾輪或拖曳滑桿進行縮放。
+# Context: avatar crop dialog
+avatar-crop-title = 編輯圖片
 # Context: show
 audio-show-loading-audio = 正在載入音訊…
 # Context: show
@@ -1796,6 +1803,11 @@ main-sign-in-header-welcome-back = 歡迎回來
 main-sign-in-header-welcome-to-serein = 歡迎使用 Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = 複製失敗詳細資料
+main-sign-in-login-window-crashed = WebKit 網頁程序已崩潰
+main-sign-in-login-window-memory-limit = WebKit 網頁程序超過記憶體上限
+main-sign-in-login-window-unexpected-end = WebKit 網頁程序意外結束
+main-sign-in-login-window-closed = 登入視窗在登入完成前已關閉
+main-sign-in-login-window-timed-out = 登入在完成前已逾時
 main-sign-in-preview-explore-the-offline-preview = 探索離線預覽
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = 範例對話。未連線至 Discord。
@@ -1861,6 +1873,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = 複製表情符號
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = 這個頻道在目前的工作階段無法使用或不支援
+deep-link-not-a-chat = 此連結不是 Discord 頻道或訊息。
 # Context: show_run
 markdown-show-run-load-channel = 載入頻道
 # Context: show_run
@@ -4432,7 +4445,9 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = 輸入音量
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = 請先離開通話，才能在本機測試麥克風。
+voice-microphone-preview-controls-in-call-unavailable = 監聽需要已連線的通話與未靜音的可用麥克風。
+# Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = 正在透過選取的喇叭播放麥克風聲音。
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = 麥克風測試
 # Context: microphone_preview_controls
@@ -4590,6 +4605,20 @@ voice-voice-processing-controls-suppression-strength = 抑制強度
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = 攝影機
+# Context: voice_settings_content
+voice-screen-share-developer = 螢幕分享（開發者）
+# Context: voice_settings_content
+voice-screen-share-amd = AMD 邊緣安全縮放
+# Context: voice_settings_content
+voice-screen-share-automatic = 已開啟（自動）
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = 在 AMD 顯示卡上強制使用單次縮放處理
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = AMD 顯示卡預設會進行兩次 VA-API 處理。如果觀眾看到綠邊，請關閉此選項。請停止並重新開始螢幕分享以套用變更。
+# Context: voice_settings_content
+voice-screen-share-border-safe = 在其他 GPU 上強制啟用邊緣安全縮放
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = 如果 Intel 或其他顯示卡出現綠邊，啟用此選項會增加一次 VA-API 處理，提高 GPU 負載。請停止並重新開始螢幕分享以套用變更。
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = 請與其他參加者比對。這個碼會隨加密通話群組改變。
 # Context: voice_settings_content
