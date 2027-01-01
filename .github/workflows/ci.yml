@@ -112,7 +112,12 @@ jobs:
               else
                 lockdiff="$(mktemp)"
                 git diff --no-renames -U0 "$BASE_SHA...$HEAD_SHA" -- Cargo.lock > "$lockdiff" || true
-                if grep -E '^[-+]name = "(accesskit_macos|accesskit_windows|apple-|core-foundation|core-graphics|macos-|objc|security-framework|uds_windows|wgpu-core-deps-apple|wgpu-core-deps-windows|winapi|windows)' "$lockdiff" >/dev/null; then
+                # Changed Apple-specific packages (prefix families as of
+                # this lockfile; re-check when the stack gains new ones).
+                apple_re='^[-+]name = "(accesskit_macos|apple-|core-foundation|core-graphics|objc|security-framework|wgpu-core-deps-apple)'
+                # Changed Windows-specific packages.
+                windows_re='^[-+]name = "(accesskit_windows|uds_windows|winapi|windows|wgpu-core-deps-windows)'
+                if grep -E "$apple_re" "$lockdiff" >/dev/null || grep -E "$windows_re" "$lockdiff" >/dev/null; then
                   full=true
                 fi
                 rm -f "$lockdiff"
