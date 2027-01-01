@@ -3,7 +3,7 @@
 language-system = Hệ thống
 language-group = Ngôn ngữ
 language-label = Ngôn ngữ hiển thị
-language-description = Chọn ngôn ngữ của Serein. Nội dung Discord không được dịch.
+language-description = Chọn ngôn ngữ của Serein. Nội dung Discord chỉ được dịch khi bạn yêu cầu.
 section-app = Cài đặt ứng dụng
 section-customization = Tùy chỉnh
 page-account = Tài khoản của tôi
@@ -4168,7 +4168,7 @@ timeline-message-actions-mark-unread = Đánh dấu là chưa đọc
 timeline-message-actions-pin-message = Ghim tin nhắn
 # Context: message_actions
 timeline-message-actions-reply = Trả lời
-timeline-message-actions-translate = Dịch (mở trình duyệt)
+timeline-message-actions-translate = Dịch
 # Context: message_actions
 timeline-message-actions-unpin-message = Bỏ ghim tin nhắn
 # Context: message_actions
@@ -5332,7 +5332,7 @@ badges-hide-levels = Ẩn cấp độ
 # Context: badges
 badges-manage = Quản lý huy hiệu của bạn
 page-language-time = Ngôn ngữ & Thời gian
-description-language-time = Ngôn ngữ hiển thị và cách hiển thị thời gian.
+description-language-time = Ngôn ngữ hiển thị, mô hình dịch ngoại tuyến và cách hiển thị thời gian.
 page-quick = Cài đặt nhanh
 description-quick = Những cài đặt hay thay đổi nhất, ở cùng một chỗ.
 page-accessibility = Trợ năng
@@ -7229,3 +7229,37 @@ inbox-mentions = Lượt nhắc đến
 inbox-mention-count = { $count } lượt nhắc đến
 inbox-unreads = Chưa đọc
 inbox-mark-visible-read = Đánh dấu mục hiển thị là đã đọc
+
+translation-settings = Dịch
+translation-settings-description = Dịch tin nhắn Discord trên thiết bị này bằng mô hình dịch của Firefox. Tin nhắn không bao giờ được gửi đến dịch vụ dịch.
+translation-target-label = Dịch tin nhắn sang
+translation-target-description = Ngôn ngữ đích dùng khi bạn nhấn Dịch trên một tin nhắn.
+translation-follow-display = Giống ngôn ngữ hiển thị ({ $language })
+translation-download-languages = Ngôn ngữ đã tải xuống
+translation-download-description = Tải xuống một ngôn ngữ để dịch ngoại tuyến nhanh hơn. Mỗi ngôn ngữ gồm cả hai chiều khi có sẵn.
+translation-download-select = Chọn một ngôn ngữ
+translation-download-option = { $language } ({ $size })
+translation-download-empty = Chưa tải xuống ngôn ngữ nào. Chọn một ngôn ngữ ở trên để tải mô hình của nó.
+translation-download-progress = Đang tải { $received } trong { $total }
+translation-download-progress-starting = Đang chuẩn bị tải xuống…
+translation-download-failed = Không thể tải xuống { $language }.
+translation-download-delete-confirm = Xóa { $language } ({ $size })?
+translation-languages-loading = Đang tải các ngôn ngữ khả dụng…
+translation-languages-error = Không thể tải danh sách ngôn ngữ dịch. Kiểm tra kết nối và thử lại.
+translation-storage-usage = Mô hình dùng { $size } trên thiết bị này.
+translation-settings-models-note = Mô hình được tải từ danh mục Firefox Translations đã phát hành của Mozilla và được xác minh trước khi dùng.
+timeline-translation-translated-from = Được dịch từ { $language }
+timeline-translation-translating = Đang dịch…
+timeline-translation-show-original = Hiện bản gốc
+timeline-translation-show-translation = Hiện bản dịch
+timeline-translation-truncated = Chỉ phần đầu của tin nhắn được dịch.
+timeline-translation-missing = Tải mô hình { $language } ({ $size }) để dịch tin nhắn này.
+timeline-translation-missing-generic = Mô hình dịch cho tin nhắn này chưa được tải xuống.
+timeline-translation-open-settings = Mở cài đặt dịch
+timeline-translation-same-language = Tin nhắn này đã ở { $language }.
+timeline-translation-failed-unsupported = Ngôn ngữ của tin nhắn này không được hỗ trợ để dịch ngoại tuyến.
+timeline-translation-failed-no-route = Không có mô hình ngoại tuyến nào kết nối các ngôn ngữ này.
+timeline-translation-failed-catalog = Danh sách ngôn ngữ dịch không khả dụng.
+timeline-translation-failed-model = Mô hình dịch không khả dụng.
+timeline-translation-failed-engine = Bộ máy dịch ngoại tuyến không thể dịch tin nhắn này.
+timeline-translation-failed-busy = Có quá nhiều bản dịch đang xếp hàng. Hãy thử lại sau giây lát.

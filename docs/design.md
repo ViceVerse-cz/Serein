@@ -151,9 +151,17 @@ only while such a palette is active.
   reactions → Translate → Add Reaction → Edit → Reply → More. Shift hides quick reactions and More
   and exposes Copy ID/Link, Mark Unread, Pin, Reply, Translate, Add Reaction, Edit, Forward, then a
   red Delete. Right-click and Shift+F10 retain the full menu in either mode. Copy Text stays in
-  that menu. Translate hands at most 2 KiB of the selected text to the ordinary external-link
-  confirmation flow for Google Translate in the user's browser; Serein does not make a translation
-  request itself. A bookmark is not shown because Serein has no bookmark store/service path.
+  that menu. Translate requests an offline translation of that message from the installed
+  Firefox Translations model; the translated body replaces the original with a "Translated from"
+  footer and a Show original/Show translation toggle. A missing model shows a download action
+  (or a link to Settings › Language & Time › Translation when the catalog is unavailable), never a
+  browser handoff. Message text stays on the device; results are session-only. A bookmark is not
+  shown because Serein has no bookmark store/service path.
+- Settings › Language & Time › Translation mirrors Firefox's language manager: it chooses the
+  target language (default: display language), lists each downloadable language with its full
+  download size, shows download progress and failed/retry rows, and confirms deletion before
+  removing a language's models. Downloads use Mozilla's released desktop catalog with hashes
+  verified before files enter the bounded local model store.
 - GIF, sticker and emoji picker: pill tabs, one search field and a footer naming what the pointer is
   on. Stickers sit four to a row under collapsible server sections, with a rail that jumps to each;
   people who can manage a server's stickers get an Add Sticker tile.

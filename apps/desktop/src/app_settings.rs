@@ -104,6 +104,7 @@ impl Settings {
 			window_geometry: self.current.window_geometry,
 			save_folder: self.current.save_folder.clone(),
 			language: ui.language.preference().map(str::to_owned),
+			translation_target: ui.translation_target.clone(),
 			notifications_enabled: ui.notifications_enabled,
 			auto_update: ui.updates.auto_update,
 			update_nightly: ui.updates.nightly,
@@ -185,6 +186,7 @@ impl Settings {
 		let value = &self.current;
 		ui.language = ui::i18n::Language::from_preference(value.language.as_deref());
 		ui::i18n::set_current(ui.language);
+		ui.translation_target = value.translation_target.clone();
 		ui.notifications_enabled = value.notifications_enabled;
 		ui.updates.auto_update = value.auto_update;
 		ui.updates.nightly = value.update_nightly;

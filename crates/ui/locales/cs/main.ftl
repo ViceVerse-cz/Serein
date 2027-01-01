@@ -3,7 +3,7 @@
 language-system = Systém
 language-group = Jazyk
 language-label = Jazyk zobrazení
-language-description = Zvolte jazyk aplikace Serein. Obsah Discordu se nepřekládá.
+language-description = Zvolte jazyk aplikace Serein. Obsah Discordu se překládá jen tehdy, když o to požádáte.
 section-app = Nastavení aplikace
 section-customization = Přizpůsobení
 page-account = Můj účet
@@ -4131,7 +4131,7 @@ timeline-message-actions-mark-unread = Označit jako nepřečtené
 timeline-message-actions-pin-message = Připnout zprávu
 # Context: message_actions
 timeline-message-actions-reply = Odpovědět
-timeline-message-actions-translate = Přeložit (otevře prohlížeč)
+timeline-message-actions-translate = Přeložit
 # Context: message_actions
 timeline-message-actions-unpin-message = Odepnout zprávu
 # Context: message_actions
@@ -5299,7 +5299,7 @@ badges-hide-levels = Skrýt úrovně
 # Context: badges
 badges-manage = Spravovat odznaky
 page-language-time = Jazyk a čas
-description-language-time = Jazyk rozhraní a zobrazení času.
+description-language-time = Jazyk rozhraní, offline modely překladu a zobrazení času.
 page-quick = Rychlé nastavení
 description-quick = Nejčastěji měněná nastavení na jednom místě.
 page-accessibility = Přístupnost
@@ -7317,3 +7317,37 @@ inbox-mention-count =
     }
 inbox-unreads = Nepřečtené
 inbox-mark-visible-read = Označit viditelné jako přečtené
+
+translation-settings = Překlad
+translation-settings-description = Překládejte zprávy z Discordu v tomto zařízení pomocí překladových modelů Firefoxu. Zprávy se nikdy neodesílají překladatelské službě.
+translation-target-label = Překládat zprávy do
+translation-target-description = Cílový jazyk použitý po kliknutí na Přeložit u zprávy.
+translation-follow-display = Stejně jako jazyk rozhraní ({ $language })
+translation-download-languages = Stažené jazyky
+translation-download-description = Stáhněte jazyk pro rychlejší offline překlady. Každý jazyk zahrnuje oba směry, pokud jsou k dispozici.
+translation-download-select = Vyberte jazyk
+translation-download-option = { $language } ({ $size })
+translation-download-empty = Zatím není stažen žádný jazyk. Vyberte jazyk výše a stáhněte jeho model.
+translation-download-progress = Stahování: { $received } z { $total }
+translation-download-progress-starting = Příprava stahování…
+translation-download-failed = Nepodařilo se stáhnout { $language }.
+translation-download-delete-confirm = Smazat { $language } ({ $size })?
+translation-languages-loading = Načítání dostupných jazyků…
+translation-languages-error = Nepodařilo se načíst seznam jazyků překladu. Zkontrolujte připojení a zkuste to znovu.
+translation-storage-usage = Modely v tomto zařízení zabírají { $size }.
+translation-settings-models-note = Modely se stahují z vydaného katalogu Firefox Translations od Mozilly a před použitím se ověří.
+timeline-translation-translated-from = Přeloženo z jazyka { $language }
+timeline-translation-translating = Překládání…
+timeline-translation-show-original = Zobrazit originál
+timeline-translation-show-translation = Zobrazit překlad
+timeline-translation-truncated = Přeložen byl pouze začátek zprávy.
+timeline-translation-missing = Stáhněte model { $language } ({ $size }) pro překlad této zprávy.
+timeline-translation-missing-generic = Model překladu pro tuto zprávu není stažen.
+timeline-translation-open-settings = Otevřít nastavení překladu
+timeline-translation-same-language = Tato zpráva je už v jazyce { $language }.
+timeline-translation-failed-unsupported = Jazyk této zprávy není podporován pro offline překlad.
+timeline-translation-failed-no-route = Tyto jazyky nespojuje žádný offline model.
+timeline-translation-failed-catalog = Seznam jazyků překladu není dostupný.
+timeline-translation-failed-model = Model překladu není dostupný.
+timeline-translation-failed-engine = Offline překladový modul nedokázal tuto zprávu přeložit.
+timeline-translation-failed-busy = Ve frontě je příliš mnoho překladů. Zkuste to za chvíli znovu.

@@ -3,7 +3,7 @@
 language-system = 시스템 설정
 language-group = 언어
 language-label = 표시 언어
-language-description = Serein의 언어를 선택하세요. Discord 콘텐츠는 번역하지 않습니다.
+language-description = Serein의 언어를 선택하세요. Discord 콘텐츠는 요청할 때만 번역됩니다.
 section-app = 앱 설정
 section-customization = 사용자 지정
 page-account = 내 계정
@@ -4061,7 +4061,7 @@ timeline-message-actions-mark-unread = 읽지 않음으로 표시
 timeline-message-actions-pin-message = 메시지 고정
 # Context: message_actions
 timeline-message-actions-reply = 답장
-timeline-message-actions-translate = 번역(브라우저에서 열기)
+timeline-message-actions-translate = 번역
 # Context: message_actions
 timeline-message-actions-unpin-message = 메시지 고정 해제
 # Context: message_actions
@@ -5206,7 +5206,7 @@ badges-hide-levels = 레벨 숨기기
 # Context: badges
 badges-manage = 배지 관리
 page-language-time = 언어 및 시간
-description-language-time = 표시 언어와 시간 표시 방식입니다.
+description-language-time = 표시 언어, 오프라인 번역 모델 및 시간 표시 방식입니다.
 page-quick = 빠른 설정
 description-quick = 가장 자주 바꾸는 설정을 한곳에 모았습니다.
 page-accessibility = 접근성
@@ -7193,3 +7193,37 @@ inbox-mentions = 멘션
 inbox-mention-count = 멘션 { $count }개
 inbox-unreads = 읽지 않음
 inbox-mark-visible-read = 보이는 항목을 읽음으로 표시
+
+translation-settings = 번역
+translation-settings-description = Firefox 번역 모델을 사용해 이 기기에서 Discord 메시지를 번역합니다. 메시지는 번역 서비스로 전송되지 않습니다.
+translation-target-label = 메시지 번역 대상 언어
+translation-target-description = 메시지에서 번역을 클릭할 때 사용할 대상 언어입니다.
+translation-follow-display = 표시 언어와 동일 ({ $language })
+translation-download-languages = 다운로드한 언어
+translation-download-description = 언어를 다운로드하면 오프라인 번역이 더 빨라집니다. 각 언어에는 가능한 경우 양방향 모델이 포함됩니다.
+translation-download-select = 언어 선택
+translation-download-option = { $language } ({ $size })
+translation-download-empty = 다운로드한 언어가 아직 없습니다. 위에서 언어를 선택해 모델을 다운로드하세요.
+translation-download-progress = { $total } 중 { $received } 다운로드 중
+translation-download-progress-starting = 다운로드 준비 중…
+translation-download-failed = { $language }을(를) 다운로드하지 못했습니다.
+translation-download-delete-confirm = { $language } ({ $size })을(를) 삭제할까요?
+translation-languages-loading = 사용 가능한 언어 불러오는 중…
+translation-languages-error = 번역 언어 목록을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.
+translation-storage-usage = 모델이 이 기기에서 { $size }을(를) 사용합니다.
+translation-settings-models-note = 모델은 Mozilla의 Firefox Translations 공개 카탈로그에서 다운로드하며 사용 전에 검증합니다.
+timeline-translation-translated-from = { $language }에서 번역됨
+timeline-translation-translating = 번역 중…
+timeline-translation-show-original = 원문 보기
+timeline-translation-show-translation = 번역 보기
+timeline-translation-truncated = 메시지의 시작 부분만 번역되었습니다.
+timeline-translation-missing = 이 메시지를 번역하려면 { $language } 모델({ $size })을(를) 다운로드하세요.
+timeline-translation-missing-generic = 이 메시지의 번역 모델이 다운로드되지 않았습니다.
+timeline-translation-open-settings = 번역 설정 열기
+timeline-translation-same-language = 이 메시지는 이미 { $language }입니다.
+timeline-translation-failed-unsupported = 이 메시지의 언어는 오프라인 번역을 지원하지 않습니다.
+timeline-translation-failed-no-route = 이 언어들을 연결하는 오프라인 모델이 없습니다.
+timeline-translation-failed-catalog = 번역 언어 목록을 사용할 수 없습니다.
+timeline-translation-failed-model = 번역 모델을 사용할 수 없습니다.
+timeline-translation-failed-engine = 오프라인 번역 엔진이 이 메시지를 번역하지 못했습니다.
+timeline-translation-failed-busy = 대기 중인 번역이 너무 많습니다. 잠시 후 다시 시도하세요.

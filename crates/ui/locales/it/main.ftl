@@ -3,7 +3,7 @@
 language-system = Sistema
 language-group = Lingua
 language-label = Lingua di visualizzazione
-language-description = Scegli la lingua di Serein. Il contenuto di Discord non viene mai tradotto.
+language-description = Scegli la lingua di Serein. Il contenuto di Discord viene tradotto solo quando lo richiedi.
 section-app = Impostazioni dell'app
 section-customization = Personalizzazione
 page-account = Il mio conto
@@ -4109,7 +4109,7 @@ timeline-message-actions-mark-unread = Segna come non letto
 timeline-message-actions-pin-message = Appunta il messaggio
 # Context: message_actions
 timeline-message-actions-reply = Rispondere
-timeline-message-actions-translate = Traduci (apre il browser)
+timeline-message-actions-translate = Traduci
 # Context: message_actions
 timeline-message-actions-unpin-message = Sblocca il messaggio
 # Context: message_actions
@@ -5283,7 +5283,7 @@ badges-hide-levels = Nascondi livelli
 # Context: badges
 badges-manage = Gestisci i badge
 page-language-time = Lingua e ora
-description-language-time = Lingua dell'interfaccia e formato dell'ora.
+description-language-time = Lingua dell’interfaccia, modelli di traduzione offline e formato dell’ora.
 page-quick = Impostazioni rapide
 description-quick = Le impostazioni modificate più spesso, in un unico posto.
 page-accessibility = Accessibilità
@@ -7261,3 +7261,37 @@ inbox-mention-count =
     }
 inbox-unreads = Non letti
 inbox-mark-visible-read = Segna i visibili come letti
+
+translation-settings = Traduzione
+translation-settings-description = Traduci i messaggi di Discord su questo dispositivo con i modelli di traduzione di Firefox. I messaggi non vengono mai inviati a un servizio di traduzione.
+translation-target-label = Traduci i messaggi in
+translation-target-description = Lingua di destinazione usata quando fai clic su Traduci su un messaggio.
+translation-follow-display = Come la lingua dell’interfaccia ({ $language })
+translation-download-languages = Lingue scaricate
+translation-download-description = Scarica una lingua per traduzioni offline più rapide. Ogni lingua include entrambe le direzioni quando disponibili.
+translation-download-select = Scegli una lingua
+translation-download-option = { $language } ({ $size })
+translation-download-empty = Nessuna lingua scaricata. Scegli una lingua qui sopra per scaricarne il modello.
+translation-download-progress = Download di { $received } su { $total }
+translation-download-progress-starting = Preparazione del download…
+translation-download-failed = Impossibile scaricare { $language }.
+translation-download-delete-confirm = Eliminare { $language } ({ $size })?
+translation-languages-loading = Caricamento delle lingue disponibili…
+translation-languages-error = Impossibile caricare l’elenco delle lingue di traduzione. Controlla la connessione e riprova.
+translation-storage-usage = I modelli occupano { $size } su questo dispositivo.
+translation-settings-models-note = I modelli vengono scaricati dal catalogo pubblicato di Firefox Translations di Mozilla e verificati prima dell’uso.
+timeline-translation-translated-from = Tradotto da { $language }
+timeline-translation-translating = Traduzione…
+timeline-translation-show-original = Mostra originale
+timeline-translation-show-translation = Mostra traduzione
+timeline-translation-truncated = È stato tradotto solo l’inizio del messaggio.
+timeline-translation-missing = Scarica il modello { $language } ({ $size }) per tradurre questo messaggio.
+timeline-translation-missing-generic = Il modello di traduzione per questo messaggio non è scaricato.
+timeline-translation-open-settings = Apri le impostazioni di traduzione
+timeline-translation-same-language = Questo messaggio è già in { $language }.
+timeline-translation-failed-unsupported = La lingua di questo messaggio non è supportata per la traduzione offline.
+timeline-translation-failed-no-route = Nessun modello offline collega queste lingue.
+timeline-translation-failed-catalog = L’elenco delle lingue di traduzione non è disponibile.
+timeline-translation-failed-model = Il modello di traduzione non è disponibile.
+timeline-translation-failed-engine = Il motore di traduzione offline non è riuscito a tradurre questo messaggio.
+timeline-translation-failed-busy = Troppe traduzioni in coda. Riprova tra poco.

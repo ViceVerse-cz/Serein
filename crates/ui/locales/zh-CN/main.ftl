@@ -3,7 +3,7 @@
 language-system = 系统
 language-group = 语言
 language-label = 显示语言
-language-description = 选择 Serein 的语言。Discord 内容不会翻译。
+language-description = 选择 Serein 的语言。Discord 内容仅在你请求时翻译。
 section-app = 应用程式设置
 section-customization = 个人化
 page-account = 我的账号
@@ -4130,7 +4130,7 @@ timeline-message-actions-mark-unread = 标为未读
 timeline-message-actions-pin-message = 置顶消息
 # Context: message_actions
 timeline-message-actions-reply = 回复
-timeline-message-actions-translate = 翻译（在浏览器中打开）
+timeline-message-actions-translate = 翻译
 # Context: message_actions
 timeline-message-actions-unpin-message = 取消置顶消息
 # Context: message_actions
@@ -5293,7 +5293,7 @@ badges-hide-levels = 隐藏等级
 # Context: badges
 badges-manage = 管理徽章
 page-language-time = 语言与时间
-description-language-time = 显示语言和时间格式。
+description-language-time = 显示语言、离线翻译模型和时间格式。
 page-quick = 快速设置
 description-quick = 最常更改的设置，集中在一处。
 page-accessibility = 无障碍
@@ -7181,3 +7181,37 @@ inbox-mentions = 提及
 inbox-mention-count = { $count } 次提及
 inbox-unreads = 未读
 inbox-mark-visible-read = 将可见项目标为已读
+
+translation-settings = 翻译
+translation-settings-description = 在此设备上使用 Firefox 翻译模型翻译 Discord 消息。消息绝不会发送到翻译服务。
+translation-target-label = 将消息翻译为
+translation-target-description = 在消息上点击“翻译”时使用的目标语言。
+translation-follow-display = 与显示语言相同（{ $language }）
+translation-download-languages = 已下载的语言
+translation-download-description = 下载语言以获得更快的离线翻译。可用时，每种语言都包含双向模型。
+translation-download-select = 选择语言
+translation-download-option = { $language }（{ $size }）
+translation-download-empty = 尚未下载任何语言。在上方选择一种语言以下载其模型。
+translation-download-progress = 正在下载 { $received } / { $total }
+translation-download-progress-starting = 正在准备下载…
+translation-download-failed = 无法下载 { $language }。
+translation-download-delete-confirm = 删除 { $language }（{ $size }）？
+translation-languages-loading = 正在加载可用语言…
+translation-languages-error = 无法加载翻译语言列表。请检查连接后重试。
+translation-storage-usage = 模型在此设备上占用 { $size }。
+translation-settings-models-note = 模型下载自 Mozilla 发布的 Firefox Translations 目录，并在使用前进行验证。
+timeline-translation-translated-from = 译自{ $language }
+timeline-translation-translating = 正在翻译…
+timeline-translation-show-original = 显示原文
+timeline-translation-show-translation = 显示译文
+timeline-translation-truncated = 仅翻译了消息的开头部分。
+timeline-translation-missing = 下载 { $language } 模型（{ $size }）以翻译此消息。
+timeline-translation-missing-generic = 此消息的翻译模型尚未下载。
+timeline-translation-open-settings = 打开翻译设置
+timeline-translation-same-language = 此消息已经是{ $language }。
+timeline-translation-failed-unsupported = 不支持离线翻译此消息的语言。
+timeline-translation-failed-no-route = 没有离线模型连接这些语言。
+timeline-translation-failed-catalog = 翻译语言列表不可用。
+timeline-translation-failed-model = 翻译模型不可用。
+timeline-translation-failed-engine = 离线翻译引擎无法翻译此消息。
+timeline-translation-failed-busy = 排队翻译过多。请稍后重试。

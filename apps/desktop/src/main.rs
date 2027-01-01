@@ -67,6 +67,7 @@ mod spotify;
 mod startup;
 mod sticker_upload;
 mod toggle_setting;
+mod translation;
 mod tray_window;
 mod updater;
 mod uploads;
@@ -657,6 +658,7 @@ fn main() -> eframe::Result {
 		"Serein",
 		options,
 		Box::new(move |cc| {
+			#[cfg_attr(not(feature = "demo"), allow(unused_mut))]
 			let mut desktop = Desktop::new(
 				cc,
 				demo,
@@ -665,6 +667,14 @@ fn main() -> eframe::Result {
 				preferences,
 				store,
 			)?;
+			#[cfg(feature = "demo")]
+			{
+				desktop.demo_translation_evidence = if demo {
+					translation::EvidenceCapture::from_args()
+				} else {
+					None
+				};
+			}
 			let wake = cc.egui_ctx.clone();
 			instance.listen(
 				desktop.window.clone(),
@@ -1218,6 +1228,8 @@ struct Desktop {
 	plugin_size: app_settings::PluginWindowSize,
 	#[cfg(feature = "demo")]
 	rendering_demo: Option<rendering_demo::RenderingDemo>,
+	#[cfg(feature = "demo")]
+	demo_translation_evidence: Option<translation::EvidenceCapture>,
 	avatars: Option<avatars::AvatarWorker>,
 	avatar_start_failed: bool,
 	avatar_clear_account: Option<model::Id>,
@@ -1249,6 +1261,7 @@ struct Desktop {
 	game_mentions: game_mentions::Loader,
 	registered_games: registered_games::Registered,
 	spelling: spelling::Spelling,
+	translation: translation::Translation,
 	tray_setting: toggle_setting::Settings,
 	startup: startup::Startup,
 	/// Set by the startup G-SYNC check; taken once to offer the steady refresh rate.
@@ -2505,6 +2518,21 @@ impl Desktop {
 			messaging.preview_settings(&page);
 		}
 		#[cfg(feature = "demo")]
+		if demo && std::env::args().any(|arg| arg == "--demo-translation") {
+			if let Some(message) = state.timeline.display_iter().find(|message| {
+				message.system_message().is_none()
+					&& !message.content.trim().is_empty()
+					&& message.channel == state.selected.unwrap_or(message.channel)
+			}) {
+				messaging.preview_translation(
+					message,
+					"Español",
+					"English",
+					"This is an offline demo translation. The original message stays on this device.",
+				);
+			}
+		}
+		#[cfg(feature = "demo")]
 		if demo && std::env::args().any(|arg| arg == "--demo-plugin-interface") {
 			messaging.set_plugin_interface(Some(demo_plugin_interface()));
 		}
@@ -3117,6 +3145,13 @@ impl Desktop {
 			} else {
 				spelling::Spelling::start(&cc.egui_ctx)
 			},
+			translation: if demo {
+				translation::Translation::demo()
+			} else {
+				translation::Translation::start(&cc.egui_ctx)
+			},
+			#[cfg(feature = "demo")]
+			demo_translation_evidence: None,
 			tray_setting,
 			startup,
 			gsync,
@@ -7280,6 +7315,7 @@ impl eframe::App for Desktop {
 		if !self.fixture_only {
 			self.spelling.sync(&mut self.messaging);
 		}
+		self.translation.sync(ctx, &mut self.messaging);
 		#[cfg(feature = "demo")]
 		if self.demo_loading {
 			self.hold_demo_loading();
@@ -7698,6 +7734,10 @@ impl eframe::App for Desktop {
 
 	fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
 		let ctx = ui.ctx().clone();
+		#[cfg(feature = "demo")]
+		if let Some(evidence) = self.demo_translation_evidence.as_mut() {
+			evidence.tick(&ctx);
+		}
 		self.messaging.begin_animation_pass(
 			ctx.cumulative_pass_nr(),
 			paint_only_requester(frame).is_some(),
