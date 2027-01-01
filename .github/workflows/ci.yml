@@ -106,12 +106,18 @@ jobs:
               # headers above the hunk). Sections come from the HEAD
               # manifest itself.
               diff_file="$(mktemp)"
+              head_manifest="$(mktemp)"
               git diff --no-renames -U0 "$BASE_SHA...$HEAD_SHA" -- "$manifest" > "$diff_file" || true
+              # Sections must come from HEAD_SHA: the checkout here is the
+              # PR merge commit, whose line numbers can differ from the
+              # head-side diff hunks. A failed read leaves an empty map,
+              # so every addition counts as non-Linux (full matrix).
+              git show "$HEAD_SHA:$manifest" > "$head_manifest" || true
               if ! awk '
                 FNR==NR && /^\[/ { sec[++n]=$0; start[n]=FNR; next }
                 FNR==NR { next }
                 /^@@/ { if (match($0, /\+[0-9]+/)) { line=substr($0, RSTART+1, RLENGTH-1)+0 } next }
-                /^\+[^+]/ {
+                /^\+/ && !/^\+\+\+/ {
                   if (line != "") {
                     cur=""
                     for (j=1; j<=n; j++) if (start[j] <= line) cur=sec[j]
@@ -119,10 +125,10 @@ jobs:
                     line++
                   }
                 }
-                END { exit bad ? 1 : 0 }' "$manifest" "$diff_file"; then
+                END { exit bad ? 1 : 0 }' "$head_manifest" "$diff_file"; then
                 full=true
               fi
-              rm -f "$diff_file"
+              rm -f "$diff_file" "$head_manifest"
               [ "$full" = true ] && break
             done
           fi
