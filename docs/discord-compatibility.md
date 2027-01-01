@@ -2138,6 +2138,15 @@ and rich text alongside presence. Only received activity metadata is displayed; 
 unavailable. Offline status clears activity. Disconnect hides cached DM presence; a successful resume restores it and applies replayed changes. Fresh READY, resync and session reset discard the cache.
 Join/spectate actions and progress timers remain unsupported.
 
+The Friends overview can show Active Now alongside its Online and All lists on
+wide windows. It groups each eligible friend’s primary received activity and
+any membership or streaming status already known from a visible server voice
+channel. A private call or plain online status does not create a card. The
+panel adds no presence subscriptions, call queries, artwork requests, or stream
+previews. Cached
+startup data is excluded. Native synthetic fixtures cover the panel; live
+activity coverage remains unverified.
+
 DM recipients who are not friends (October 17, 2026): Discord subscribes a normal account
 to the presence of users it has an open DM with, but reports non-friends through guilds:
 READY `guilds[].presences`, READY_SUPPLEMENTAL `merged_presences.guilds` and guild-scoped

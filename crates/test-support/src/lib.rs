@@ -2004,7 +2004,67 @@ pub fn friends_demo_state() -> State {
 				.collect(),
 		),
 	});
+	seed_friends_activity(&mut state);
 	state
+}
+
+fn seed_friends_activity(state: &mut State) {
+	use client_core::voice::{self, Participant, RosterEntry};
+	use model::{Id, Patch, RichActivity};
+
+	state.apply(Envelope {
+		generation: state.generation,
+		event: Event::DirectPresence(
+			[
+				(1001, 0, "Orbit Workshop"),
+				(1002, 0, "Lantern Trail"),
+				(1003, 2, "Local Radio"),
+			]
+			.into_iter()
+			.map(|(user, kind, name)| client_core::presence::Update {
+				user: Id(user),
+				avatar: Patch::Absent,
+				status: Patch::Absent,
+				custom_status: Patch::Absent,
+				activities: Patch::Value(vec![RichActivity {
+					kind,
+					name: name.into(),
+					details: None,
+					state: None,
+					large_text: None,
+					image: None,
+					small_image: None,
+					started_at: None,
+					ends_at: None,
+				}]),
+				clients: Patch::Absent,
+			})
+			.collect(),
+		),
+	});
+	state.apply_voice(voice::Event::Snapshot {
+		partial: true,
+		guild: Some(Id(10)),
+		participants: [(1002, true), (1004, false)]
+			.into_iter()
+			.map(|(user, streaming)| RosterEntry {
+				guild: Id(10),
+				channel: Id(25),
+				participant: Participant {
+					user: Id(user),
+					streaming,
+					muted: false,
+					deafened: false,
+					server_muted: false,
+					server_deafened: false,
+					video: false,
+					suppressed: false,
+					request_to_speak: false,
+				},
+				member: None,
+			})
+			.collect(),
+	});
 }
 
 /// Original offline sticker catalog with native and link-only messages for the sticker preview.
