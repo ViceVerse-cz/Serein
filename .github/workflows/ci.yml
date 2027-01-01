@@ -83,10 +83,15 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -uo pipefail
-          files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" || true)"
+          # --no-renames: rename detection would hide the removed source
+          # path (e.g. extensions/ -> assets/licenses/), misclassifying it.
+          files="$(git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA" || true)"
           echo "$files"
           full=true
-          if [ -n "$files" ] && ! grep -qvE 'Cargo\.toml$|Cargo\.lock$|THIRD_PARTY_NOTICES\.md$|/licenses/|\.cargo/audit\.toml$' <<<"$files"; then
+          # Anchored full-path matches only: the glob-style `Cargo\.toml$`
+          # or any `/licenses/` directory would wrongly admit source files
+          # like `crates/platform/src/licenses/mod.rs` as bump-only.
+          if [ -n "$files" ] && ! grep -qvE '(^|/)Cargo\.toml$|(^|/)Cargo\.lock$|^THIRD_PARTY_NOTICES\.md$|^assets/licenses/|\.cargo/audit\.toml$' <<<"$files"; then
             # Bump-only diff (lockfiles, manifests, license notices): the
             # ubuntu native job compiles the bumped crates; macOS/Windows
             # do not link Linux-gated deps, and security/licenses below
