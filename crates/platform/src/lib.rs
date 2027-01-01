@@ -49,27 +49,36 @@ use std::{
 };
 #[cfg(not(target_os = "linux"))]
 use wry::{WebView, WebViewBuilder};
-#[cfg(target_os = "linux")]
-mod login_linux;
-/// Why a login window ended without a token; defined with the Linux `LoginView` and re-exported
-/// here so the cross-platform fallback below shares the same type.
-#[cfg(target_os = "linux")]
-pub use login_linux::{LoginFailureDetail, LoginView};
-/// Fallback for non-Linux builds, where the login window can only time out.
-#[cfg(not(target_os = "linux"))]
-#[doc(hidden)]
+/// Why a login window ended without a token. The desktop maps the variant to a localized
+/// banner; [`LoginView::failure_report`] keeps the stable English wording for the copied report.
+/// Defined unconditionally so every platform shares the same type, even though only Linux
+/// (and the non-Linux timeout) can produce most variants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoginFailureDetail {
+	Crashed,
+	MemoryLimit,
+	UnexpectedEnd,
+	Closed,
 	TimedOut,
 }
-#[cfg(not(target_os = "linux"))]
+
 impl LoginFailureDetail {
 	/// Stable English wording for the copied diagnostic report.
 	pub fn report(self) -> &'static str {
 		match self {
+			Self::Crashed => "WebKit web process crashed",
+			Self::MemoryLimit => "WebKit web process exceeded its memory limit",
+			Self::UnexpectedEnd => "WebKit web process ended unexpectedly",
+			Self::Closed => "Login window closed before sign-in finished",
 			Self::TimedOut => "Login window timed out before sign-in finished",
 		}
 	}
 }
+
+#[cfg(target_os = "linux")]
+mod login_linux;
+#[cfg(target_os = "linux")]
+pub use login_linux::LoginView;
 #[cfg(target_os = "linux")]
 mod webkit_linux;
 

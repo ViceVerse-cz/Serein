@@ -10,31 +10,9 @@ use std::{
 	sync::Arc,
 	time::{Duration, Instant},
 };
-
-/// Why a login window ended without a token. The desktop maps the variant to a localized
-/// banner; [`LoginView::failure_detail`] keeps the stable English wording for the copied report.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LoginFailureDetail {
-	Crashed,
-	MemoryLimit,
-	UnexpectedEnd,
-	Closed,
-	TimedOut,
-}
-
-impl LoginFailureDetail {
-	/// Stable English wording for the copied diagnostic report.
-	pub fn report(self) -> &'static str {
-		match self {
-			Self::Crashed => "WebKit web process crashed",
-			Self::MemoryLimit => "WebKit web process exceeded its memory limit",
-			Self::UnexpectedEnd => "WebKit web process ended unexpectedly",
-			Self::Closed => "Login window closed before sign-in finished",
-			Self::TimedOut => "Login window timed out before sign-in finished",
-		}
-	}
-}
 use webkit6::{gio, glib, prelude::*};
+
+pub use super::LoginFailureDetail;
 
 const LIFETIME: Duration = Duration::from_secs(600);
 const QUERY_INTERVAL: Duration = Duration::from_millis(100);
