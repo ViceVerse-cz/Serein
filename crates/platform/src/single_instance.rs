@@ -42,6 +42,22 @@ pub struct Instance {
 	deep_link: Option<macos::DeepLink>,
 }
 
+/// On macOS, registers the `discord://` open-URL handler as early as the main thread
+/// allows — at process start, before `claim`/window creation — so a URL that launches
+/// the app while it is quit is queued instead of dispatched to no registered handler
+/// and dropped. The handler only queues into the bounded platform queue (which the UI
+/// drains once listening); showing the window happens through the show-request flag
+/// `listen` wires up. Keep the returned token in the claimed `Instance` (via
+/// [`Instance::adopt_early`]) for the process lifetime. Non-macOS is a no-op token.
+/// Call before `claim`, keeping the token alive for the process lifetime.
+#[cfg(target_os = "macos")]
+pub fn install_early() -> Option<macos::DeepLink> {
+	macos::DeepLink::install(Arc::new(|| {}))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn install_early() {}
+
 /// Claims this session. A failed claim never blocks startup; it only allows duplicates.
 /// A URL passed on the command line is forwarded to the running instance or queued for this
 /// primary one; the caller must not also open it locally.
@@ -84,6 +100,18 @@ pub fn claim(deep_link: Option<String>) -> Launch {
 }
 
 impl Instance {
+	/// Adopts the handler registered early by [`install_early`] (macOS) so it stays
+	/// registered for the process lifetime. No-op on other platforms.
+	#[cfg(target_os = "macos")]
+	pub fn adopt_early(&mut self, early: Option<macos::DeepLink>) {
+		if self.deep_link.is_none() {
+			self.deep_link = early;
+		}
+	}
+
+	#[cfg(not(target_os = "macos"))]
+	pub fn adopt_early(&mut self, _early: ()) {}
+
 	/// Starts answering later launches. `restore` runs off the UI thread before `wake`, for
 	/// compositors that send no frames to a hidden window.
 	pub fn listen(
@@ -112,7 +140,13 @@ impl Instance {
 		#[cfg(target_os = "macos")]
 		{
 			self.reopen = macos::Reopen::install(window.clone(), Arc::clone(&request));
-			self.deep_link = macos::DeepLink::install(window, Arc::clone(&request));
+			// The GURL handler registers at process start (`install_early`, before any
+			// window exists) so a cold-start URL is queued, not dropped, and is adopted
+			// into `self.deep_link` by the caller. This install covers instances that
+			// never called it (demo/no-claim).
+			if self.deep_link.is_none() {
+				self.deep_link = macos::DeepLink::install(Arc::clone(&request));
+			}
 		}
 		#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 		let _ = request;
@@ -959,7 +993,10 @@ mod macos {
 	const DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
 
 	struct DeepLinkState {
-		window: Arc<winit::window::Window>,
+		// No window: the handler registers at process start, before any window exists,
+		// so a URL that launches the app is queued rather than dispatched to nobody.
+		// Showing/focusing happens through `request` once the UI is listening; until
+		// then the bounded platform queue holds the link.
 		request: Arc<dyn Fn() + Send + Sync>,
 	}
 
@@ -982,12 +1019,11 @@ mod macos {
 					return;
 				};
 				let state = self.ivars();
-				// A hidden window may receive no frames, so show it before waking the UI.
-				state.window.set_visible(true);
-				state.window.set_minimized(false);
-				state.window.focus_window();
-				(*state.request)();
+				// Queue first, then ask the UI to show itself: a cold-start URL lands
+				// before any window exists, and the queue is what the UI drains once
+				// it is listening.
 				crate::deep_link::offer(crate::deep_link::queued_form(&url));
+				(*state.request)();
 			}
 		}
 	);
@@ -1014,13 +1050,11 @@ mod macos {
 
 	impl DeepLink {
 		/// Installs the open-URL handler next to the reopen handler. Returns None when not
-		/// called on the main thread; the caller then has no deep-link delivery.
-		pub fn install(
-			window: Arc<winit::window::Window>,
-			request: Arc<dyn Fn() + Send + Sync>,
-		) -> Option<Self> {
+		/// called on the main thread; the caller then has no deep-link delivery. Needs no
+		/// window, so it can register at process start (see [`install_early`]).
+		pub fn install(request: Arc<dyn Fn() + Send + Sync>) -> Option<Self> {
 			let mtm = MainThreadMarker::new()?;
-			let handler = DeepLinkHandler::alloc(mtm).set_ivars(DeepLinkState { window, request });
+			let handler = DeepLinkHandler::alloc(mtm).set_ivars(DeepLinkState { request });
 			// SAFETY: NSObject init initializes this allocated NSObject subclass.
 			let handler: Retained<DeepLinkHandler> = unsafe { msg_send![super(handler), init] };
 			// SAFETY: the selector is implemented above with the Apple event handler signature,

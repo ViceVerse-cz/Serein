@@ -2737,9 +2737,9 @@ search-pins-content-pinned-messages-are-unavailable-while-disconnected-or-withou
 # Context: pins_content
 search-pins-content-retry-older-pins = Torna a provar els fixats més antics
 # Context: pins_empty
-search-pins-empty-this-channel-doesn-t-have-any-pinned-messages-yet = Aquest canal encara no té cap missatge fixat… encara.
+search-pins-empty-this-channel-doesn-t-have-any-pinned-messages-yet = Aquest canal no té cap missatge fixat… encara.
 # Context: pins_empty
-search-pins-empty-this-direct-message-doesn-t-have-any-pinned-messages-yet = Aquest missatge directe encara no té cap missatge fixat… encara.
+search-pins-empty-this-direct-message-doesn-t-have-any-pinned-messages-yet = Aquest missatge directe no té cap missatge fixat… encara.
 search-pins-popout-close = Tanca
 # Context: pins_popout
 search-pins-popout-pinned-messages = Missatges fixats
