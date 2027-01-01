@@ -2479,7 +2479,7 @@ screen-preview-paused-title = Váš stream stále běží!
 # Context: body
 screen-preview-paused-body = Náhled jsme pozastavili, abychom šetřili prostředky.
 # Context: body
-screen-body-quality-selection-does-not-require-nitro = Výběr kvality nevyžaduje Nitro.
+screen-body-quality-follows-your-plan = Zobrazuje kvalitu, kterou zahrnují váš tarif Nitro a boosty serveru.
 # Context: body
 screen-body-refresh = Obnovit
 # Context: body

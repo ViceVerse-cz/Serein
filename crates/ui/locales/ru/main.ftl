@@ -2497,7 +2497,7 @@ screen-preview-paused-title = Ваша трансляция всё ещё идё
 # Context: body
 screen-preview-paused-body = Мы приостановили этот предпросмотр, чтобы сэкономить ресурсы.
 # Context: body
-screen-body-quality-selection-does-not-require-nitro = Выбор качества не требует Nitro.
+screen-body-quality-follows-your-plan = Показывает качество, доступное по вашей подписке Nitro и бустам сервера.
 # Context: body
 screen-body-refresh = Обновить
 # Context: body
