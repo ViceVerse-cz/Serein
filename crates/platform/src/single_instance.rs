@@ -344,11 +344,17 @@ mod win {
 							if worker_stopping.load(Ordering::Acquire) {
 								break;
 							}
-							// A client that connected, wrote, and closed before this
-							// connect surfaces as ERROR_NO_DATA with the pipe still
-							// attached to the dead client; disconnecting here is what
-							// lets the next ConnectNamedPipe succeed instead of
-							// retrying against the closed client forever.
+							// A client that connected and wrote before this connect
+							// can surface as ERROR_NO_DATA once it has closed, with its
+							// URL still buffered and `forward` already reporting
+							// success. Drain any buffered URL before disconnecting so
+							// the link is delivered instead of dropped; disconnecting
+							// then lets the next ConnectNamedPipe succeed.
+							let url = read_url(thread_handle.raw(), &worker_stopping);
+							if !url.is_empty() {
+								crate::deep_link::offer(url);
+								(*request)();
+							}
 							// SAFETY: the handle is the server's pipe.
 							let _ = unsafe { DisconnectNamedPipe(thread_handle.raw()) };
 							std::thread::sleep(Duration::from_millis(50));
@@ -981,7 +987,7 @@ mod macos {
 				state.window.set_minimized(false);
 				state.window.focus_window();
 				(*state.request)();
-				crate::deep_link::offer(url);
+				crate::deep_link::offer(crate::deep_link::queued_form(&url));
 			}
 		}
 	);
