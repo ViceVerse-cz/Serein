@@ -1796,6 +1796,11 @@ main-sign-in-header-welcome-back = 歡迎回來
 main-sign-in-header-welcome-to-serein = 歡迎使用 Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = 複製失敗詳細資料
+main-sign-in-login-window-crashed = WebKit 網頁程序已崩潰
+main-sign-in-login-window-memory-limit = WebKit 網頁程序超過記憶體上限
+main-sign-in-login-window-unexpected-end = WebKit 網頁程序意外結束
+main-sign-in-login-window-closed = 登入視窗在登入完成前已關閉
+main-sign-in-login-window-timed-out = 登入在完成前已逾時
 main-sign-in-preview-explore-the-offline-preview = 探索離線預覽
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = 範例對話。未連線至 Discord。

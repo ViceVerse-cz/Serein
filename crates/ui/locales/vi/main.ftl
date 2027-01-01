@@ -1844,6 +1844,11 @@ main-sign-in-header-welcome-back = Chào mừng trở lại
 main-sign-in-header-welcome-to-serein = Chào mừng đến với Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Sao chép chi tiết lỗi
+main-sign-in-login-window-crashed = Tiến trình web WebKit bị sập
+main-sign-in-login-window-memory-limit = Tiến trình web WebKit đã vượt giới hạn bộ nhớ
+main-sign-in-login-window-unexpected-end = Tiến trình web WebKit kết thúc bất ngờ
+main-sign-in-login-window-closed = Cửa sổ đăng nhập đã đóng trước khi đăng nhập hoàn tất
+main-sign-in-login-window-timed-out = Đăng nhập đã hết thời gian chờ trước khi hoàn tất
 main-sign-in-preview-explore-the-offline-preview = Khám phá bản xem trước ngoại tuyến
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Cuộc trò chuyện mẫu, không có kết nối Discord

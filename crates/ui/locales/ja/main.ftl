@@ -1723,6 +1723,11 @@ main-sign-in-header-welcome-back = おかえりなさい
 main-sign-in-header-welcome-to-serein = Sereinへようこそ
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = エラーの詳細をコピー
+main-sign-in-login-window-crashed = WebKit ウェブプロセスがクラッシュしました
+main-sign-in-login-window-memory-limit = WebKit ウェブプロセスがメモリ上限を超えました
+main-sign-in-login-window-unexpected-end = WebKit ウェブプロセスが予期せず終了しました
+main-sign-in-login-window-closed = サインインが完了する前にログインウィンドウが閉じられました
+main-sign-in-login-window-timed-out = サインインが完了する前にタイムアウトしました
 main-sign-in-preview-explore-the-offline-preview = オフライン プレビューを確認する
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = 会話例。 Discord接続がありません。

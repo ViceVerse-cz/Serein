@@ -1842,6 +1842,11 @@ main-sign-in-header-welcome-back = Hola de nou
 main-sign-in-header-welcome-to-serein = Et donem la benvinguda a Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Copia els detalls de l’error
+main-sign-in-login-window-crashed = El procés web de WebKit s’ha estavellat
+main-sign-in-login-window-memory-limit = El procés web de WebKit ha superat el límit de memòria
+main-sign-in-login-window-unexpected-end = El procés web de WebKit ha finalitzat de manera inesperada
+main-sign-in-login-window-closed = La finestra d’inici de sessió s’ha tancat abans que l’inici de sessió hagi finalitzat
+main-sign-in-login-window-timed-out = L’inici de sessió ha expirat abans de finalitzar
 main-sign-in-preview-explore-the-offline-preview = Explora la previsualització sense connexió
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = Converses de mostra, sense connexió a Discord
@@ -4639,6 +4644,20 @@ voice-voice-processing-controls-suppression-strength = Intensitat de la supressi
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Càmera
+# Context: voice_settings_content
+voice-screen-share-developer = Compartir pantalla (desenvolupador)
+# Context: voice_settings_content
+voice-screen-share-amd = Escalat segur de vores en AMD
+# Context: voice_settings_content
+voice-screen-share-automatic = Activat (automàtic)
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass = Força l’escalat en una sola passada en AMD
+# Context: voice_settings_content
+voice-screen-share-amd-single-pass-description = AMD fa servir dues passades VA-API per defecte. Si els espectadors veuen barres verdes, desactiva-ho. Atura i reinicia la compartició perquè els canvis s’apliquin.
+# Context: voice_settings_content
+voice-screen-share-border-safe = Força l’escalat segur de vores en GPU no AMD
+# Context: voice_settings_content
+voice-screen-share-border-safe-description = Si veus barres verdes en Intel o en una altra GPU, això afegeix una segona passada VA-API i fa servir més temps de GPU. Atura i reinicia la compartició perquè els canvis s’apliquin.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Compara’l amb els altres participants. Aquest codi canvia amb el grup de la trucada xifrada.
 # Context: voice_settings_content

@@ -82,6 +82,8 @@ media) get no emulation; the updater and external uploads send a `Serein/x.y` us
 Root Store bundled with wreq, not the operating system trust store, so a TLS-inspecting proxy
 whose root is installed only in the OS is rejected.
 
+During login, `WTF::applicationID()` is cached from GLib's default `GApplication`. On Flatpak 1.16+, the portal rejects a cached fallback ID that does not match the app ID, so Serein creates its `GApplication` before loading WebKitGTK or creating a window. A Linux login window that ends without a token records whether the WebKit web process crashed, exceeded its memory limit, closed or timed out; intentionally closing the window no longer reports a crash.
+
 Close/drop invalidates pending results, clears the secret/scripts/handler, cancels evaluation,
 stops loading, terminates the ephemeral web process and destroys the GTK window. GLib pumping
 checks a 2-ms deadline between at most 16 callbacks; one native callback may exceed that time.

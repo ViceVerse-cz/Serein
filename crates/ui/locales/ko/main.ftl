@@ -1760,6 +1760,11 @@ main-sign-in-header-welcome-back = 다시 만나서 반가워요
 main-sign-in-header-welcome-to-serein = Serein에 오신 것을 환영합니다
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = 실패 세부 정보 복사
+main-sign-in-login-window-crashed = WebKit 웹 프로세스가 충돌했습니다
+main-sign-in-login-window-memory-limit = WebKit 웹 프로세스가 메모리 한도를 초과했습니다
+main-sign-in-login-window-unexpected-end = WebKit 웹 프로세스가 예기치 않게 종료되었습니다
+main-sign-in-login-window-closed = 로그인이 완료되기 전에 로그인 창이 닫혔습니다
+main-sign-in-login-window-timed-out = 로그인이 완료되기 전에 시간 초과되었습니다
 main-sign-in-preview-explore-the-offline-preview = 오프라인 미리보기 둘러보기
 # Context: sign_in_preview
 main-sign-in-preview-sample-conversations-no-discord-connection = 예시 대화, Discord에 연결하지 않음
