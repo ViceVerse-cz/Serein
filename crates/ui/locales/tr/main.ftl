@@ -2461,7 +2461,7 @@ screen-preview-paused-title = Yayınınız hâlâ devam ediyor!
 # Context: body
 screen-preview-paused-body = Kaynaklarınızı korumak için bu önizlemeyi duraklattık.
 # Context: body
-screen-body-quality-follows-your-plan = Nitro planınızın ve sunucu takviyelerinin içerdiği kaliteyi gösterir.
+screen-body-quality-follows-your-plan = Seçebileceğiniz kalite hesabınıza, bir sunucuda ise ayrıca sunucunun takviyelerine bağlıdır.
 # Context: body
 screen-body-refresh = Yenile
 # Context: body

@@ -2464,7 +2464,7 @@ screen-preview-paused-title = Dein Stream läuft noch!
 # Context: body
 screen-preview-paused-body = Wir haben diese Vorschau pausiert, um Ressourcen zu sparen.
 # Context: body
-screen-body-quality-follows-your-plan = Zeigt die Qualität, die dein Nitro-Abo und Server-Boosts enthalten.
+screen-body-quality-follows-your-plan = Die wählbare Qualität hängt von deinem Konto und auf einem Server auch von dessen Boosts ab.
 # Context: body
 screen-body-refresh = Aktualisieren
 # Context: body

@@ -2479,7 +2479,7 @@ screen-preview-paused-title = 你的直播仍在進行！
 # Context: body
 screen-preview-paused-body = 我們已暫停此預覽以節省資源。
 # Context: body
-screen-body-quality-follows-your-plan = 顯示你的 Nitro 方案和伺服器加成所包含的畫質。
+screen-body-quality-follows-your-plan = 可選畫質取決於你的帳號；在伺服器中，還取決於該伺服器的加成。
 # Context: body
 screen-body-refresh = 重新整理
 # Context: body

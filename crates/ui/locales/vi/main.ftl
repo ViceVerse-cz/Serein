@@ -2527,7 +2527,7 @@ screen-preview-paused-title = Luồng của bạn vẫn đang chạy!
 # Context: body
 screen-preview-paused-body = Chúng tôi đã tạm dừng bản xem trước này để tiết kiệm tài nguyên của bạn.
 # Context: body
-screen-body-quality-follows-your-plan = Hiển thị chất lượng có trong gói Nitro của bạn và các boost của máy chủ.
+screen-body-quality-follows-your-plan = Chất lượng bạn có thể chọn phụ thuộc vào tài khoản của bạn, còn trong máy chủ thì phụ thuộc thêm vào các boost của máy chủ đó.
 # Context: body
 screen-body-refresh = Làm mới
 # Context: body

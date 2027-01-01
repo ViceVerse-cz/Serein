@@ -2433,7 +2433,7 @@ screen-preview-paused-title = 방송은 계속 진행 중이에요!
 # Context: body
 screen-preview-paused-body = 리소스를 절약하기 위해 미리보기를 일시 중지했습니다.
 # Context: body
-screen-body-quality-follows-your-plan = 내 Nitro 요금제와 서버 부스트에 포함된 품질을 표시합니다.
+screen-body-quality-follows-your-plan = 선택할 수 있는 품질은 계정에 따라 다르며, 서버에서는 서버 부스트에 따라서도 달라집니다.
 # Context: body
 screen-body-refresh = 새로고침
 # Context: body
