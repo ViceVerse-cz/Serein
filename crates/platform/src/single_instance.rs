@@ -46,6 +46,10 @@ pub struct Instance {
 /// A URL passed on the command line is forwarded to the running instance or queued for this
 /// primary one; the caller must not also open it locally.
 pub fn claim(deep_link: Option<String>) -> Launch {
+	// A candidate no transport can carry (oversized or carrying framing characters) is
+	// never forwarded: queueing it locally lets the UI report the usual not-a-chat
+	// outcome instead of silently exiting as `Forwarded` when the primary drops it.
+	let deep_link = deep_link.filter(|url| crate::deep_link::forwardable(url));
 	#[cfg(target_os = "windows")]
 	let launch = match win::claim(deep_link.as_deref()) {
 		Some(Some(event)) => Launch::Primary(Instance {
@@ -301,7 +305,10 @@ mod win {
 						// connected before a client exists and lose the URL. A cancel on
 						// shutdown (Pipe::drop) fails the wait promptly.
 						let mut connect_overlapped = OVERLAPPED::default();
-						connect_overlapped.hEvent = completion_event().unwrap_or_default();
+						let connect_event = CompletionEvent::new();
+						connect_overlapped.hEvent = connect_event
+							.as_ref()
+							.map_or(HANDLE::default(), CompletionEvent::raw);
 						// SAFETY: both pointers are valid for the call.
 						let connected = unsafe {
 							ConnectNamedPipe(thread_handle.raw(), Some(&mut connect_overlapped))
@@ -371,12 +378,28 @@ mod win {
 	const READ_WAIT_MS: u32 = 250;
 	const READ_DEADLINE_MS: u32 = 2000;
 
-	/// A manual-reset, initially non-signalled event for an `OVERLAPPED` completion.
-	/// `OVERLAPPED::default()` zeroes `hEvent`; waiting on that null handle fails at
-	/// once, so every overlapped operation here carries a real event.
-	// SAFETY: CreateEventW with no attributes/name is a plain manual-reset event.
-	fn completion_event() -> Option<HANDLE> {
-		unsafe { CreateEventW(None, true, false, PCWSTR::null()).ok() }
+	/// An owning manual-reset completion event for an `OVERLAPPED`. `OVERLAPPED::default()`
+	/// zeroes `hEvent` (waiting on that null handle fails at once), so every overlapped
+	/// operation here carries a real event; dropping this wrapper closes it, including on
+	/// the error paths that abandon the operation, so event handles do not leak per link.
+	struct CompletionEvent(HANDLE);
+
+	impl CompletionEvent {
+		fn new() -> Option<Self> {
+			// SAFETY: no attributes and no name — a plain manual-reset event.
+			unsafe { CreateEventW(None, true, false, PCWSTR::null()).ok() }.map(Self)
+		}
+		fn raw(&self) -> HANDLE {
+			self.0
+		}
+	}
+
+	impl Drop for CompletionEvent {
+		fn drop(&mut self) {
+			// SAFETY: this wrapper owns the handle and is dropped only after the
+			// operation it signalled has been settled.
+			let _ = unsafe { CloseHandle(self.0) };
+		}
 	}
 
 	/// Waits for one pending overlapped operation to finish (indefinitely, but stopping
@@ -414,10 +437,13 @@ mod win {
 				// SAFETY: same as above — settle the operation before returning.
 				let result =
 					unsafe { GetOverlappedResult(handle, overlapped, &mut transferred, false) };
-				if result.is_err()
-					&& result.unwrap_err().code()
-						== windows::Win32::Foundation::ERROR_IO_PENDING.to_hresult()
-				{
+				// A non-waiting result for a still-pending operation reports
+				// ERROR_IO_INCOMPLETE (not ERROR_IO_PENDING); keep waiting for those.
+				let still_pending = result.as_ref().err().is_some_and(|error| {
+					error.code() == windows::Win32::Foundation::ERROR_IO_INCOMPLETE.to_hresult()
+						|| error.code() == windows::Win32::Foundation::ERROR_IO_PENDING.to_hresult()
+				});
+				if still_pending {
 					continue;
 				}
 				return (result.is_ok(), transferred);
@@ -457,7 +483,10 @@ mod win {
 				continue;
 			}
 			let mut overlapped = OVERLAPPED::default();
-			overlapped.hEvent = completion_event().unwrap_or_default();
+			let read_event = CompletionEvent::new();
+			overlapped.hEvent = read_event
+				.as_ref()
+				.map_or(HANDLE::default(), CompletionEvent::raw);
 			let mut read = 0_u32;
 			// Overlapped read: a pending operation reports ERROR_IO_PENDING; the peek
 			// above already showed bytes are available, so the wait cannot block on an
@@ -510,6 +539,9 @@ mod win {
 	/// Sends one URL to the running instance. Returns false when no primary owns the pipe
 	/// yet; the caller retries.
 	fn forward(url: &str) -> bool {
+		if !crate::deep_link::forwardable(url) {
+			return false;
+		}
 		let name = pipe_name();
 		// SAFETY: the name is a valid pipe path and the access rights match the server.
 		let Ok(handle) = (unsafe {
@@ -767,10 +799,12 @@ mod linux {
 						}
 					}
 					if complete && !malformed {
+						// Pass the payload through unchanged (the framing newline is
+						// already excluded): trimming here would accept a trailing-space
+						// argument that the fresh-launch path rejects as not-a-chat.
 						let url = String::from_utf8_lossy(&url);
-						let url = url.trim();
 						if !url.is_empty() {
-							crate::deep_link::offer(url.to_owned());
+							crate::deep_link::offer(url.into_owned());
 						}
 					}
 					(*request)();
@@ -922,7 +956,7 @@ mod macos {
 		impl DeepLinkHandler {
 			#[unsafe(method(handleOpenURL:withReplyEvent:))]
 			fn open_url(&self, event: &AnyObject, _reply: &AnyObject) {
-				let Some(url) = unsafe { url_from_event(event) } else {
+				let Some(url) = (unsafe { url_from_event(event) }) else {
 					return;
 				};
 				let state = self.ivars();

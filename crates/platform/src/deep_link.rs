@@ -20,13 +20,20 @@ fn lock() -> std::sync::MutexGuard<'static, VecDeque<String>> {
 		.unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Whether a candidate can ever be queued or forwarded: non-empty, within the byte bound
+/// every transport enforces, and free of CR/LF (the IPC framing terminator — one inside
+/// means the payload was truncated or coalesced). Fresh launches, both single-instance
+/// forwarders, and the queue all share this one rule so an oversized or malformed link is
+/// rejected — and, on the fresh-launch path, reported — at the door instead of after the
+/// primary has been told the launch was forwarded.
+pub fn forwardable(url: &str) -> bool {
+	!url.is_empty() && url.len() <= 2048 && !url.bytes().any(|byte| byte == b'\n' || byte == b'\r')
+}
+
 /// Queue a URL for the UI. Duplicates of the pending link and an over-full queue drop the
 /// oldest entry; the caller still gets its show-window request.
 pub fn offer(url: String) {
-	// A newline is the IPC framing terminator, never part of a URL; one inside means the
-	// payload was truncated or coalesced, so reject it instead of queueing a prefix.
-	if url.is_empty() || url.len() > 2048 || url.bytes().any(|byte| byte == b'\n' || byte == b'\r')
-	{
+	if !forwardable(&url) {
 		return;
 	}
 	let mut queue = lock();
@@ -62,7 +69,7 @@ pub fn command_line_url() -> Option<String> {
 }
 
 fn is_deep_link(url: &str) -> bool {
-	if url.bytes().any(|byte| byte == b'\n' || byte == b'\r') {
+	if !forwardable(url) {
 		return false;
 	}
 	if let Some((scheme, rest)) = url.split_once("://")
