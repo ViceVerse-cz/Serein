@@ -305,10 +305,14 @@ mod win {
 						// connected before a client exists and lose the URL. A cancel on
 						// shutdown (Pipe::drop) fails the wait promptly.
 						let mut connect_overlapped = OVERLAPPED::default();
-						let connect_event = CompletionEvent::new();
-						connect_overlapped.hEvent = connect_event
-							.as_ref()
-							.map_or(HANDLE::default(), CompletionEvent::raw);
+						// Without a completion event no overlapped operation is ever
+						// issued (a null hEvent would complete it synchronously-wrong);
+						// retry like any other failed connect.
+						let Some(connect_event) = CompletionEvent::new() else {
+							std::thread::sleep(Duration::from_millis(50));
+							continue;
+						};
+						connect_overlapped.hEvent = connect_event.raw();
 						// SAFETY: both pointers are valid for the call.
 						let connected = unsafe {
 							ConnectNamedPipe(thread_handle.raw(), Some(&mut connect_overlapped))
@@ -483,10 +487,11 @@ mod win {
 				continue;
 			}
 			let mut overlapped = OVERLAPPED::default();
-			let read_event = CompletionEvent::new();
-			overlapped.hEvent = read_event
-				.as_ref()
-				.map_or(HANDLE::default(), CompletionEvent::raw);
+			// Without a completion event, do not issue the read at all.
+			let Some(read_event) = CompletionEvent::new() else {
+				return String::new();
+			};
+			overlapped.hEvent = read_event.raw();
 			let mut read = 0_u32;
 			// Overlapped read: a pending operation reports ERROR_IO_PENDING; the peek
 			// above already showed bytes are available, so the wait cannot block on an
