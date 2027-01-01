@@ -22,8 +22,10 @@ jobs:
   # catches an invalid catalog. i18n is a module of the ui crate, not its own
   # crate, so a bare i18n.rs edit also needs fmt/clippy on that crate, the full
   # ui lib tests (the Language::ALL tests in local_time and updates included),
-  # and a serein check so signature changes in i18n.rs cannot pass without
-  # compiling their desktop callers. The Linux deps mirror ci.yml's native job.
+  # and serein checks so signature changes in i18n.rs cannot pass without
+  # compiling their Linux desktop callers, including test/demo targets.
+  # macOS/Windows-only callers are first checked by the unfiltered main push.
+  # The Linux deps mirror ci.yml's native job.
   fluent:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -45,3 +47,4 @@ jobs:
       - run: cargo clippy --locked -p ui --all-targets -- -D warnings
       - run: cargo test --locked -p ui --lib
       - run: cargo check --locked -p serein --bin serein --no-default-features
+      - run: cargo check --locked -p serein -p ui --all-targets --features serein/demo
