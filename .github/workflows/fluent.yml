@@ -20,14 +20,19 @@ permissions:
 jobs:
   # .ftl files are embedded unparsed (include_str!), so only loading them
   # catches an invalid catalog. i18n is a module of the ui crate, not its own
-  # crate, so a bare i18n.rs edit also needs fmt/clippy on that crate; the
-  # Language::ALL tests in local_time and updates exercise a new catalog
-  # beyond the i18n-module tests the `i18n` filter selects.
+  # crate, so a bare i18n.rs edit also needs fmt/clippy on that crate, the full
+  # ui lib tests (the Language::ALL tests in local_time and updates included),
+  # and a serein check so signature changes in i18n.rs cannot pass without
+  # compiling their desktop callers. The Linux deps mirror ci.yml's native job.
   fluent:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux native dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxrandr-dev libxcursor-dev libvulkan-dev libasound2-dev libpulse-dev cmake libclang-dev python3 dpkg-dev desktop-file-utils xvfb xauth
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
@@ -38,4 +43,5 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt -p ui --all -- --check
       - run: cargo clippy --locked -p ui --all-targets -- -D warnings
-      - run: cargo test --locked -p ui --lib -- i18n full_date_uses_the_names_of_the_current_language existing_update_statuses_follow_language_changes_and_preserve_arguments
+      - run: cargo test --locked -p ui --lib
+      - run: cargo check --locked -p serein --bin serein --no-default-features
