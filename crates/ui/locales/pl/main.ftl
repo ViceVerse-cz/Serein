@@ -375,6 +375,10 @@ attachments-viewer-open-in-browser = Otwórz w przeglądarce
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Użyj kółka myszy, aby zmienić powiększenie · Przeciągnij obraz, aby go przesunąć · Kliknij dwukrotnie, aby przywrócić widok
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Przeciągnij zdjęcie lub użyj klawiszy strzałek, aby je przesunąć. Użyj kółka myszy lub suwaka, aby zmienić powiększenie.
+# Context: avatar crop dialog
+avatar-crop-title = Edytuj zdjęcie
 # Context: show
 audio-show-loading-audio = Ładowanie dźwięku…
 # Context: show

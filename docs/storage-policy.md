@@ -793,6 +793,15 @@ icons use the existing bounded avatar cache; no new database or cache schema is
 introduced. Confirmed leave invalidates cached channel history through the
 existing access-removal path and keeps the user's text draft.
 
+Profile picture framing (December 29): main and per-server avatars use the same
+picker, decoder and output limits, with a crop dialog in between. While it is open
+the editor holds the chosen file's encoded bytes (at most 8 MiB) and one RGBA
+preview of at most 1024 pixels on its longest side; decoded full-size pixels are
+not kept. Apply decodes those bytes again under the same limits outside rendering.
+Closing the dialog or finishing the crop releases both; one left open by a session
+change is released when the editor is next shown. Nothing is persisted, and nothing
+is uploaded until Save.
+
 User context actions (September 11): close-DM, block and notification-mute preferences are
 written directly to Discord through the existing authenticated transport, never a new local
 settings file. Relationship state keeps at most 4000 fixed ID/bool entries with a 128 KiB

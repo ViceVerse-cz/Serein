@@ -390,6 +390,10 @@ attachments-viewer-copy-attachment-id = Sao chép ID đính kèm
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Cuộn để thu phóng · Kéo để xoay · Nhấp đúp để đặt lại
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Kéo ảnh hoặc dùng các phím mũi tên để di chuyển. Cuộn hoặc dùng thanh trượt để thu phóng.
+# Context: avatar crop dialog
+avatar-crop-title = Chỉnh sửa ảnh
 # Context: show
 audio-show-loading-audio = Đang tải âm thanh…
 # Context: show

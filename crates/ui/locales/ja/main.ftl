@@ -372,6 +372,10 @@ attachments-viewer-open-in-browser = ブラウザで開く
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = スクロールしてズーム · ドラッグしてパン · ダブルクリックしてリセット
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = ドラッグまたは矢印キーで写真を移動します。スクロールまたはスライダーで拡大・縮小します。
+# Context: avatar crop dialog
+avatar-crop-title = 写真を編集
 # Context: show
 audio-show-loading-audio = 音声を読み込んでいます…
 # Context: show

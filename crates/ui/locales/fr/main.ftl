@@ -383,6 +383,10 @@ attachments-viewer-copy-attachment-id = Copier l'ID de la pièce jointe
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Faites défiler pour zoomer · Faites glisser pour faire un panoramique · Double-cliquez pour réinitialiser
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Faites glisser la photo ou utilisez les touches fléchées pour la déplacer. Utilisez la molette ou le curseur pour zoomer.
+# Context: avatar crop dialog
+avatar-crop-title = Modifier la photo
 # Context: show
 audio-show-loading-audio = Chargement de l'audio…
 # Context: show

@@ -390,6 +390,10 @@ attachments-viewer-copy-attachment-id = 첨부 파일 ID 복사
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = 스크롤로 확대/축소 · 드래그로 이동 · 두 번 클릭해 초기화
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = 드래그하거나 화살표 키를 눌러 사진을 옮기세요. 스크롤하거나 슬라이더를 움직여 확대/축소하세요.
+# Context: avatar crop dialog
+avatar-crop-title = 사진 편집
 # Context: show
 audio-show-loading-audio = 오디오 불러오는 중…
 # Context: show

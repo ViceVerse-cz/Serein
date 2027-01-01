@@ -394,6 +394,10 @@ attachments-viewer-copy-attachment-id = Kopírovat ID přílohy
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Posunutím zvětšíte · Přetažením posunete · Dvojitým kliknutím resetujete
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Obrázek přesunete tažením nebo klávesami se šipkami. Přiblížíte ho kolečkem myši nebo posuvníkem.
+# Context: avatar crop dialog
+avatar-crop-title = Upravit obrázek
 # Context: show
 audio-show-loading-audio = Načítání zvuku…
 # Context: show
