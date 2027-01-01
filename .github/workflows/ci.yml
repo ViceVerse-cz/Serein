@@ -130,8 +130,8 @@ jobs:
                   for (j=1; j<=n; j++) if (start[j] <= line) cur=sec[j]
                   return (cur ~ /^\[target\..*cfg\(target_os = "linux"\)/)
                 }
-                FILENAME==head && /^\[/ { hsec[++hn]=$0; hstart[hn]=FNR; next }
-                FILENAME==base && /^\[/ { bsec[++bn]=$0; bstart[bn]=FNR; next }
+                FILENAME==head && /^[ \t]*\[/ { h=$0; sub(/^[ \t]*/, "", h); hsec[++hn]=h; hstart[hn]=FNR; next }
+                FILENAME==base && /^[ \t]*\[/ { b=$0; sub(/^[ \t]*/, "", b); bsec[++bn]=b; bstart[bn]=FNR; next }
                 FILENAME==head || FILENAME==base { next }
                 /^@@/ {
                   if (match($0, /-[0-9]+/)) oldline=substr($0, RSTART+1, RLENGTH-1)+0
