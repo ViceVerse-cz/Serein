@@ -128,8 +128,11 @@ impl Instance {
 	pub fn release(&mut self) {
 		#[cfg(target_os = "windows")]
 		{
-			drop(self.event.take());
+			// Close (and join) the URL pipe before the event: a replacement must not
+			// claim the event while this pipe still owns the only server slot, or its
+			// one pipe attempt fails and it runs with no URL listener.
 			drop(self.pipe.take());
+			drop(self.event.take());
 		}
 		#[cfg(target_os = "linux")]
 		if let Some(socket) = self.socket.take() {
@@ -341,6 +344,13 @@ mod win {
 							if worker_stopping.load(Ordering::Acquire) {
 								break;
 							}
+							// A client that connected, wrote, and closed before this
+							// connect surfaces as ERROR_NO_DATA with the pipe still
+							// attached to the dead client; disconnecting here is what
+							// lets the next ConnectNamedPipe succeed instead of
+							// retrying against the closed client forever.
+							// SAFETY: the handle is the server's pipe.
+							let _ = unsafe { DisconnectNamedPipe(thread_handle.raw()) };
 							std::thread::sleep(Duration::from_millis(50));
 							continue;
 						}
