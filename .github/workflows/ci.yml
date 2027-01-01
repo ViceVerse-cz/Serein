@@ -108,11 +108,18 @@ jobs:
               diff_file="$(mktemp)"
               git diff --no-renames -U0 "$BASE_SHA...$HEAD_SHA" -- "$manifest" > "$diff_file" || true
               if ! awk '
-                FNR==NR && /^\[target\./ { sec[++n]=$0; start[n]=FNR; next }
+                FNR==NR && /^\[/ { sec[++n]=$0; start[n]=FNR; next }
                 FNR==NR { next }
-                /^@@/ { if (match($0, /\+[0-9]+/)) { line=substr($0, RSTART+1, RLENGTH-1)+0; cur="" } next }
-                /^\+[^+]/ { if (line != "") { while (++i <= n && start[i] <= line) cur=sec[i]; if (cur !~ /cfg\(target_os = "linux"\)/) bad=1; line++ } }
-                END { exit bad ? 0 : 1 }' "$manifest" "$diff_file"; then
+                /^@@/ { if (match($0, /\+[0-9]+/)) { line=substr($0, RSTART+1, RLENGTH-1)+0 } next }
+                /^\+[^+]/ {
+                  if (line != "") {
+                    cur=""
+                    for (j=1; j<=n; j++) if (start[j] <= line) cur=sec[j]
+                    if (cur !~ /^\[target\..*cfg\(target_os = "linux"\)/) bad=1
+                    line++
+                  }
+                }
+                END { exit bad ? 1 : 0 }' "$manifest" "$diff_file"; then
                 full=true
               fi
               rm -f "$diff_file"
