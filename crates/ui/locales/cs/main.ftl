@@ -7351,3 +7351,5 @@ timeline-translation-failed-model = Model překladu není dostupný.
 timeline-translation-failed-engine = Offline překladový modul nedokázal tuto zprávu přeložit.
 timeline-translation-failed-busy = Ve frontě je příliš mnoho překladů. Zkuste to za chvíli znovu.
 
+channel-hidden-name = Skrytý kanál
+channel-hidden-access = Nemáte přístup

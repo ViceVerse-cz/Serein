@@ -1484,7 +1484,22 @@ fn access_candidates(state: &State, event: &Event) -> Vec<model::Id> {
 /// Treating a routine reconnect as invalidation wiped the whole local cache on every sleep/wake
 /// or network blip (issue #1165).
 fn wipes_history(state: &State, event: &Event) -> bool {
-	matches!(event, Event::PermissionsChanged | Event::Unavailable(_))
+	let obfuscated = match event {
+		Event::ChannelChanged(patch) => {
+			matches!(patch.obfuscated, model::Patch::Value(true))
+				&& state.channel(patch.id).is_some()
+		}
+		Event::ChannelCreated(channel) => {
+			channel.obfuscated && channel.guild.is_some() && state.channel(channel.id).is_some()
+		}
+		Event::ThreadChanged { patch, .. } => {
+			matches!(patch.obfuscated, model::Patch::Value(true))
+				&& state.channel(patch.id).is_some()
+		}
+		_ => false,
+	};
+	obfuscated
+		|| matches!(event, Event::PermissionsChanged | Event::Unavailable(_))
 		|| matches!(event, Event::RecipientRemoved { user, .. } if state.user.as_ref().is_some_and(|owner| owner.id == *user))
 		|| matches!(event, Event::Reactions(client_core::reactions::Event::Read {channel,result:Err(Failure::Forbidden),..}) if state.selected==Some(*channel))
 		|| matches!(event, Event::HistoryFailed { channel, request, failure: Failure::Forbidden }
@@ -4757,6 +4772,7 @@ impl Desktop {
 							user_limit: Patch::Absent,
 							bitrate: Patch::Absent,
 							topic: Patch::Absent,
+							obfuscated: Patch::Absent,
 							slowmode: Patch::Absent,
 							id: channel,
 							name: name.map_or(Patch::Absent, Patch::Value),
@@ -5144,6 +5160,7 @@ impl Desktop {
 							kind: 11,
 							recipients: vec![],
 							last_message: None,
+							obfuscated: false,
 							member_list_id: None,
 							tags: (!tags.is_empty()).then(|| {
 								Box::new(model::forum::Tags {
@@ -5205,6 +5222,7 @@ impl Desktop {
 							},
 							recipients: vec![],
 							last_message: None,
+							obfuscated: false,
 							member_list_id: None,
 							tags: None,
 							message_count: None,

@@ -103,6 +103,7 @@ impl<'a> Roster<'a> {
 		let mut buckets: Vec<Vec<(usize, &Channel)>> = vec![Vec::new(); rosters.len()];
 		for channel in &state.channels {
 			if let Some(&(index, position)) = rank.get(&channel.id)
+				&& !channel.obfuscated
 				&& scope.admits(channel, state)
 				&& (show_hidden || state.can_view(channel.id))
 				&& state.channel_listed(channel)

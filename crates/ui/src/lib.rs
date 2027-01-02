@@ -6669,11 +6669,25 @@ impl MessagingUi {
 					.is_some()
 			});
 			self.focus_switched_composer = state.selected.is_some() && !profile_keeps_focus;
+			let previous = self.navigation_channel;
 			self.navigation_channel = state.selected;
-			self.guild = state
-				.selected
-				.and_then(|id| state.channel(id))
-				.and_then(|channel| channel.guild);
+			if state.selected.is_none()
+				&& previous
+					.and_then(|id| state.channel(id))
+					.is_some_and(|channel| channel.obfuscated)
+			{
+				// Revocation clears the conversation, but keeps the server being browsed.
+				self.guild = self.guild.or_else(|| {
+					previous
+						.and_then(|id| state.channel(id))
+						.and_then(|channel| channel.guild)
+				});
+			} else {
+				self.guild = state
+					.selected
+					.and_then(|id| state.channel(id))
+					.and_then(|channel| channel.guild);
+			}
 		}
 		// A server can go away while its channels are browsed beside another conversation.
 		if self.guild.is_some_and(|id| state.guild(id).is_none()) {
@@ -7930,16 +7944,19 @@ impl MessagingUi {
 			self.timeline.pending_channel_reference = Some(id);
 		}
 		if let Some(id) = self.timeline.pending_channel_reference {
-			if let Some(target) = state
-				.channel(id)
-				.filter(|c| c.guild.is_some() && (c.supports_text() || matches!(c.kind, 15 | 16)))
-			{
+			if let Some(target) = state.channel(id).filter(|c| {
+				c.guild.is_some()
+					&& !c.obfuscated
+					&& (c.supports_text() || matches!(c.kind, 15 | 16))
+			}) {
 				self.timeline.pending_channel_reference = None;
 				self.guild = target.guild;
 				if let Some(command) = state.select(id) {
 					commands.push(command);
 				}
-			} else if state.channel_action_status(id).is_some() {
+			} else if state.channel(id).is_some_and(|c| c.obfuscated)
+				|| state.channel_action_status(id).is_some()
+			{
 				self.timeline.pending_channel_reference = None;
 			} else if let Some(guild) = state
 				.selected
@@ -9886,6 +9903,7 @@ mod composer_tests {
 				position: 0,
 				recipients: vec![],
 				last_message: None,
+				obfuscated: false,
 				member_list_id: None,
 				tags: None,
 				message_count: None,
@@ -10331,6 +10349,50 @@ mod composer_tests {
 					.any(|command| matches!(command, Command::MarkRead { .. }))
 			);
 		}
+	}
+
+	#[test]
+	fn revoking_the_selected_channel_keeps_its_server_browsed() {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut state = test_support::demo_state();
+		let channel = state.selected.unwrap();
+		let guild = state.channel(channel).unwrap().guild.unwrap();
+		let mut view = MessagingUi::default();
+		let frame = |view: &mut MessagingUi, state: &mut State| {
+			ctx.run_ui(Default::default(), |ui| {
+				view.show(ui, state);
+			})
+			.drop_without_applying_deltas();
+		};
+		frame(&mut view, &mut state);
+		assert_eq!(view.guild, Some(guild));
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::ChannelChanged(model::ChannelPatch {
+				user_limit: model::Patch::Absent,
+				bitrate: model::Patch::Absent,
+				topic: model::Patch::Absent,
+				obfuscated: model::Patch::Value(true),
+				slowmode: model::Patch::Absent,
+				icon: model::Patch::Absent,
+				last_message: model::Patch::Absent,
+				id: channel,
+				name: model::Patch::Absent,
+				parent_id: model::Patch::Absent,
+				position: model::Patch::Absent,
+				kind: model::Patch::Absent,
+				message_count: model::Patch::Absent,
+				tags: model::Patch::Absent,
+				owner: model::Patch::Absent,
+			}),
+		});
+		assert!(state.selected.is_none());
+		assert!(state.channel(channel).is_some_and(|c| c.obfuscated));
+		view.timeline.pending_channel_reference = Some(channel);
+		frame(&mut view, &mut state);
+		assert_eq!(view.guild, Some(guild));
+		assert_eq!(view.timeline.pending_channel_reference, None);
 	}
 
 	/// Regression: leaving a server browsed beside another conversation left its empty channel
@@ -12452,6 +12514,7 @@ mod composer_tests {
 				parent_id: None,
 				position: 0,
 				recipients: vec![],
+				obfuscated: false,
 				member_list_id: None,
 				tags: None,
 				message_count: None,
@@ -12530,6 +12593,7 @@ mod composer_tests {
 				name: "Synthetic".into(),
 				kind: 0,
 				recipients: Vec::new(),
+				obfuscated: false,
 				member_list_id: Some("everyone".into()),
 				tags: None,
 				message_count: None,
@@ -12729,6 +12793,7 @@ mod composer_tests {
 				name: "Synthetic".into(),
 				kind: 1,
 				recipients: Vec::new(),
+				obfuscated: false,
 				member_list_id: None,
 				tags: None,
 				message_count: None,
@@ -13305,6 +13370,7 @@ mod composer_tests {
 					name: "Open conversation".into(),
 					kind: if guild.is_some() { 0 } else { 1 },
 					recipients: vec![user.clone()],
+					obfuscated: false,
 					member_list_id: None,
 					tags: None,
 					message_count: None,
@@ -13981,6 +14047,7 @@ mod composer_tests {
 				name: "Synthetic".into(),
 				kind: 1,
 				recipients: Vec::new(),
+				obfuscated: false,
 				member_list_id: None,
 				tags: None,
 				message_count: None,

@@ -794,22 +794,21 @@ impl State {
 		})
 	}
 	pub fn channel_reference_name(&self, id: Id) -> Option<&str> {
-		self.channel(id)
-			.filter(|channel| {
-				channel.guild.is_some() && matches!(channel.kind, 0 | 5 | 10..=12 | 15 | 16)
-			})
-			.map(|channel| channel.name.as_str())
-			.or_else(|| {
-				self.channel_actions
-					.reference_names
-					.iter()
-					.find(|(known, _)| *known == id)
-					.map(|(_, name)| name.as_ref())
-			})
+		if let Some(channel) = self.channel(id) {
+			return (!channel.obfuscated
+				&& channel.guild.is_some()
+				&& matches!(channel.kind, 0 | 5 | 10..=12 | 15 | 16))
+			.then_some(channel.name.as_str());
+		}
+		self.channel_actions
+			.reference_names
+			.iter()
+			.find(|(known, _)| *known == id)
+			.map(|(_, name)| name.as_ref())
 	}
 	fn remember_channel_reference_name(&mut self, channel: &model::Channel) {
 		self.forget_channel_reference_name(channel.id);
-		if channel.name.len() > MAX_CHANNEL_REFERENCE_NAME_BYTES {
+		if channel.obfuscated || channel.name.len() > MAX_CHANNEL_REFERENCE_NAME_BYTES {
 			return;
 		}
 		while self.channel_actions.reference_names.len() >= MAX_CHANNEL_REFERENCE_NAMES
@@ -1067,6 +1066,7 @@ impl State {
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
 								topic: Patch::Absent,
+								obfuscated: Patch::Absent,
 								slowmode: Patch::Absent,
 								id: channel,
 								name: if renamed {
@@ -1266,6 +1266,7 @@ impl State {
 							user_limit: Patch::Absent,
 							bitrate: Patch::Absent,
 							topic: Patch::Absent,
+							obfuscated: Patch::Absent,
 							slowmode: Patch::Absent,
 							id: channel,
 							name: Patch::Absent,
@@ -1286,6 +1287,7 @@ impl State {
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
 								topic: Patch::Absent,
+								obfuscated: Patch::Absent,
 								slowmode: Patch::Absent,
 								id: shift_id,
 								name: Patch::Absent,
@@ -1389,6 +1391,7 @@ mod tests {
 				recipients: vec![],
 				last_message: None,
 				icon: None,
+				obfuscated: false,
 				member_list_id: None,
 				tags: None,
 				message_count: None,
@@ -1667,6 +1670,7 @@ mod tests {
 			recipients: vec![],
 			last_message: None,
 			icon: None,
+			obfuscated: false,
 			member_list_id: None,
 			tags: None,
 			message_count: None,
@@ -1813,6 +1817,7 @@ mod tests {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					topic: Patch::Absent,
+					obfuscated: Patch::Absent,
 					slowmode: Patch::Absent,
 					id: Id(4),
 					name: Patch::Absent,
@@ -1949,6 +1954,7 @@ mod tests {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					topic: Patch::Absent,
+					obfuscated: Patch::Absent,
 					slowmode: Patch::Absent,
 					id: Id(4),
 					name: Patch::Value(renamed.into()),
@@ -2014,6 +2020,7 @@ mod tests {
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
 				topic: Patch::Absent,
+				obfuscated: Patch::Absent,
 				slowmode: Patch::Absent,
 				id: Id(4),
 				name: Patch::Value("Later edit".into()),
@@ -2072,6 +2079,7 @@ mod tests {
 					recipients: vec![],
 					last_message: None,
 					icon: None,
+					obfuscated: false,
 					member_list_id: None,
 					tags: None,
 					message_count: None,
@@ -2114,6 +2122,7 @@ mod tests {
 					recipients: vec![],
 					last_message: None,
 					icon: None,
+					obfuscated: false,
 					member_list_id: None,
 					tags: None,
 					message_count: None,
@@ -2239,6 +2248,7 @@ mod tests {
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
 				topic: Patch::Absent,
+				obfuscated: Patch::Absent,
 				slowmode: Patch::Absent,
 				id: Id(3),
 				name: Patch::Value("renamed".into()),

@@ -7401,3 +7401,5 @@ timeline-translation-failed-model = The translation model is unavailable.
 timeline-translation-failed-engine = The offline translation engine could not translate this message.
 timeline-translation-failed-busy = Too many translations are queued. Try again shortly.
 
+channel-hidden-name = Hidden channel
+channel-hidden-access = You don’t have access

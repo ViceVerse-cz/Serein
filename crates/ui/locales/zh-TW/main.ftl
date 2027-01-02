@@ -7215,3 +7215,5 @@ timeline-translation-failed-model = 翻譯模型無法使用。
 timeline-translation-failed-engine = 離線翻譯引擎無法翻譯此訊息。
 timeline-translation-failed-busy = 排隊翻譯過多。請稍後重試。
 
+channel-hidden-name = 隱藏頻道
+channel-hidden-access = 你沒有存取權限

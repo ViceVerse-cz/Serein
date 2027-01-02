@@ -639,6 +639,7 @@ mod tests {
 				kind: Default::default(),
 				recipients: vec![],
 				icon: None,
+				obfuscated: false,
 				member_list_id: Some("everyone".into()),
 				tags: None,
 				message_count: None,

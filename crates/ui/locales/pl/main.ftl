@@ -7380,3 +7380,5 @@ timeline-translation-failed-model = Model tłumaczenia jest niedostępny.
 timeline-translation-failed-engine = Silnik tłumaczenia offline nie mógł przetłumaczyć tej wiadomości.
 timeline-translation-failed-busy = Zbyt wiele tłumaczeń oczekuje w kolejce. Spróbuj ponownie za chwilę.
 
+channel-hidden-name = Ukryty kanał
+channel-hidden-access = Nie masz dostępu

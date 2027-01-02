@@ -78,6 +78,56 @@ struct ChannelMove {
 	shifts: Vec<(Id, i32)>,
 }
 
+/// Assign collision-free positions to movable rows in their new order.
+/// Obfuscated stubs keep their positions and are never included in a move request.
+/// Same-parent moves reuse the shared slot pool. Cross-parent moves keep every
+/// destination slot (movable and hidden) and give the source a fresh slot after
+/// the destination maximum, so a prepend/append never duplicates an occupied slot.
+fn assign_movable_positions(
+	ordered: &[&Channel],
+	source: Id,
+	same_parent: bool,
+) -> (i32, Vec<(Id, i32)>) {
+	let mut free: Vec<i32> = ordered
+		.iter()
+		.filter(|c| !c.obfuscated)
+		.map(|c| c.position.max(0))
+		.collect();
+	free.sort_unstable();
+	if same_parent {
+		let mut shifts = Vec::new();
+		let mut position = 0;
+		let mut slots = free.iter().copied();
+		for channel in ordered.iter().filter(|c| !c.obfuscated) {
+			let Some(pos) = slots.next() else { break };
+			if channel.id == source {
+				position = pos;
+			} else if channel.position != pos {
+				shifts.push((channel.id, pos));
+			}
+		}
+		(position, shifts)
+	} else {
+		let fresh = ordered
+			.iter()
+			.map(|c| c.position.max(0))
+			.max()
+			.map_or(0, |max| max + 1);
+		let mut shifts = Vec::new();
+		let mut slots = free.iter().copied();
+		for channel in ordered.iter().filter(|c| !c.obfuscated) {
+			if channel.id == source {
+				continue;
+			}
+			let Some(pos) = slots.next() else { break };
+			if channel.position != pos {
+				shifts.push((channel.id, pos));
+			}
+		}
+		(fresh, shifts)
+	}
+}
+
 fn drop_move(
 	state: &State,
 	source: &Channel,
@@ -103,16 +153,10 @@ fn drop_move(
 		let after = pointer_y >= target.rect.center().y;
 		let new_idx = if after { target_idx + 1 } else { target_idx };
 		categories.insert(new_idx, source);
-		let mut shifts = Vec::new();
-		for (idx, cat) in categories.iter().enumerate() {
-			let pos = idx as i32;
-			if cat.id != source.id && cat.position != pos {
-				shifts.push((cat.id, pos));
-			}
-		}
+		let (position, shifts) = assign_movable_positions(&categories, source.id, true);
 		return Some(ChannelMove {
 			parent: None,
-			position: new_idx as i32,
+			position,
 			lock_permissions: false,
 			shifts,
 		});
@@ -134,16 +178,11 @@ fn drop_move(
 				siblings.remove(pos);
 			}
 			siblings.insert(0, source);
-			let mut shifts = Vec::new();
-			for (idx, c) in siblings.iter().enumerate() {
-				let pos = idx as i32;
-				if c.id != source.id && c.position != pos {
-					shifts.push((c.id, pos));
-				}
-			}
+			let same = source.parent_id == Some(target.id);
+			let (position, shifts) = assign_movable_positions(&siblings, source.id, same);
 			return Some(ChannelMove {
 				parent: Some(target.id),
-				position: 0,
+				position,
 				lock_permissions: source.parent_id != Some(target.id),
 				shifts,
 			});
@@ -191,16 +230,11 @@ fn drop_move(
 	let after = pointer_y >= target.rect.center().y;
 	let new_idx = if after { target_idx + 1 } else { target_idx };
 	siblings.insert(new_idx, source);
-	let mut shifts = Vec::new();
-	for (idx, c) in siblings.iter().enumerate() {
-		let pos = idx as i32;
-		if c.id != source.id && c.position != pos {
-			shifts.push((c.id, pos));
-		}
-	}
+	let same = source.parent_id == target.parent;
+	let (position, shifts) = assign_movable_positions(&siblings, source.id, same);
 	Some(ChannelMove {
 		parent: target.parent,
-		position: new_idx as i32,
+		position,
 		lock_permissions: source.parent_id != target.parent && target.parent.is_some(),
 		shifts,
 	})
@@ -296,14 +330,19 @@ fn rows_at<'a>(
 		scope.admits(c, state)
 			&& (show_hidden || state.can_view(c.id))
 			&& !roster.lifted(c.id)
-			&& state.channel_listed(c)
+			&& (c.obfuscated || state.channel_listed(c))
 	};
 	// Threads appear only beneath their parents, following Discord's relevance rules.
 	let mut threads = guild.map_or_else(BTreeMap::new, |guild| {
 		state.sidebar_threads(guild, rules.now, rules.hide_muted)
 	});
 	for list in threads.values_mut() {
-		list.retain(|c| admitted(c));
+		list.retain(|c| {
+			admitted(c)
+				&& !c
+					.parent_id
+					.is_some_and(|id| state.channel(id).is_some_and(|p| p.obfuscated))
+		});
 	}
 	for channel in channels
 		.iter()
@@ -348,12 +387,22 @@ fn rows_at<'a>(
 	}
 	for category in categories {
 		let children = groups.remove(&Some(category.id)).unwrap_or_default();
+		if category.obfuscated && !show_hidden {
+			// The hidden header is opt-in; its independently visible children stay listed.
+			for channel in children {
+				append(channel, Slot::Tree, &mut tree);
+			}
+			continue;
+		}
 		// Opt-in mode drops a category with nothing listed even while showing hidden ones.
-		if children.is_empty() && (!show_hidden || !state.channel_listed(category)) {
+		if children.is_empty()
+			&& (!show_hidden || (!category.obfuscated && !state.channel_listed(category)))
+		{
 			continue;
 		}
 		tree.push(Row::Category(category, count(&children)));
-		let collapsed = collapsed.contains(&category.id);
+		// Hidden categories have no working expand control, so their readable children remain shown.
+		let collapsed = !category.obfuscated && collapsed.contains(&category.id);
 		for channel in children {
 			if !collapsed {
 				append(channel, Slot::Tree, &mut tree);
@@ -375,6 +424,31 @@ fn rows_at<'a>(
 }
 
 /// Collapsible category chrome. Real categories and shortcut headings share this painter.
+fn hidden_row(ui: &mut egui::Ui, channel: &Channel, height: f32) {
+	let label = format!(
+		"{} · {} · {}",
+		crate::i18n::translate("channel-hidden-name"),
+		crate::i18n::translate_if_key(kind_label(channel.kind)),
+		crate::i18n::translate("channel-hidden-access")
+	);
+	ui.push_id(channel.id, |ui| {
+		ui.add_enabled_ui(false, |ui| {
+			ui.horizontal(|ui| {
+				ui.set_min_height(height);
+				crate::icons::inline(
+					ui,
+					crate::icons::Icon::Lock,
+					16.0,
+					ui.visuals().weak_text_color(),
+				);
+				ui.label(crate::i18n::translate("channel-hidden-name"))
+			})
+			.inner
+			.on_disabled_hover_text(&label)
+			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, label.as_str()));
+		});
+	});
+}
 fn category_header(
 	ui: &mut egui::Ui,
 	id: impl egui::AsIdSalt,
@@ -588,6 +662,7 @@ fn paint_shelf_rule(ui: &egui::Ui, rect: egui::Rect, rows: &[CachedRow], index: 
 
 fn kind_label(kind: u8) -> &'static str {
 	match kind {
+		4 => "categories-category-header-category",
 		0 => "categories-paint-shelf-rule-text-channel",
 		1 => "categories-paint-shelf-rule-direct-message",
 		2 => "categories-paint-shelf-rule-server-voice-channel",
@@ -948,6 +1023,10 @@ impl MessagingUi {
 						}
 						CachedRow::Category(category, count) => {
 							let category = &state.channels[category];
+							if category.obfuscated {
+								hidden_row(ui, category, row_height);
+								continue;
+							}
 							let draggable = !state.channel_action_pending()
 								&& state.can_manage_channel(category.id);
 							let collapsed =
@@ -996,6 +1075,10 @@ impl MessagingUi {
 						}
 						CachedRow::Channel(channel, slot, nested) => {
 							let channel = &state.channels[channel];
+							if channel.obfuscated {
+								hidden_row(ui, channel, row_height);
+								continue;
+							}
 							let draggable_pin = shortcuts_available
 								&& slot == Slot::Roster(Shortcut::Pinned)
 								&& state.can_view(channel.id);
@@ -2058,6 +2141,7 @@ mod tests {
 			name: format!("Synthetic {id}"),
 			kind,
 			recipients: vec![],
+			obfuscated: false,
 			member_list_id: None,
 			tags: None,
 			message_count: None,
@@ -2115,9 +2199,69 @@ mod tests {
 		assert_eq!(outcome.shifts, vec![(Id(20), 0)]);
 	}
 	#[test]
+	fn category_drop_skips_hidden_stubs_when_reordering() {
+		let mut cat_a = channel(10, 4, 0, None);
+		cat_a.guild = Some(Id(100));
+		let hidden = Channel::hidden_stub(Id(15), Id(100), 4, None, 1);
+		let mut cat_b = channel(20, 4, 2, None);
+		cat_b.guild = Some(Id(100));
+		let state = State {
+			channels: vec![cat_a.clone(), hidden, cat_b.clone()],
+			..State::default()
+		};
+		let target = DropRow {
+			id: Id(20),
+			kind: 4,
+			parent: None,
+			rect: egui::Rect::from_min_max(egui::pos2(0.0, 10.0), egui::pos2(100.0, 30.0)),
+		};
+		let outcome = drop_move(&state, &cat_a, target, 25.0).unwrap();
+		assert_eq!(outcome.position, 2);
+		assert_eq!(outcome.shifts, vec![(Id(20), 0)]);
+		assert!(outcome.shifts.iter().all(|(id, _)| *id != Id(15)));
+	}
+	#[test]
+	fn channel_drop_skips_hidden_stubs_in_target_category() {
+		let source = channel(1, 0, 1, Some(Id(10)));
+		let visible = channel(2, 0, 0, Some(Id(20)));
+		let hidden = Channel::hidden_stub(Id(4), Id(100), 0, Some(Id(20)), 1);
+		let mut tail = channel(3, 0, 2, Some(Id(20)));
+		tail.guild = Some(Id(100));
+		let state = State {
+			channels: vec![
+				{
+					let mut c = source.clone();
+					c.guild = Some(Id(100));
+					c
+				},
+				{
+					let mut c = visible.clone();
+					c.guild = Some(Id(100));
+					c
+				},
+				hidden,
+				tail,
+			],
+			..State::default()
+		};
+		let target = DropRow {
+			id: Id(3),
+			kind: 0,
+			parent: Some(Id(20)),
+			rect: egui::Rect::from_min_max(egui::pos2(0.0, 10.0), egui::pos2(100.0, 30.0)),
+		};
+		let mut src = source.clone();
+		src.guild = Some(Id(100));
+		let outcome = drop_move(&state, &src, target, 29.0).unwrap();
+		assert_eq!(outcome.parent, Some(Id(20)));
+		assert_eq!(outcome.position, 2);
+		assert_eq!(outcome.shifts, vec![(Id(2), 0)]);
+		assert!(outcome.shifts.iter().all(|(id, _)| *id != Id(4)));
+	}
+	#[test]
 	fn hidden_channels_are_opt_in() {
 		let state = State {
-			channels: vec![channel(1, 0, 0, None)],
+			channels: vec![Channel::hidden_stub(Id(1), Id(100), 0, None, 0)],
 			..State::default()
 		};
 		assert!(!MessagingUi::default().show_hidden_channels);
@@ -2134,10 +2278,49 @@ mod tests {
 		assert_eq!(list(true).len(), 1);
 	}
 	#[test]
+	fn hidden_categories_follow_opt_in_and_ignore_collapsed_state() {
+		let mut state = test_support::demo_state();
+		state.guilds[0].id = Id(100);
+		state.channels = vec![
+			Channel::hidden_stub(Id(4), Id(100), 4, None, 0),
+			channel(7, 0, 0, Some(Id(4))),
+		];
+		state.invalidate_navigation();
+		state
+			.permissions
+			.replace(test_support::permission_snapshot(&state))
+			.unwrap();
+		let collapsed = BTreeSet::from([Id(4)]);
+		let listed = |show_hidden| {
+			rows(
+				&state,
+				Scope::Guild(Id(100)),
+				&Roster::default(),
+				&collapsed,
+				show_hidden,
+			)
+		};
+		let visible = listed(false);
+		assert!(matches!(
+			visible.as_slice(),
+			[Row::Channel(channel, Slot::Tree, false)] if channel.id == Id(7)
+		));
+		let hidden = listed(true);
+		assert_eq!(hidden.len(), 2);
+		assert!(matches!(&hidden[0], Row::Category(category, _) if category.id == Id(4)));
+		assert!(matches!(
+			&hidden[1],
+			Row::Channel(channel, Slot::Tree, false) if channel.id == Id(7)
+		));
+	}
+	#[test]
 	fn categories_without_visible_children_follow_hidden_visibility() {
 		let mut state = test_support::demo_state();
 		state.guilds[0].id = Id(100);
-		state.channels = vec![channel(4, 4, 0, None), channel(7, 0, 0, Some(Id(4)))];
+		state.channels = vec![
+			channel(4, 4, 0, None),
+			Channel::hidden_stub(Id(7), Id(100), 0, Some(Id(4)), 0),
+		];
 		state.invalidate_navigation();
 		let mut permissions = test_support::permission_snapshot(&state);
 		permissions.channels.retain(|c| c.id != Id(7));

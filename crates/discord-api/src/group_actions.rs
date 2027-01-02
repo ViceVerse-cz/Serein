@@ -131,6 +131,7 @@ impl DiscordApi {
 			user_limit: Patch::Absent,
 			bitrate: Patch::Absent,
 			topic: Patch::Absent,
+			obfuscated: Patch::Absent,
 			slowmode: Patch::Absent,
 			id: channel,
 			name,

@@ -7297,3 +7297,5 @@ timeline-translation-failed-model = Das Übersetzungsmodell ist nicht verfügbar
 timeline-translation-failed-engine = Die Offline-Übersetzungs-Engine konnte diese Nachricht nicht übersetzen.
 timeline-translation-failed-busy = Zu viele Übersetzungen sind in der Warteschlange. Versuche es gleich noch einmal.
 
+channel-hidden-name = Verborgener Kanal
+channel-hidden-access = Kein Zugriff

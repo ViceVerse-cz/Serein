@@ -1214,18 +1214,19 @@ fn channel_reference_name<'a>(
 	channels: &'a [model::Channel],
 	source: Option<&'a crate::mentions::MentionSource<'a>>,
 ) -> Option<&'a str> {
-	source
-		.and_then(|source| source.state.channel_reference_name(id))
-		.or_else(|| {
-			channels
-				.iter()
-				.find(|channel| {
-					channel.id == id
-						&& channel.guild.is_some()
-						&& matches!(channel.kind, 0 | 5 | 10..=12 | 15 | 16)
-				})
-				.map(|channel| channel.name.as_str())
-		})
+	let readable = |channel: &model::Channel| {
+		!channel.obfuscated
+			&& source.is_none_or(|source| {
+				source.state.can_view(channel.id) && source.state.can_read_history(channel.id)
+			})
+	};
+	if let Some(channel) = channels.iter().find(|channel| channel.id == id) {
+		return (channel.guild.is_some()
+			&& matches!(channel.kind, 0 | 5 | 10..=12 | 15 | 16)
+			&& readable(channel))
+		.then_some(channel.name.as_str());
+	}
+	source.and_then(|source| source.state.channel_reference_name(id))
 }
 
 /// Discord's quote rail and the gap between it and the quoted text.
@@ -2992,11 +2993,18 @@ impl Formatted {
 				style.mass_mention = true;
 				&resolved
 			} else if let Some(id) = style.channel {
+				let supported = render
+					.channels
+					.iter()
+					.find(|channel| channel.id == id)
+					.is_none_or(|channel| {
+						channel.guild.is_some() && matches!(channel.kind, 0 | 5 | 10..=12 | 15 | 16)
+					});
 				if let Some(name) = channel_reference_name(id, render.channels, render.source) {
 					resolved = format!("#{name}");
 					style.mass_mention = true;
 					&resolved
-				} else if render.channels.iter().all(|channel| channel.id != id) {
+				} else if supported {
 					resolved = "#unknown-channel".into();
 					style.mass_mention = true;
 					&resolved
@@ -5135,6 +5143,7 @@ mod tests {
 				parent_id: None,
 				position: 0,
 				recipients: vec![],
+				obfuscated: false,
 				member_list_id: None,
 				tags: None,
 				message_count: None,
@@ -6157,6 +6166,7 @@ mod tests {
 			parent_id: None,
 			position: 0,
 			recipients: vec![],
+			obfuscated: false,
 			member_list_id: None,
 			tags: None,
 			message_count: None,
@@ -7711,11 +7721,11 @@ mod tests {
 
 	#[test]
 	fn rtl_channel_references_preserve_unsupported_tokens_and_native_activation() {
-		for id in [2, 3] {
+		for id in [2, 3, 4] {
 			for keyboard in [false, true] {
 				let ctx = egui::Context::default();
 				crate::fonts::install(&ctx);
-				let channels = [model::Channel {
+				let voice = model::Channel {
 					user_limit: None,
 					bitrate: None,
 					topic: None,
@@ -7728,12 +7738,14 @@ mod tests {
 					parent_id: None,
 					position: 0,
 					recipients: vec![],
+					obfuscated: false,
 					member_list_id: None,
 					tags: None,
 					message_count: None,
 					icon: None,
 					owner: None,
-				}];
+				};
+				let channels = [voice, model::Channel::hidden_stub(Id(4), Id(1), 0, None, 0)];
 				let parsed = Formatted::parse(&format!("مرحبا <#{id}> نهاية"));
 				let channel = std::cell::RefCell::new(None);
 				let snapshot = std::cell::RefCell::new(Vec::new());
@@ -7813,7 +7825,7 @@ mod tests {
 				}
 				assert_eq!(
 					*channel.borrow(),
-					(id == 3).then_some(Id(id)),
+					(id != 2).then_some(Id(id)),
 					"unsupported channels are inert for pointer and keyboard activation"
 				);
 			}
@@ -8140,6 +8152,7 @@ mod tests {
 			parent_id: None,
 			position: 0,
 			recipients: vec![],
+			obfuscated: false,
 			member_list_id: None,
 			tags: None,
 			message_count: None,

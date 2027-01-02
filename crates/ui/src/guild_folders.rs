@@ -1128,6 +1128,7 @@ mod tests {
 			recipients: vec![],
 			last_message: Some(Id(500)),
 			icon: None,
+			obfuscated: false,
 			member_list_id: None,
 			message_count: None,
 			tags: None,

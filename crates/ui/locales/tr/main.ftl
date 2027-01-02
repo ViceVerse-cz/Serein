@@ -7205,3 +7205,5 @@ timeline-translation-failed-model = Çeviri modeli kullanılamıyor.
 timeline-translation-failed-engine = Çevrimdışı çeviri motoru bu iletiyi çeviremedi.
 timeline-translation-failed-busy = Kuyrukta çok fazla çeviri var. Biraz sonra yeniden deneyin.
 
+channel-hidden-name = Gizli kanal
+channel-hidden-access = Erişim izniniz yok

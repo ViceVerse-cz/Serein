@@ -46,6 +46,7 @@ fn ready() -> Event {
 				recipients: vec![],
 				last_message: None,
 				message_count: None,
+				obfuscated: false,
 				member_list_id: None,
 				user_limit: None,
 				bitrate: None,

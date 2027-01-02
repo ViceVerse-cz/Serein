@@ -1856,10 +1856,9 @@ Role administration is outside the product scope.
 
 The documented [CHANNEL_OBFUSCATED flag](https://docs.discord.com/developers/resources/channel#obfuscated-channels)
 (bit 17 / 131072), described in the [obfuscation change log](https://docs.discord.com/developers/change-log#channel-obfuscation-for-users-and-bots),
-is authoritative for this path. Placeholder names are not permission evidence. READY omits flagged
-channels and threads under flagged parents; an independently visible child of an obfuscated category
+is authoritative for this path. Placeholder names are not permission evidence. READY retains flagged guild channels as bounded, display-only stubs with only ID, guild, type, position and parent. The opt-in sidebar shows a localized locked row. Spaces, flagged threads and threads under flagged parents are omitted; an independently visible child of an obfuscated category
 remains visible. CHANNEL_CREATE/UPDATE and guild channel snapshots revoke flagged IDs through the
-existing removal path. Thread create/update/archive admission follows the same flag boundary.
+existing removal path before retaining the sanitized row. Stubs grant no permissions, history, or voice access. Hidden voice occupants are out of scope. Thread create/update/archive admission follows the same flag boundary.
 Raw navigation item and duplicate-ID limits apply before filtering. Thread sync carries explicit
 hidden-ID removals in the same bounded event, including a currently browsed archived thread;
 ordinary absence from an active-thread snapshot still preserves that archived view.

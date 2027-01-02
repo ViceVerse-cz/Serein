@@ -303,7 +303,13 @@ impl Layout {
 				channels
 					.iter()
 					.find(|c| c.id == id)
-					.map(|c| (&c.name, crate::channel_pill::icon(c, channels) as u8))
+					.map(|c| {
+						(
+							(!c.obfuscated).then_some(c.name.as_str()),
+							c.obfuscated,
+							crate::channel_pill::icon(c, channels) as u8,
+						)
+					})
 					.hash(&mut key);
 			}
 		}
@@ -372,7 +378,9 @@ impl Layout {
 				background = colors.mention_bg;
 				len
 			} else if let Some((id, len)) = model::channel_mention_prefix(tail) {
-				let channel = channels.iter().find(|c| c.id == id && c.guild.is_some());
+				let channel = channels
+					.iter()
+					.find(|c| c.id == id && c.guild.is_some() && !c.obfuscated);
 				let name =
 					channel.map_or_else(|| format!("unknown-channel ({id})"), |c| c.name.clone());
 				icon = Some(channel.map_or(crate::icons::Icon::Hash, |c| {
