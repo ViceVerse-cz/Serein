@@ -1,6 +1,8 @@
 //! Applies Settings > Network: runs Auto checks, owns the loopback relay and publishes the
 //! route every Serein client reads. Nothing outside the process is changed.
-use client_core::network_bypass::{self as bypass, Credentials, Probe, ProbeHandle, Relay, Route};
+use client_core::network_bypass::{
+	self as bypass, Credentials, Probe, ProbeHandle, Relay, Route, SocksUdp,
+};
 use model::network_bypass::{NetworkBypass, NetworkBypassMode};
 
 #[derive(Default)]
@@ -52,7 +54,7 @@ impl Network {
 					ui.network_error = Some("network-error-saved");
 					// Fail closed: an unusable saved proxy must not silently go direct.
 					self.relay = None;
-					bypass::publish(Route::Unavailable, true);
+					bypass::publish(Route::Unavailable, true, None);
 					self.published = None;
 				}
 			}
@@ -94,23 +96,23 @@ impl Network {
 		let credentials = match credentials {
 			// Nothing dials the proxy without its credentials: REST waits, the rest fails.
 			crate::proxy_auth::State::Pending => {
-				bypass::publish(Route::Unavailable, false);
+				bypass::publish(Route::Unavailable, false, None);
 				self.published = Some(inputs);
 				return;
 			}
 			crate::proxy_auth::State::Failed => {
-				bypass::publish(Route::Unavailable, true);
+				bypass::publish(Route::Unavailable, true, None);
 				self.published = Some(inputs);
 				return;
 			}
 			crate::proxy_auth::State::Ready(credentials) => credentials.clone(),
 		};
 		match self.route(settings, credentials, runtime) {
-			Ok((route, relay)) => {
+			Ok((route, socks_udp, relay)) => {
 				if relay == Relayed::No {
 					self.relay = None;
 				}
-				bypass::publish(route, true);
+				bypass::publish(route, true, socks_udp);
 				if relay == Relayed::Reconfigured {
 					bypass::renew();
 				}
@@ -120,7 +122,7 @@ impl Network {
 			}
 			Err(()) => {
 				ui.network_error = Some("network-error-relay");
-				bypass::publish(Route::Unavailable, true);
+				bypass::publish(Route::Unavailable, true, None);
 				// Not recorded as published, so the next frame retries.
 				return;
 			}
@@ -138,7 +140,7 @@ impl Network {
 		// current one meanwhile.
 		if self.effective.is_none() {
 			// Requests that do not wait fail rather than going direct before the check picks.
-			bypass::publish(Route::Unavailable, false);
+			bypass::publish(Route::Unavailable, false, None);
 			self.published = None;
 		}
 		let wake = ctx.clone();
@@ -147,24 +149,41 @@ impl Network {
 	}
 
 	/// The route for concrete settings, starting or reconfiguring the relay when SOCKS or the
-	/// DPI bypass needs it.
+	/// DPI bypass needs it. SOCKS routes also publish the endpoint voice media dials for
+	/// RFC 1928 UDP ASSOCIATE, which the relay's HTTP CONNECT tunnels cannot carry.
 	fn route(
 		&mut self,
 		settings: &NetworkBypass,
 		credentials: Option<Credentials>,
 		runtime: &tokio::runtime::Handle,
-	) -> Result<(Route, Relayed), ()> {
+	) -> Result<(Route, Option<SocksUdp>, Relayed), ()> {
 		match settings.mode {
 			NetworkBypassMode::Direct | NetworkBypassMode::Auto => {
-				return Ok((Route::Direct, Relayed::No));
+				return Ok((Route::Direct, None, Relayed::No));
 			}
-			NetworkBypassMode::System => return Ok((Route::System, Relayed::No)),
+			NetworkBypassMode::System => return Ok((Route::System, None, Relayed::No)),
 			NetworkBypassMode::DpiBypass => {}
 			NetworkBypassMode::CloudflareWarp | NetworkBypassMode::CustomProxy => {
 				let endpoint = settings.proxy_endpoint().ok().flatten().ok_or(())?;
 				if let Some(route) = Route::upstream(&endpoint, credentials.clone()) {
-					return Ok((route, Relayed::No));
+					return Ok((route, None, Relayed::No));
 				}
+				let socks_udp = Some(SocksUdp {
+					endpoint: endpoint.clone(),
+					credentials: credentials.clone(),
+				});
+				let relayed = match &self.relay {
+					Some(relay) => {
+						relay.set_upstream(settings, credentials);
+						Relayed::Reconfigured
+					}
+					None => {
+						self.relay =
+							Some(Relay::start(runtime, settings, credentials).map_err(|_| ())?);
+						Relayed::Started
+					}
+				};
+				return Ok((self.relay.as_ref().ok_or(())?.route(), socks_udp, relayed));
 			}
 		}
 		let relayed = match &self.relay {
@@ -177,7 +196,7 @@ impl Network {
 				Relayed::Started
 			}
 		};
-		Ok((self.relay.as_ref().ok_or(())?.route(), relayed))
+		Ok((self.relay.as_ref().ok_or(())?.route(), None, relayed))
 	}
 }
 
