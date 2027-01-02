@@ -862,6 +862,9 @@ fn left_rounded_mesh(
 
 /// Width of the strip between two sheets, where the title bar's surface shows.
 pub const SEAM: f32 = 8.0;
+/// How far sidebar row highlights stop short of the panel edge: 1 px clear of the 2 px
+/// floating scrollbar drawn there, as Discord leaves.
+pub const SCROLL_GAP: f32 = 3.0;
 
 /// Runs the title bar's surface down through `gap`, rounding the sheets on both sides of it.
 /// Paint it last: it also covers the corners of whatever those sheets drew.
