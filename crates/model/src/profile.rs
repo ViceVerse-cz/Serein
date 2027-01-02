@@ -211,6 +211,11 @@ pub struct UserProfile {
 	/// Owned and earnable badges from the optional catalog read; display order included.
 	pub badge_catalog: Option<Box<crate::badges::BadgeCatalog>>,
 	pub limited: bool,
+	/// Editable identity fields (account bio/pronouns/name, or the server nick/bio/pronouns)
+	/// are missing or truncated in the retained copy, so a save could overwrite values this
+	/// client never saw. Display-only omissions (null summary lists, over-cap lists the
+	/// service or this client's bounds dropped) do not set this.
+	pub edit_incomplete: bool,
 	/// The account's Profile Privacy hides details from this viewer; the card says so.
 	pub private: bool,
 }

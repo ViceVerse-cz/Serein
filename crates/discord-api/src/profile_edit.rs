@@ -37,6 +37,29 @@ impl DiscordApi {
 		Ok(())
 	}
 
+	pub(super) async fn fetch_profile(
+		&self,
+		user: Id,
+		guild: Option<Id>,
+		with_mutuals: bool,
+	) -> Result<UserProfile, Failure> {
+		let mut path = format!(
+			"/users/{user}/profile?with_mutual_guilds={with_mutuals}&with_mutual_friends={with_mutuals}&with_mutual_friends_count=false"
+		);
+		if let Some(guild) = guild {
+			path.push_str(&format!("&guild_id={guild}"));
+		}
+		let bytes = self
+			.request_limited(Method::GET, &path, None, profile::MAX_PROFILE_WIRE)
+			.await?;
+		let profile =
+			profile::decode_profile(&bytes, guild, with_mutuals).map_err(|_| Failure::Protocol)?;
+		if profile.user.id != user {
+			return Err(Failure::Protocol);
+		}
+		Ok(profile)
+	}
+
 	pub(super) async fn edit_profile(
 		&self,
 		user: Id,
@@ -76,7 +99,7 @@ impl DiscordApi {
 			.request_limited(Method::GET, &path, None, profile::MAX_PROFILE_WIRE)
 			.await?;
 		let saved = profile::decode_profile(&bytes, None, false).map_err(|_| Failure::Protocol)?;
-		if saved.user.id != user || saved.limited || saved.guild.is_some() {
+		if saved.user.id != user || saved.edit_incomplete || saved.guild.is_some() {
 			return Err(Failure::ProtocolAt(
 				"Full account profile is unavailable; reload before editing",
 			));
@@ -168,7 +191,7 @@ impl DiscordApi {
 				"Full server profile is unavailable; reload before editing",
 			));
 		};
-		if saved.user.id != user || saved.limited || saved_guild.guild != guild {
+		if saved.user.id != user || saved.edit_incomplete || saved_guild.guild != guild {
 			return Err(Failure::ProtocolAt(
 				"Full server profile is unavailable; reload before editing",
 			));

@@ -425,6 +425,7 @@ struct Member {
 #[derive(Deserialize)]
 struct Badge {
 	id: String,
+	#[serde(default)]
 	description: String,
 	#[serde(default)]
 	icon: Option<String>,
@@ -435,6 +436,7 @@ struct Connection {
 	kind: String,
 	#[serde(default)]
 	id: String,
+	#[serde(default)]
 	name: String,
 	#[serde(default)]
 	verified: bool,
@@ -501,6 +503,19 @@ fn text(value: String, chars: usize, limited: &mut bool) -> String {
 	*limited |= end < value.len();
 	value[..end].to_owned()
 }
+/// An editable identity text: truncation is both a display defect and unsafe to save over.
+fn text_edit(
+	value: String,
+	chars: usize,
+	limited: &mut bool,
+	edit_incomplete: &mut bool,
+) -> String {
+	let mut truncated = false;
+	let text = text(value, chars, &mut truncated);
+	*limited |= truncated;
+	*edit_incomplete |= truncated;
+	text
+}
 fn hash(value: Option<String>) -> Option<String> {
 	value.filter(|s| model::valid_avatar_hash(s))
 }
@@ -510,7 +525,7 @@ fn timestamp(value: Option<String>) -> Option<String> {
 pub fn decode_profile(
 	bytes: &[u8],
 	guild: Option<Id>,
-	with_mutuals: bool,
+	_with_mutuals: bool,
 ) -> Result<UserProfile, DecodeError> {
 	if bytes.len() > MAX_PROFILE_WIRE {
 		return Err(DecodeError);
@@ -530,15 +545,12 @@ pub fn decode_profile(
 	{
 		return Err(DecodeError);
 	}
-	let mut limited = dto.badges.limited
-		|| dto.guild_badges.limited
-		|| dto.connected_accounts.limited
-		// Null mutual lists are expected when those sections were not requested.
-		|| (dto.mutual_guilds.limited
-			&& (with_mutuals || !dto.mutual_guilds.items.is_empty()))
-		|| (dto.mutual_friends.limited
-			&& (with_mutuals || !dto.mutual_friends.items.is_empty()))
-		|| dto.user_profile.is_none();
+	// Summary lists (badges, connections, mutuals) arrive null for restricted, private,
+	// bot and not-requested profiles, and this client's caps truncate long ones by design;
+	// neither is a load failure. Only a missing account profile is unsafe to edit over:
+	// its bio, pronouns, banner and accent color would be shown as empty defaults.
+	let mut limited = false;
+	let mut edit_incomplete = dto.user_profile.is_none();
 	let board = dto.widgets.map(|widgets| {
 		// Board limits do not affect completeness of editable identity fields.
 		let mut board: Vec<ProfileGameWidget> = Vec::new();
@@ -585,13 +597,18 @@ pub fn decode_profile(
 		board.shrink_to_fit();
 		board
 	});
-	let username = text(dto.user.user.username.clone(), 128, &mut limited);
+	let username = text_edit(
+		dto.user.user.username.clone(),
+		128,
+		&mut limited,
+		&mut edit_incomplete,
+	);
 	let global_name = dto
 		.user
 		.user
 		.global_name
 		.as_ref()
-		.map(|s| text(s.clone(), 128, &mut limited));
+		.map(|s| text_edit(s.clone(), 128, &mut limited, &mut edit_incomplete));
 	let mut metadata = dto.user_profile.unwrap_or_default();
 	let mut equipped =
 		Equipped::parse(metadata.collectibles.take(), metadata.profile_effect.take());
@@ -601,18 +618,30 @@ pub fn decode_profile(
 		.items
 		.into_iter()
 		.chain(dto.guild_badges.items)
-		.map(|badge| ProfileBadge {
-			id: text(badge.id, 64, &mut limited),
-			description: text(badge.description, 256, &mut limited),
-			icon: badge.icon.filter(|icon| model::valid_badge_icon(icon)),
-			art: None,
+		// Only identity text warns; a trimmed badge or connection label does not.
+		.map(|badge| {
+			let id = text(badge.id, 64, &mut false);
+			// A badge with neither artwork nor description still needs a label.
+			let description = if badge.description.is_empty() {
+				id.clone()
+			} else {
+				text(badge.description, 256, &mut false)
+			};
+			ProfileBadge {
+				id,
+				description,
+				icon: badge.icon.filter(|icon| model::valid_badge_icon(icon)),
+				art: None,
+			}
 		})
 		.collect();
-	limited |= badges.len() > 16;
+	// The badge row keeps at most 16 by design; more is not a load failure.
 	badges.truncate(16);
 	badges.shrink_to_fit();
 	let guild = match (guild, dto.guild_member) {
 		(Some(guild), Some(mut member)) => {
+			// No server-profile metadata: its bio/pronouns are unknown, so never edit over them.
+			edit_incomplete |= dto.guild_member_profile.is_none();
 			let mut profile = dto.guild_member_profile.unwrap_or_default();
 			// A server profile's own effect or frame replaces the account's in that server.
 			let server =
@@ -624,7 +653,6 @@ pub fn decode_profile(
 				member.collectibles.take(),
 				member.display_name_styles.take(),
 			));
-			limited |= member.roles.limited;
 			member.roles.items.sort_unstable();
 			if member.roles.items.iter().any(|id| id.0 == 0)
 				|| member.roles.items.windows(2).any(|ids| ids[0] == ids[1])
@@ -635,19 +663,32 @@ pub fn decode_profile(
 			Some(GuildProfile {
 				guild,
 				roles: member.roles.items,
-				nick: member.nick.map(|n| text(n, 128, &mut limited)),
+				nick: member
+					.nick
+					.map(|n| text_edit(n, 128, &mut limited, &mut edit_incomplete)),
 				avatar: hash(member.avatar),
 				banner: hash(profile.banner.or(member.banner)),
-				bio: text(
+				bio: text_edit(
 					profile.bio.or(member.bio).unwrap_or_default(),
 					1024,
 					&mut limited,
+					&mut edit_incomplete,
 				),
-				pronouns: text(profile.pronouns.unwrap_or_default(), 64, &mut limited),
+				pronouns: text_edit(
+					profile.pronouns.unwrap_or_default(),
+					64,
+					&mut limited,
+					&mut edit_incomplete,
+				),
 				joined_at: timestamp(member.joined_at),
 			})
 		}
-		_ => None,
+		_ => {
+			// A server was requested but no member came back: the global card still shows,
+			// but there is no server identity to edit.
+			edit_incomplete |= guild.is_some();
+			None
+		}
 	};
 	// Exactly two colors are documented by observation; anything else is not a theme.
 	let theme_colors = metadata
@@ -675,21 +716,27 @@ pub fn decode_profile(
 			.accent_color
 			.or(dto.user.accent_color)
 			.filter(|c| *c <= 0xff_ffff),
-		bio: text(
+		bio: text_edit(
 			metadata.bio.or(dto.user.bio).unwrap_or_default(),
 			1024,
 			&mut limited,
+			&mut edit_incomplete,
 		),
-		pronouns: text(metadata.pronouns.unwrap_or_default(), 64, &mut limited),
+		pronouns: text_edit(
+			metadata.pronouns.unwrap_or_default(),
+			64,
+			&mut limited,
+			&mut edit_incomplete,
+		),
 		badges,
 		connections: dto
 			.connected_accounts
 			.items
 			.into_iter()
 			.map(|c| ProfileConnection {
-				kind: text(c.kind, 16, &mut limited),
-				id: text(c.id, 128, &mut limited),
-				name: text(c.name, 128, &mut limited),
+				kind: text(c.kind, 16, &mut false),
+				id: text(c.id, 128, &mut false),
+				name: text(c.name, 128, &mut false),
 				verified: c.verified,
 			})
 			.collect(),
@@ -699,7 +746,7 @@ pub fn decode_profile(
 			.into_iter()
 			.map(|g| ProfileGuild {
 				id: g.id,
-				nick: g.nick.map(|n| text(n, 128, &mut limited)),
+				nick: g.nick.map(|n| text(n, 128, &mut false)),
 			})
 			.collect(),
 		mutual_friends: dto
@@ -719,8 +766,10 @@ pub fn decode_profile(
 		badge_catalog: None,
 		private: dto.private,
 		limited,
+		edit_incomplete,
 	};
-	// Discard optional board summaries first; preserve complete editable profile fields.
+	// Fitting the byte bound by dropping display-only lists is deliberate truncation,
+	// not a load failure; editable fields are never evicted here.
 	while profile.bytes() > model::MAX_PROFILE_BYTES {
 		if profile
 			.board
@@ -730,7 +779,6 @@ pub fn decode_profile(
 			profile.board.as_mut().unwrap().shrink_to_fit();
 			continue;
 		}
-		profile.limited = true;
 		if profile.mutual_guilds.pop().is_some() {
 			profile.mutual_guilds.shrink_to_fit();
 		} else if profile.mutual_friends.pop().is_some() {
@@ -774,7 +822,7 @@ mod tests {
 				profile.user.avatar.as_deref(),
 				Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 			);
-			assert!(profile.limited);
+			assert!(!profile.limited && !profile.edit_incomplete);
 			assert!(profile.valid());
 			for invalid in [json!({}), json!(false), json!(1), json!(""), json!([null])] {
 				value[field] = invalid;
@@ -829,28 +877,63 @@ mod tests {
 		assert!(odd.effect_sku.is_none() && odd.frame_sku.is_none() && !odd.limited);
 	}
 	#[test]
-	fn unrequested_null_mutuals_do_not_hide_real_profile_limits() {
-		let mut value = json!({"user":{"id":"1","username":"synthetic"},"user_profile":{"bio":"About"},"mutual_guilds":null,"mutual_friends":null});
-		let decode = |value: &serde_json::Value, with_mutuals| {
-			decode_profile(value.to_string().as_bytes(), None, with_mutuals).unwrap()
+	fn benign_omissions_do_not_warn_but_missing_editable_fields_block_editing() {
+		let decode = |value: &serde_json::Value, guild: Option<Id>, with_mutuals: bool| {
+			decode_profile(value.to_string().as_bytes(), guild, with_mutuals).unwrap()
 		};
-		assert!(!decode(&value, false).limited);
-		assert_eq!(decode(&value, false).bio, "About");
-		assert!(decode(&value, true).limited);
-		for field in [
-			"user_profile",
-			"badges",
-			"guild_badges",
-			"connected_accounts",
-		] {
+		let mut value = json!({"user":{"id":"1","username":"synthetic"},"user_profile":{"bio":"About"},"mutual_guilds":null,"mutual_friends":null});
+		for with_mutuals in [false, true] {
+			let profile = decode(&value, None, with_mutuals);
+			assert!(!profile.limited && !profile.edit_incomplete);
+			assert_eq!(profile.bio, "About");
+		}
+		for field in ["badges", "guild_badges", "connected_accounts"] {
 			let mut partial = value.clone();
 			partial[field] = serde_json::Value::Null;
-			assert!(decode(&partial, false).limited);
+			let profile = decode(&partial, None, false);
+			assert!(!profile.limited && !profile.edit_incomplete, "{field}");
 		}
+		let mut partial = value.clone();
+		partial["user_profile"] = serde_json::Value::Null;
+		let profile = decode(&partial, None, false);
+		assert!(!profile.limited && profile.edit_incomplete);
+		// Over-cap summary lists are truncated by design, not load failures.
 		value["mutual_guilds"] = json!(vec![json!({"id":"2"}); 51]);
-		assert!(decode(&value, false).limited);
+		let profile = decode(&value, None, false);
+		assert!(!profile.limited && profile.mutual_guilds.len() == 50);
 		value["mutual_guilds"] = json!({});
 		assert!(decode_profile(value.to_string().as_bytes(), None, false).is_err());
+		// Bot shape: no account profile metadata and null summary lists.
+		let bot = json!({"user":{"id":"9","username":"bot","bot":true},"badges":null,"connected_accounts":null,"mutual_guilds":null,"mutual_friends":null});
+		let bot = decode(&bot, None, true);
+		assert!(!bot.limited && bot.edit_incomplete);
+		// A requested server with no member back still shows the global card.
+		let mut value =
+			json!({"user":{"id":"1","username":"synthetic"},"user_profile":{"bio":"About"}});
+		let profile = decode(&value, Some(Id(2)), true);
+		assert!(profile.guild.is_none() && !profile.limited && profile.edit_incomplete);
+		// Member without server-profile metadata: bio falls back, editing stays blocked.
+		value = json!({"user":{"id":"1","username":"synthetic"},"user_profile":{},"guild_member":{"roles":[],"nick":"Nick","bio":"Member bio"}});
+		let profile = decode(&value, Some(Id(2)), false);
+		let guild = profile.guild.as_ref().unwrap();
+		assert_eq!(guild.bio, "Member bio");
+		assert!(!profile.limited && profile.edit_incomplete);
+		// Crowded lists keep their caps; a badge without a description still decodes.
+		let crowded = json!({"user":{"id":"1","username":"synthetic"},"user_profile":{},
+			"badges":vec![json!({"id":"b"}); 17],"guild_badges":vec![json!({"id":"g","description":"d"}); 17],
+			"connected_accounts":vec![json!({"type":"github"}); 17],
+			"guild_member":{"roles":(1..=513).map(|id| id.to_string()).collect::<Vec<_>>()},"guild_member_profile":{"guild_id":"2"}});
+		let profile = decode(&crowded, Some(Id(2)), false);
+		assert!(!profile.limited && !profile.edit_incomplete);
+		assert_eq!(profile.badges.len(), 16);
+		assert_eq!(profile.badges[0].description, "b");
+		assert_eq!(profile.connections.len(), 16);
+		assert_eq!(profile.guild.as_ref().unwrap().roles.len(), 512);
+		// Truncated editable text is the genuine incompleteness that still flags.
+		let truncated = json!({"user":{"id":"1","username":"synthetic"},"user_profile":{"bio":"x".repeat(2000)}});
+		let profile = decode(&truncated, None, false);
+		assert!(profile.limited && profile.edit_incomplete);
+		assert_eq!(profile.bio.chars().count(), 1024);
 	}
 	/// The official client reads `private` from the profile response (unofficial).
 	#[test]
@@ -859,6 +942,7 @@ mod tests {
 		let profile = decode_profile(private.to_string().as_bytes(), None, true).unwrap();
 		assert!(profile.private);
 		assert!(profile.bio.is_empty() && profile.badges.is_empty());
+		assert!(!profile.limited && profile.edit_incomplete);
 		let public = json!({"user":{"id":"1","username":"misha"}});
 		assert!(
 			!decode_profile(public.to_string().as_bytes(), None, true)
@@ -922,15 +1006,13 @@ mod tests {
 		assert!(profile.limited);
 		assert!(profile.banner.is_none());
 		assert!(profile.mutual_guilds.len() <= 50);
-		assert!(
-			decode_profile(
-				br#"{"user":{"id":"1","username":"User"},"user_profile":null}"#,
-				None,
-				true,
-			)
-			.unwrap()
-			.limited
-		);
+		let no_metadata = decode_profile(
+			br#"{"user":{"id":"1","username":"User"},"user_profile":null}"#,
+			None,
+			true,
+		)
+		.unwrap();
+		assert!(!no_metadata.limited && no_metadata.edit_incomplete);
 
 		let edit = model::ServerProfileEdit {
 			nick: Some(Some("Server Nick".into())),
