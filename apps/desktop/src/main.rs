@@ -1484,7 +1484,22 @@ fn access_candidates(state: &State, event: &Event) -> Vec<model::Id> {
 /// Treating a routine reconnect as invalidation wiped the whole local cache on every sleep/wake
 /// or network blip (issue #1165).
 fn wipes_history(state: &State, event: &Event) -> bool {
-	matches!(event, Event::PermissionsChanged | Event::Unavailable(_))
+	let obfuscated = match event {
+		Event::ChannelChanged(patch) => {
+			matches!(patch.obfuscated, model::Patch::Value(true))
+				&& state.channel(patch.id).is_some()
+		}
+		Event::ChannelCreated(channel) => {
+			channel.obfuscated && channel.guild.is_some() && state.channel(channel.id).is_some()
+		}
+		Event::ThreadChanged { patch, .. } => {
+			matches!(patch.obfuscated, model::Patch::Value(true))
+				&& state.channel(patch.id).is_some()
+		}
+		_ => false,
+	};
+	obfuscated
+		|| matches!(event, Event::PermissionsChanged | Event::Unavailable(_))
 		|| matches!(event, Event::RecipientRemoved { user, .. } if state.user.as_ref().is_some_and(|owner| owner.id == *user))
 		|| matches!(event, Event::Reactions(client_core::reactions::Event::Read {channel,result:Err(Failure::Forbidden),..}) if state.selected==Some(*channel))
 		|| matches!(event, Event::HistoryFailed { channel, request, failure: Failure::Forbidden }

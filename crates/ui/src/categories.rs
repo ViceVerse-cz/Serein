@@ -78,12 +78,36 @@ struct ChannelMove {
 	shifts: Vec<(Id, i32)>,
 }
 
+/// Assign the positions previously held by movable rows to the rows in their new order.
+/// Obfuscated stubs keep their positions and are never included in a move request.
+fn assign_movable_positions(ordered: &[&Channel], source: Id) -> (i32, Vec<(Id, i32)>) {
+	let mut free: Vec<i32> = ordered
+		.iter()
+		.filter(|c| !c.obfuscated)
+		.map(|c| c.position.max(0))
+		.collect();
+	free.sort_unstable();
+	let mut position = 0;
+	let mut shifts = Vec::new();
+	let mut slot = free.iter();
+	for channel in ordered.iter().filter(|c| !c.obfuscated) {
+		let Some(pos) = slot.next().copied() else {
+			break;
+		};
+		if channel.id == source {
+			position = pos;
+		} else if channel.position != pos {
+			shifts.push((channel.id, pos));
+		}
+	}
+	(position, shifts)
+}
+
 fn drop_move(
 	state: &State,
 	source: &Channel,
 	target: DropRow,
 	pointer_y: f32,
-	show_hidden: bool,
 ) -> Option<ChannelMove> {
 	if source.id == target.id || matches!(source.kind, 10..=12) {
 		return None;
@@ -95,7 +119,7 @@ fn drop_move(
 		let mut categories: Vec<_> = state
 			.channels
 			.iter()
-			.filter(|c| c.guild == source.guild && c.kind == 4 && (show_hidden || !c.obfuscated))
+			.filter(|c| c.guild == source.guild && c.kind == 4)
 			.collect();
 		categories.sort_unstable_by_key(|c| (c.position, c.id));
 		let source_idx = categories.iter().position(|c| c.id == source.id)?;
@@ -104,16 +128,10 @@ fn drop_move(
 		let after = pointer_y >= target.rect.center().y;
 		let new_idx = if after { target_idx + 1 } else { target_idx };
 		categories.insert(new_idx, source);
-		let mut shifts = Vec::new();
-		for (idx, cat) in categories.iter().enumerate() {
-			let pos = idx as i32;
-			if cat.id != source.id && cat.position != pos {
-				shifts.push((cat.id, pos));
-			}
-		}
+		let (position, shifts) = assign_movable_positions(&categories, source.id);
 		return Some(ChannelMove {
 			parent: None,
-			position: new_idx as i32,
+			position,
 			lock_permissions: false,
 			shifts,
 		});
@@ -135,16 +153,10 @@ fn drop_move(
 				siblings.remove(pos);
 			}
 			siblings.insert(0, source);
-			let mut shifts = Vec::new();
-			for (idx, c) in siblings.iter().enumerate() {
-				let pos = idx as i32;
-				if c.id != source.id && c.position != pos {
-					shifts.push((c.id, pos));
-				}
-			}
+			let (position, shifts) = assign_movable_positions(&siblings, source.id);
 			return Some(ChannelMove {
 				parent: Some(target.id),
-				position: 0,
+				position,
 				lock_permissions: source.parent_id != Some(target.id),
 				shifts,
 			});
@@ -192,16 +204,10 @@ fn drop_move(
 	let after = pointer_y >= target.rect.center().y;
 	let new_idx = if after { target_idx + 1 } else { target_idx };
 	siblings.insert(new_idx, source);
-	let mut shifts = Vec::new();
-	for (idx, c) in siblings.iter().enumerate() {
-		let pos = idx as i32;
-		if c.id != source.id && c.position != pos {
-			shifts.push((c.id, pos));
-		}
-	}
+	let (position, shifts) = assign_movable_positions(&siblings, source.id);
 	Some(ChannelMove {
 		parent: target.parent,
-		position: new_idx as i32,
+		position,
 		lock_permissions: source.parent_id != target.parent && target.parent.is_some(),
 		shifts,
 	})
@@ -1646,8 +1652,7 @@ impl MessagingUi {
 				.iter()
 				.copied()
 				.find(|row| pointer.y >= row.rect.top() && pointer.y <= row.rect.bottom())
-			&& let Some(change) =
-				drop_move(state, channel, target, pointer.y, self.show_hidden_channels)
+			&& let Some(change) = drop_move(state, channel, target, pointer.y)
 		{
 			if target.kind == 4 && change.parent == Some(target.id) {
 				over.rect_stroke(
@@ -2134,14 +2139,14 @@ mod tests {
 			parent: Some(Id(20)),
 			rect: egui::Rect::from_min_max(egui::pos2(0.0, 10.0), egui::pos2(100.0, 30.0)),
 		};
-		let outcome = drop_move(&state, &source, target, 29.0, false).unwrap();
+		let outcome = drop_move(&state, &source, target, 29.0).unwrap();
 		assert_eq!(outcome.parent, Some(Id(20)));
 		assert_eq!(outcome.position, 1);
 		assert!(outcome.lock_permissions);
 		assert_eq!(outcome.shifts, vec![(Id(3), 2)]);
 
 		let same_parent = channel(3, 0, 1, Some(Id(20)));
-		let reorder = drop_move(&state, &same_parent, target, 11.0, false).unwrap();
+		let reorder = drop_move(&state, &same_parent, target, 11.0).unwrap();
 		assert_eq!(reorder.position, 0);
 		assert_eq!(reorder.shifts, vec![(Id(2), 1)]);
 	}
@@ -2161,10 +2166,70 @@ mod tests {
 			parent: None,
 			rect: egui::Rect::from_min_max(egui::pos2(0.0, 10.0), egui::pos2(100.0, 30.0)),
 		};
-		let outcome = drop_move(&state, &cat1, target, 25.0, false).unwrap();
+		let outcome = drop_move(&state, &cat1, target, 25.0).unwrap();
 		assert_eq!(outcome.parent, None);
 		assert_eq!(outcome.position, 1);
 		assert_eq!(outcome.shifts, vec![(Id(20), 0)]);
+	}
+	#[test]
+	fn category_drop_skips_hidden_stubs_when_reordering() {
+		let mut cat_a = channel(10, 4, 0, None);
+		cat_a.guild = Some(Id(100));
+		let hidden = Channel::hidden_stub(Id(15), Id(100), 4, None, 1);
+		let mut cat_b = channel(20, 4, 2, None);
+		cat_b.guild = Some(Id(100));
+		let state = State {
+			channels: vec![cat_a.clone(), hidden, cat_b.clone()],
+			..State::default()
+		};
+		let target = DropRow {
+			id: Id(20),
+			kind: 4,
+			parent: None,
+			rect: egui::Rect::from_min_max(egui::pos2(0.0, 10.0), egui::pos2(100.0, 30.0)),
+		};
+		let outcome = drop_move(&state, &cat_a, target, 25.0).unwrap();
+		assert_eq!(outcome.position, 2);
+		assert_eq!(outcome.shifts, vec![(Id(20), 0)]);
+		assert!(outcome.shifts.iter().all(|(id, _)| *id != Id(15)));
+	}
+	#[test]
+	fn channel_drop_skips_hidden_stubs_in_target_category() {
+		let source = channel(1, 0, 1, Some(Id(10)));
+		let visible = channel(2, 0, 0, Some(Id(20)));
+		let hidden = Channel::hidden_stub(Id(4), Id(100), 0, Some(Id(20)), 1);
+		let mut tail = channel(3, 0, 2, Some(Id(20)));
+		tail.guild = Some(Id(100));
+		let state = State {
+			channels: vec![
+				{
+					let mut c = source.clone();
+					c.guild = Some(Id(100));
+					c
+				},
+				{
+					let mut c = visible.clone();
+					c.guild = Some(Id(100));
+					c
+				},
+				hidden,
+				tail,
+			],
+			..State::default()
+		};
+		let target = DropRow {
+			id: Id(3),
+			kind: 0,
+			parent: Some(Id(20)),
+			rect: egui::Rect::from_min_max(egui::pos2(0.0, 10.0), egui::pos2(100.0, 30.0)),
+		};
+		let mut src = source.clone();
+		src.guild = Some(Id(100));
+		let outcome = drop_move(&state, &src, target, 29.0).unwrap();
+		assert_eq!(outcome.parent, Some(Id(20)));
+		assert_eq!(outcome.position, 2);
+		assert_eq!(outcome.shifts, vec![(Id(2), 0)]);
+		assert!(outcome.shifts.iter().all(|(id, _)| *id != Id(4)));
 	}
 	#[test]
 	fn hidden_channels_are_opt_in() {

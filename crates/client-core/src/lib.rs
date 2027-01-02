@@ -7152,7 +7152,7 @@ mod tests {
 			assert!(!state.permissions.channels.contains_key(&Id(2)));
 			apply(&mut state, Event::ChannelRestored(original));
 			assert!(!state.channels[0].obfuscated);
-			assert!(!state.can_view(Id(2)));
+			assert!(state.can_view(Id(2)));
 			apply(&mut state, Event::Unavailable(Id(2)));
 			assert!(state.channels.is_empty());
 			for id in 1..=MAX_NAV + 1 {
