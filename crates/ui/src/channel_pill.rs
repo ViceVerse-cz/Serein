@@ -56,9 +56,10 @@ impl<'a> Pill<'a> {
 		// A cached channel shows its name and kind only if the session may view and read
 		// it. Retained reference names belong to threads this session loaded itself.
 		let readable = |channel: &Channel| {
-			source.is_none_or(|source| {
-				source.state.can_view(channel.id) && source.state.can_read_history(channel.id)
-			})
+			!channel.obfuscated
+				&& source.is_none_or(|source| {
+					source.state.can_view(channel.id) && source.state.can_read_history(channel.id)
+				})
 		};
 		let (name, channel) = match channel {
 			Some(channel)
@@ -115,9 +116,10 @@ impl<'a> Pill<'a> {
 			};
 		}
 		let readable = |channel: &Channel| {
-			source.is_some_and(|source| {
-				source.state.can_view(channel.id) && source.state.can_read_history(channel.id)
-			})
+			!channel.obfuscated
+				&& source.is_some_and(|source| {
+					source.state.can_view(channel.id) && source.state.can_read_history(channel.id)
+				})
 		};
 		let channel = channels.iter().find(|channel| {
 			channel.id == link.channel

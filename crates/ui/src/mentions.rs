@@ -802,6 +802,7 @@ impl Menu {
 				.filter(|c| {
 					guild.is_some()
 						&& c.guild == guild
+						&& !c.obfuscated
 						&& matches!(c.kind, 0 | 5 | 10..=12 | 15 | 16)
 				})
 				.filter_map(|c| {
@@ -2380,6 +2381,9 @@ mod tests {
 		for text in ["https://host/#name", "abc#name", "<#6>"] {
 			assert!(query(text, text.chars().count()).is_none());
 		}
+		let mut hidden = channel(9, Some(Id(9)), 0, "Žlutá hidden");
+		hidden.obfuscated = true;
+		state.channels.push(hidden);
 		menu.refresh(&state, Id(1), "čau #Žl", Some(7), &[]);
 		assert_eq!(
 			menu.candidates.iter().map(|c| c.id()).collect::<Vec<_>>(),

@@ -359,7 +359,6 @@ impl ChannelDto {
 			kind: self.kind,
 			recipients,
 			owner: self.owner_id,
-			obfuscated: false,
 			member_list_id: None,
 			message_count: self.message_count,
 			user_limit: user_limit(self.user_limit),

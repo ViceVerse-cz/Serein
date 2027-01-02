@@ -3091,27 +3091,33 @@ impl State {
 			&& let Some(old) = self.channel(patch.id)
 		{
 			if matches!(patch.obfuscated, Patch::Value(true)) {
-				let Some(guild) = old.guild else {
-					return;
-				};
 				let kind = if let Patch::Value(kind) = patch.kind {
 					kind
 				} else {
 					old.kind
 				};
-				let parent = match patch.parent_id {
-					Patch::Value(id) => Some(id),
-					Patch::Null => None,
-					Patch::Absent => old.parent_id,
+				envelope.event = match old
+					.guild
+					.filter(|guild| guild.0 != 0 && !matches!(kind, 10..=12 | 20))
+				{
+					Some(guild) => {
+						let parent = match patch.parent_id {
+							Patch::Value(id) => Some(id),
+							Patch::Null => None,
+							Patch::Absent => old.parent_id,
+						};
+						let position = if let Patch::Value(position) = patch.position {
+							position
+						} else {
+							old.position
+						};
+						Event::ChannelCreated(Channel::hidden_stub(
+							old.id, guild, kind, parent, position,
+						))
+					}
+					// Spaces, threads and non-guild rows leave navigation entirely.
+					None => Event::Unavailable(old.id),
 				};
-				let position = if let Patch::Value(position) = patch.position {
-					position
-				} else {
-					old.position
-				};
-				envelope.event = Event::ChannelCreated(Channel::hidden_stub(
-					old.id, guild, kind, parent, position,
-				));
 			} else if old.obfuscated {
 				return;
 			}

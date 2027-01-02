@@ -83,6 +83,7 @@ fn drop_move(
 	source: &Channel,
 	target: DropRow,
 	pointer_y: f32,
+	show_hidden: bool,
 ) -> Option<ChannelMove> {
 	if source.id == target.id || matches!(source.kind, 10..=12) {
 		return None;
@@ -353,6 +354,13 @@ fn rows_at<'a>(
 	}
 	for category in categories {
 		let children = groups.remove(&Some(category.id)).unwrap_or_default();
+		if category.obfuscated && !show_hidden {
+			// The hidden header is opt-in; its independently visible children stay listed.
+			for channel in children {
+				append(channel, Slot::Tree, &mut tree);
+			}
+			continue;
+		}
 		// Opt-in mode drops a category with nothing listed even while showing hidden ones.
 		if children.is_empty()
 			&& (!show_hidden || (!category.obfuscated && !state.channel_listed(category)))
@@ -360,7 +368,8 @@ fn rows_at<'a>(
 			continue;
 		}
 		tree.push(Row::Category(category, count(&children)));
-		let collapsed = collapsed.contains(&category.id);
+		// Hidden categories have no working expand control, so their readable children remain shown.
+		let collapsed = !category.obfuscated && collapsed.contains(&category.id);
 		for channel in children {
 			if !collapsed {
 				append(channel, Slot::Tree, &mut tree);
@@ -1637,7 +1646,8 @@ impl MessagingUi {
 				.iter()
 				.copied()
 				.find(|row| pointer.y >= row.rect.top() && pointer.y <= row.rect.bottom())
-			&& let Some(change) = drop_move(state, channel, target, pointer.y)
+			&& let Some(change) =
+				drop_move(state, channel, target, pointer.y, self.show_hidden_channels)
 		{
 			if target.kind == 4 && change.parent == Some(target.id) {
 				over.rect_stroke(
@@ -2124,14 +2134,14 @@ mod tests {
 			parent: Some(Id(20)),
 			rect: egui::Rect::from_min_max(egui::pos2(0.0, 10.0), egui::pos2(100.0, 30.0)),
 		};
-		let outcome = drop_move(&state, &source, target, 29.0).unwrap();
+		let outcome = drop_move(&state, &source, target, 29.0, false).unwrap();
 		assert_eq!(outcome.parent, Some(Id(20)));
 		assert_eq!(outcome.position, 1);
 		assert!(outcome.lock_permissions);
 		assert_eq!(outcome.shifts, vec![(Id(3), 2)]);
 
 		let same_parent = channel(3, 0, 1, Some(Id(20)));
-		let reorder = drop_move(&state, &same_parent, target, 11.0).unwrap();
+		let reorder = drop_move(&state, &same_parent, target, 11.0, false).unwrap();
 		assert_eq!(reorder.position, 0);
 		assert_eq!(reorder.shifts, vec![(Id(2), 1)]);
 	}
@@ -2151,7 +2161,7 @@ mod tests {
 			parent: None,
 			rect: egui::Rect::from_min_max(egui::pos2(0.0, 10.0), egui::pos2(100.0, 30.0)),
 		};
-		let outcome = drop_move(&state, &cat1, target, 25.0).unwrap();
+		let outcome = drop_move(&state, &cat1, target, 25.0, false).unwrap();
 		assert_eq!(outcome.parent, None);
 		assert_eq!(outcome.position, 1);
 		assert_eq!(outcome.shifts, vec![(Id(20), 0)]);
@@ -2174,6 +2184,42 @@ mod tests {
 		};
 		assert!(list(false).is_empty());
 		assert_eq!(list(true).len(), 1);
+	}
+	#[test]
+	fn hidden_categories_follow_opt_in_and_ignore_collapsed_state() {
+		let mut state = test_support::demo_state();
+		state.guilds[0].id = Id(100);
+		state.channels = vec![
+			Channel::hidden_stub(Id(4), Id(100), 4, None, 0),
+			channel(7, 0, 0, Some(Id(4))),
+		];
+		state.invalidate_navigation();
+		state
+			.permissions
+			.replace(test_support::permission_snapshot(&state))
+			.unwrap();
+		let collapsed = BTreeSet::from([Id(4)]);
+		let listed = |show_hidden| {
+			rows(
+				&state,
+				Scope::Guild(Id(100)),
+				&Roster::default(),
+				&collapsed,
+				show_hidden,
+			)
+		};
+		let visible = listed(false);
+		assert!(matches!(
+			visible.as_slice(),
+			[Row::Channel(channel, Slot::Tree, false)] if channel.id == Id(7)
+		));
+		let hidden = listed(true);
+		assert_eq!(hidden.len(), 2);
+		assert!(matches!(&hidden[0], Row::Category(category, _) if category.id == Id(4)));
+		assert!(matches!(
+			&hidden[1],
+			Row::Channel(channel, Slot::Tree, false) if channel.id == Id(7)
+		));
 	}
 	#[test]
 	fn categories_without_visible_children_follow_hidden_visibility() {
