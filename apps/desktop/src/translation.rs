@@ -363,12 +363,12 @@ impl ModelWorker {
 			let complete = package
 				.pairs
 				.iter()
-				.all(|pair| self.store.pair_is_cached(pair));
+				.all(|pair| self.store.pair_is_installed(pair));
 			let installed_any = catalog
 				.pairs()
 				.iter()
 				.filter(|pair| pair.source == language.tag || pair.target == language.tag)
-				.any(|pair| self.store.pair_is_cached(pair));
+				.any(|pair| self.store.pair_is_installed(pair));
 			let status = if self
 				.active
 				.as_ref()
@@ -722,7 +722,7 @@ impl ModelWorker {
 			if package
 				.pairs
 				.iter()
-				.all(|pair| self.store.pair_is_cached(pair))
+				.all(|pair| self.store.pair_is_installed(pair))
 			{
 				for pair in &package.pairs {
 					protected.insert((pair.source.clone(), pair.target.clone()));
@@ -832,7 +832,7 @@ fn translate_job(
 	let missing = pairs
 		.iter()
 		.flatten()
-		.any(|pair| store.pair_files(pair).is_none());
+		.any(|pair| store.pair_files_any_version(pair).is_none());
 	if missing {
 		let bytes = catalog
 			.package(&target, &source)
@@ -855,7 +855,7 @@ fn translate_job(
 			let still_missing = pairs
 				.iter()
 				.flatten()
-				.any(|pair| store.pair_files(pair).is_none());
+				.any(|pair| store.pair_files_any_version(pair).is_none());
 			if still_missing {
 				return TranslationOutcome::Missing {
 					language: source,

@@ -41,7 +41,7 @@ fn truncate_utf8(text: &str, limit: usize) -> (&str, bool) {
 }
 
 fn load_pair(store: &ModelStore, pair: &crate::Pair) -> Result<Engine, String> {
-	let files = store.pair_files(pair).ok_or_else(|| {
+	let files = store.pair_files_any_version(pair).ok_or_else(|| {
 		format!(
 			"model files for {} are missing or incomplete",
 			pair.dir_name()

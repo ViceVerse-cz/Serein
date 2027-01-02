@@ -202,6 +202,46 @@ impl ModelStore {
 			&& pair.files.iter().all(|record| self.is_file_cached(record))
 	}
 
+	/// Any complete on-disk copy of this pair's logical files (any version), newest
+	/// catalog version first. Files are hash-prefixed, so an older verified copy stays
+	/// usable after a catalog update until its replacement is installed.
+	pub fn pair_files_any_version(&self, pair: &Pair) -> Option<LoadedFiles> {
+		// Current catalog version first.
+		if let Some(files) = self.pair_files(pair) {
+			return Some(files);
+		}
+		let dir = self.pair_path(&pair.source, &pair.target).ok()?;
+		let pick = |record: &ModelRecord| -> Option<PathBuf> {
+			let suffix = format!(".{}", record.name);
+			let mut candidates: Vec<PathBuf> = fs::read_dir(&dir)
+				.ok()?
+				.flatten()
+				.filter_map(|entry| {
+					let name = entry.file_name().to_string_lossy().into_owned();
+					(name.ends_with(&suffix)
+						&& entry.metadata().is_ok_and(|meta| {
+							meta.is_file() && meta.len() == record.decompressed_size
+						}))
+					.then(|| entry.path())
+				})
+				.collect();
+			candidates.sort();
+			candidates.pop()
+		};
+		let model = pick(pair.model())?;
+		let (src, trg) = pair.vocabfiles();
+		Some(LoadedFiles {
+			model,
+			src_vocab: pick(src)?,
+			trg_vocab: pick(trg)?,
+		})
+	}
+
+	/// True when any complete on-disk copy of the pair exists (any version).
+	pub fn pair_is_installed(&self, pair: &Pair) -> bool {
+		self.pair_files_any_version(pair).is_some()
+	}
+
 	/// Install a compressed attachment after streaming decompression and SHA-256 verification.
 	pub fn install<R: Read>(
 		&self,
@@ -288,20 +328,8 @@ impl ModelStore {
 			file.sync_all()?;
 			drop(file);
 			replace_file(&partial, &destination)?;
-			// Drop older hashed copies of the same logical file after a successful update.
-			if let Ok(entries) = fs::read_dir(&dir) {
-				let suffix = format!(".{}", record.name);
-				let dest_name = destination
-					.file_name()
-					.map(|name| name.to_string_lossy().into_owned())
-					.unwrap_or_default();
-				for entry in entries.flatten() {
-					let name = entry.file_name().to_string_lossy().into_owned();
-					if name != dest_name && name.ends_with(&suffix) {
-						let _ = fs::remove_file(entry.path());
-					}
-				}
-			}
+			// Older hashed copies stay as a fallback until the whole pair is verified;
+			// pair_files_any_version prefers the current catalog version.
 			Ok(())
 		})();
 		if result.is_err() {

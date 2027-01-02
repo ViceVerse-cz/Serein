@@ -8,9 +8,11 @@ pub fn detect_tag(text: &str) -> Option<String> {
 	if trimmed.is_empty() {
 		return None;
 	}
-	// Chat messages are short; the default detector already accepts short input.
 	let info = Detector::new().detect(trimmed)?;
-	if info.confidence() < 0.05 && trimmed.chars().count() < 3 {
+	// whatlang's 0.9 reliability bar rejects most real chat text (even full
+	// sentences score far below it), so accept a confident Latin/Cyrillic/CJK
+	// script match and reject only near-chance guesses.
+	if info.confidence() < 0.2 {
 		return None;
 	}
 	let tag = match info.lang() {
