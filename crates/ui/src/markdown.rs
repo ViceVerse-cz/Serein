@@ -1,4 +1,6 @@
 //! Bounded native text formatting. No HTML renderer, image loader, or automatic URL access.
+mod ansi;
+
 use egui::{FontId, Stroke, TextFormat, text::LayoutJob};
 use model::Id;
 use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
@@ -502,6 +504,8 @@ pub struct CodeBlock {
 	display: Option<String>,
 	/// Highlighting of the displayed text, computed once at parse time.
 	segments: Vec<crate::highlight::Segment>,
+	/// Some only for an ANSI fence; ranges index the sanitized displayed text.
+	ansi: Option<Vec<ansi::Run>>,
 }
 pub struct Formatted {
 	spans: Vec<(String, Style)>,
@@ -869,6 +873,52 @@ fn never_ask_id() -> egui::Id {
 pub(super) fn take_never_ask(ctx: &egui::Context) -> bool {
 	ctx.data_mut(|data| data.remove_temp(never_ask_id()))
 		.unwrap_or(false)
+}
+
+/// Bounded literal fallback keeps the raw source verbatim, except that recognized
+/// `ansi` fence bodies still have their controls stripped for previews and
+/// accessibility. Ordinary fences and everything outside them stay unchanged.
+fn sanitize_fenced_ansi(input: &str) -> String {
+	if !input.contains("```") && !input.contains("~~~") {
+		return input.to_owned();
+	}
+	// The source is already bounded by the byte and line limits. Use source
+	// offsets so the literal fallback keeps fence markers and container prefixes.
+	let mut output = String::new();
+	let mut copied = 0;
+	let mut ansi_fence = false;
+	let mut body: Option<std::ops::Range<usize>> = None;
+	for (event, range) in Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH).into_offset_iter() {
+		match event {
+			Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
+				ansi_fence = info
+					.split_whitespace()
+					.next()
+					.is_some_and(|word| word.eq_ignore_ascii_case("ansi"));
+			}
+			Event::Text(_) if ansi_fence && !range.is_empty() => {
+				if let Some(body) = &mut body {
+					body.end = range.end;
+				} else {
+					body = Some(range);
+				}
+			}
+			Event::End(TagEnd::CodeBlock) => {
+				ansi_fence = false;
+				if let Some(body) = body.take() {
+					output.push_str(&input[copied..body.start]);
+					let normalized = input[body.clone()]
+						.replace("\r\n", "\n")
+						.replace('\r', "\n");
+					output.push_str(&ansi::parse(&normalized).text);
+					copied = body.end;
+				}
+			}
+			_ => {}
+		}
+	}
+	output.push_str(&input[copied..]);
+	output
 }
 
 /// Insert a newline before a closing ``` that ends a line of fenced content and after one that
@@ -1261,7 +1311,7 @@ impl Formatted {
 				.contains(">text")
 		);
 		for source in [
-			format!(">raw\n{}", "*x* ".repeat(MAX_EVENTS)),
+			format!(">raw\n{}", "*x* ".repeat(MAX_EVENTS + 64)),
 			format!(">raw\n{}", "||x|| ".repeat(33)),
 			format!(">raw\n||{}", "x".repeat(MAX_INPUT)),
 		] {
@@ -1299,6 +1349,9 @@ impl Formatted {
 		};
 		let mut stack = Vec::new();
 		let mut style = Style::default();
+		// Excess ANSI fences have no cached block; collect their bounded text once
+		// so controls split across parser events are still sanitized.
+		let mut overflow_ansi: Option<String> = None;
 		// Spoiler scope is independent of Markdown's style stack: emphasis and
 		// link boundaries may start or end inside a concealed region.
 		let mut open_spoiler: Option<(usize, u8)> = None;
@@ -1435,6 +1488,12 @@ impl Formatted {
 						Tag::CodeBlock(CodeBlockKind::Fenced(info)) => {
 							style.code = true;
 							style.block = output.open_block(&info);
+							overflow_ansi = (style.block.is_none()
+								&& info
+									.split_whitespace()
+									.next()
+									.is_some_and(|word| word.eq_ignore_ascii_case("ansi")))
+							.then(String::new);
 						}
 						// Discord has no indented code blocks: four leading spaces stay prose.
 						Tag::CodeBlock(CodeBlockKind::Indented) | Tag::Paragraph => {}
@@ -1483,6 +1542,11 @@ impl Formatted {
 					}
 				}
 				Event::End(tag) => {
+					if matches!(tag, TagEnd::CodeBlock)
+						&& let Some(raw) = overflow_ansi.take()
+					{
+						output.push(&ansi::parse(&raw).text, style);
+					}
 					match tag {
 						TagEnd::Paragraph
 						| TagEnd::Heading(_)
@@ -1529,6 +1593,10 @@ impl Formatted {
 					style = stack.pop().unwrap_or_default();
 				}
 				Event::Text(text) => {
+					if let Some(raw) = &mut overflow_ansi {
+						raw.push_str(&text);
+						continue;
+					}
 					let mut range = range;
 					let mut text: &str = &text;
 					if !style.code
@@ -1634,9 +1702,9 @@ impl Formatted {
 			}
 		}
 		// Block endings separate content, but the final one must not add an empty chat line.
-		for (text, _) in output.spans.iter_mut().rev() {
+		for (text, style) in output.spans.iter_mut().rev() {
 			text.truncate(text.trim_end_matches('\n').len());
-			if !text.is_empty() {
+			if !text.is_empty() || style.block.is_some() {
 				break;
 			}
 		}
@@ -1700,7 +1768,7 @@ impl Formatted {
 	fn limited_literal(input: &str, concealed: bool) -> Self {
 		let mut formatted = Self {
 			spans: vec![(
-				input.to_owned(),
+				sanitize_fenced_ansi(input),
 				Style {
 					spoiler: concealed.then_some(0),
 					..Default::default()
@@ -2240,10 +2308,9 @@ impl Formatted {
 							.take_while(|(_, style)| style.quote)
 							.count();
 						let mut quoted_spans = &spans[start..start + count];
-						while quoted_spans
-							.last()
-							.is_some_and(|(text, _)| text.trim_matches('\n').is_empty())
-						{
+						while quoted_spans.last().is_some_and(|(text, style)| {
+							style.block.is_none() && text.trim_matches('\n').is_empty()
+						}) {
 							quoted_spans = &quoted_spans[..quoted_spans.len() - 1];
 						}
 						if !quoted_spans.is_empty() {
@@ -2401,7 +2468,7 @@ impl Formatted {
 						start += count;
 						continue;
 					}
-					if spans[start].0.is_empty() {
+					if spans[start].0.is_empty() && spans[start].1.block.is_none() {
 						start += 1;
 						continue;
 					}
@@ -2780,6 +2847,11 @@ impl Formatted {
 			.filter(|_| !block.tag.is_empty())
 			.map_or_else(|| block.tag.clone(), str::to_owned);
 		let display = block.display.as_deref().unwrap_or(&block.code);
+		let accessible_code = if block.ansi.is_some() {
+			display
+		} else {
+			&block.code
+		};
 		let plain = [(0, display.len() as u32, crate::highlight::Token::Plain)];
 		let segments: &[crate::highlight::Segment] = if block.segments.is_empty() {
 			&plain
@@ -2826,17 +2898,21 @@ impl Formatted {
 					}
 					let mut job = LayoutJob::default();
 					job.wrap.max_width = ui.available_width();
-					for (start, end, token) in segments {
-						job.append(
-							&display[*start as usize..*end as usize],
-							0.0,
-							TextFormat {
-								font_id: mono.clone(),
-								color: code_colors.color(*token, colors.text),
-								italics: *token == crate::highlight::Token::Comment,
-								..Default::default()
-							},
-						);
+					if let Some(runs) = &block.ansi {
+						Self::append_ansi(ui, &mut job, display, runs, &mono, colors.text);
+					} else {
+						for (start, end, token) in segments {
+							job.append(
+								&display[*start as usize..*end as usize],
+								0.0,
+								TextFormat {
+									font_id: mono.clone(),
+									color: code_colors.color(*token, colors.text),
+									italics: *token == crate::highlight::Token::Comment,
+									..Default::default()
+								},
+							);
+						}
 					}
 					if display.is_empty() {
 						job.append(" ", 0.0, TextFormat::simple(mono.clone(), colors.muted));
@@ -2855,12 +2931,12 @@ impl Formatted {
 							if label.is_empty() {
 								crate::i18n::translate_args(
 									"markdown-code-block-label",
-									&[("code", &block.code)],
+									&[("code", accessible_code)],
 								)
 							} else {
 								crate::i18n::translate_args(
 									"markdown-code-block-label-language",
-									&[("language", &label), ("code", &block.code)],
+									&[("language", &label), ("code", accessible_code)],
 								)
 							},
 						)
@@ -2896,6 +2972,60 @@ impl Formatted {
 		)
 		.response
 		.rect
+	}
+	/// Reuse the selectable code LayoutJob; style runs are calculated at parse time.
+	fn append_ansi(
+		ui: &egui::Ui,
+		job: &mut LayoutJob,
+		display: &str,
+		runs: &[ansi::Run],
+		mono: &FontId,
+		plain: egui::Color32,
+	) {
+		if runs.is_empty() {
+			job.append(display, 0.0, TextFormat::simple(mono.clone(), plain));
+			return;
+		}
+		let dark = ui.visuals().dark_mode;
+		let color = |value, background| {
+			let [r, g, b] = ansi::rgb(value, background, dark);
+			egui::Color32::from_rgb(r, g, b)
+		};
+		for run in runs {
+			let style = run.style;
+			let default_foreground = if style.bold {
+				ui.visuals().strong_text_color()
+			} else {
+				plain
+			};
+			let foreground = style
+				.foreground
+				.map_or(default_foreground, |value| color(value, false));
+			let background = style
+				.background
+				.map_or(egui::Color32::TRANSPARENT, |value| color(value, true));
+			let decoration = |enabled| {
+				if enabled {
+					Stroke::new(1.0, foreground)
+				} else {
+					Stroke::NONE
+				}
+			};
+			job.append(
+				&display[run.start as usize..run.end as usize],
+				0.0,
+				TextFormat {
+					font_id: mono.clone(),
+					color: foreground,
+					background,
+					expand_bg: 0.0,
+					italics: style.italic,
+					underline: decoration(style.underline),
+					strikethrough: decoration(style.strike),
+					..Default::default()
+				},
+			);
+		}
 	}
 	fn copied_recently(ui: &egui::Ui, id: egui::Id) -> bool {
 		let now = ui.input(|input| input.time);
@@ -3773,10 +3903,8 @@ impl Formatted {
 		if self.blocks.len() >= MAX_BLOCKS {
 			return None;
 		}
-		let tag: String = info
-			.split_whitespace()
-			.next()
-			.unwrap_or_default()
+		let info_word = info.split_whitespace().next().unwrap_or_default();
+		let tag: String = info_word
 			.chars()
 			.filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '#' | '-' | '_' | '.'))
 			.take(24)
@@ -3787,6 +3915,7 @@ impl Formatted {
 			code: String::new(),
 			display: None,
 			segments: Vec::new(),
+			ansi: info_word.eq_ignore_ascii_case("ansi").then(Vec::new),
 		});
 		Some((self.blocks.len() - 1) as u8)
 	}
@@ -3794,6 +3923,32 @@ impl Formatted {
 		let block = &mut self.blocks[usize::from(index)];
 		let trimmed = block.code.trim_end_matches(['\n', '\r']).len();
 		block.code.truncate(trimmed);
+		if block.ansi.is_some() {
+			let parsed = ansi::parse(&block.code);
+			// The same clean text replaces raw spans for reply previews and
+			// accessible text. Keep the final row break owned by the fence.
+			let start = self
+				.spans
+				.iter()
+				.rposition(|(_, style)| style.block != Some(index))
+				.map_or(0, |i| i + 1);
+			if start < self.spans.len() {
+				let newline = self
+					.spans
+					.last()
+					.is_some_and(|(text, _)| text.ends_with('\n'));
+				let style = self.spans[start].1;
+				let mut visible = parsed.text.clone();
+				if newline {
+					visible.push('\n');
+				}
+				self.spans.truncate(start);
+				self.spans.push((visible, style));
+			}
+			block.display = Some(parsed.text);
+			block.ansi = Some(parsed.runs);
+			return;
+		}
 		block.display = block
 			.code
 			.contains('\t')
@@ -4194,6 +4349,9 @@ impl Formatted {
 						+ b.code.capacity()
 						+ b.display.as_ref().map_or(0, String::capacity)
 						+ b.segments.capacity() * size_of::<crate::highlight::Segment>()
+						+ b.ansi
+							.as_ref()
+							.map_or(0, |runs| runs.capacity() * size_of::<ansi::Run>())
 				})
 				.sum::<usize>()
 			+ self.links.capacity() * size_of::<String>()
@@ -6619,6 +6777,295 @@ mod tests {
 		let parsed = Formatted::parse(&many);
 		assert!(parsed.blocks.len() <= MAX_BLOCKS);
 	}
+	#[test]
+	fn ansi_fences_keep_raw_copy_but_strip_controls_from_message_and_preview() {
+		let raw = "\x1b[0;33;1m[12:34:56] \x1b[0;36;1mWorker pool\x1b[0m \x1b[0;32;1mINFO\x1b[0m\n**literal** ||spoiler|| UTF-8 café";
+		let source =
+			format!("**before**\n```ansi\n{raw}\n```\n**after**\n```text\n\x1b[31mliteral\n```");
+		let parsed = Formatted::parse(&source);
+		assert_eq!(parsed.blocks.len(), 2);
+		let block = &parsed.blocks[0];
+		assert_eq!(block.code, raw); // source for the explicit copy button
+		let display = "[12:34:56] Worker pool INFO\n**literal** ||spoiler|| UTF-8 café";
+		assert_eq!(block.display.as_deref(), Some(display));
+		let runs = block.ansi.as_ref().unwrap();
+		assert!(runs.len() > 2);
+		assert!(runs[0].style.bold && runs[0].style.foreground.is_some());
+		let text: String = parsed
+			.spans
+			.iter()
+			.filter(|(_, style)| style.block == Some(0))
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert_eq!(text, format!("{display}\n"));
+		assert!(
+			parsed
+				.spans
+				.iter()
+				.any(|(text, style)| text == "before" && style.strong)
+		);
+		assert!(
+			parsed
+				.spans
+				.iter()
+				.any(|(text, style)| text == "after" && style.strong)
+		);
+		assert!(!parsed.spoilers); // spoilers are literal inside code fences
+		assert!(parsed.blocks[1].ansi.is_none());
+		assert_eq!(parsed.blocks[1].code, "\x1b[31mliteral");
+		assert!(
+			Formatted::parse("```an!si\n\x1b[31mx\n```").blocks[0]
+				.ansi
+				.is_none()
+		);
+	}
+
+	#[test]
+	fn ansi_fences_past_block_budget_are_sanitized_without_allocating_blocks() {
+		let mut source = "```\nx\n```\n".repeat(MAX_BLOCKS);
+		source.push_str("```AnSi\n\x1b[31mred\x1b[0m\n\x1b]8;;https://example.test\x07link\x1b]8;;\x1b\\\n```\n```text\n\x1b[31mliteral\n```\n");
+		let parsed = Formatted::parse(&source);
+		assert_eq!(parsed.blocks.len(), MAX_BLOCKS);
+		let fallback: String = parsed
+			.spans
+			.iter()
+			.filter(|(_, style)| style.code && style.block.is_none())
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert!(fallback.contains("red\nlink"));
+		assert!(!fallback.contains("https://example.test"));
+		assert!(!fallback.contains("\x1b[31mred"));
+		assert!(fallback.contains("\x1b[31mliteral"));
+	}
+
+	#[test]
+	fn ansi_fences_in_the_parser_limit_fallback_are_sanitized() {
+		let source = concat!(
+			"```AnSi\n\x1b[31mred\x1b[0m\x1b]8;;https://example.test\x07link\n```\n",
+			"```text\n\x1b[31mliteral\n```\n",
+			"    ~~~ansi\n    \x1b[91mindented\n    ~~~\n",
+			"> ~~~ansi\n> \x1b[32mgreen\x1b[0m\n> ~~~\n",
+			"- ```ansi\n  \x1b[34mblue\x1b[0m\n  ```\n",
+			">~~~text\n~~~ansi\n\x1b[35mmagenta\x1b[0m\n~~~\n",
+			"> ~~~text\n> sample\n\n```ansi\n\x1b[33myellow\x1b[0m\n```\n",
+			"> ~~~ansi\n> \x1b[36mcyan\x1b[0m\n\n~~~text\n\x1b[32mliteralquoted\n~~~\n",
+			"- ~~~ansi\n\t\x1b[91mredtab\x1b[0m\n\t~~~\n",
+			"- item\n  ~~~ansi\n  \x1b[92mlistred\x1b[0m\n\n~~~text\n\x1b[93mlistordinary\n~~~\n",
+			"> - item\n> \n>     ~~~ansi\n>     \x1b[95mquotedlist\x1b[0m\n>     ~~~\n",
+			"~~~text\n    ~~~\n~~~ansi\n\x1b[94mnotansi\n~~~\n",
+			"10. > ~~~ansi\n    > \x1b[37mredheavy\x1b[0m\n    > ~~~\n",
+			"- - ~~~ansi\n\t\x1b[96mnestedtab\x1b[0m\n\t~~~\n",
+			"<pre>\n~~~ansi\n\x1b[90mhtml\n~~~\n</pre>\n\n~~~ansi\n\x1b[97mrealhtml\x1b[0m\n~~~\n",
+			"~~~ansi\n\x1b[98mcrred\x1b[0m\n~~~\rprose\n~~~text\n\x1b[99mcrliteral\n~~~\n",
+			"~~~ansi\nalpha\rbeta\r~~~\n",
+		);
+		let text = sanitize_fenced_ansi(source);
+		for clean in [
+			"redlink",
+			"green",
+			"blue",
+			"magenta",
+			"yellow",
+			"cyan",
+			"literalquoted",
+			"redtab",
+			"listred",
+			"quotedlist",
+			"redheavy",
+			"nestedtab",
+			"realhtml",
+			"crred",
+			"prose",
+		] {
+			assert!(text.contains(clean), "missing {clean:?}");
+		}
+		for escape in [
+			"\x1b[31mred",
+			"https://example.test",
+			"\x1b[32mgreen",
+			"\x1b[34mblue",
+			"\x1b[35mmagenta",
+			"\x1b[33myellow",
+			"\x1b[36mcyan",
+			"\x1b[91mredtab",
+			"\x1b[92mlistred",
+			"\x1b[95mquotedlist",
+			"\x1b[37mredheavy",
+			"\x1b[98mcrred",
+			"\x1b[96mnestedtab",
+			"\x1b[97mrealhtml",
+		] {
+			assert!(!text.contains(escape), "unexpected {escape:?}");
+		}
+		for verbatim in [
+			"```text\n\x1b[31mliteral\n```",
+			"    ~~~ansi\n    \x1b[91mindented\n    ~~~",
+			"~~~text\n    ~~~\n~~~ansi\n\x1b[94mnotansi\n~~~",
+			"<pre>\n~~~ansi\n\x1b[90mhtml\n~~~\n</pre>",
+			"~~~text\n\x1b[99mcrliteral\n~~~",
+		] {
+			assert!(text.contains(verbatim), "changed {verbatim:?}");
+		}
+		assert!(text.contains("~~~ansi\nalpha\nbeta\n~~~"));
+		assert!(!text.contains("alphabeta"));
+		assert!(
+			text.contains("</pre>\n\n~~~ansi\nrealhtml\n~~~"),
+			"real fence after HTML was sanitized"
+		);
+
+		// Non-fence lookalikes keep their bytes, with bodies indented to match
+		// the suspected list container so an incorrectly opened fence cannot
+		// end before them.
+		for verbatim in [
+			"1234567890. ~~~ansi\n            \x1b[66mbignum\n            ~~~",
+			"-     ~~~ansi\n      \x1b[67mwide\n      ~~~",
+			">     > ~~~ansi\n> > \x1b[68mnestedquote\n> > ~~~",
+			"paragraph\n2. ~~~ansi\n   \x1b[69minterrupt\n   ~~~",
+		] {
+			assert_eq!(sanitize_fenced_ansi(verbatim), verbatim);
+		}
+		assert_eq!(
+			sanitize_fenced_ansi("paragraph\n\n2. ~~~ansi\n   \x1b[31mred\n   ~~~\n"),
+			"paragraph\n\n2. ~~~ansi\n   red\n   ~~~\n"
+		);
+		for (source, expected) in [
+			(
+				"# heading\n2. ~~~ansi\n   \x1b[31mred\n   ~~~\n",
+				"# heading\n2. ~~~ansi\n   red\n   ~~~\n",
+			),
+			(
+				"1. item\n   continuation\n2. ~~~ansi\n   \x1b[31mred\n   ~~~\n",
+				"1. item\n   continuation\n2. ~~~ansi\n   red\n   ~~~\n",
+			),
+			(
+				"- item\n~~~ansi\n\x1b[31mred\n~~~\n",
+				"- item\n~~~ansi\nred\n~~~\n",
+			),
+			(
+				"- item\n  - nested\n  ~~~ansi\n  \x1b[31mred\n  ~~~\n",
+				"- item\n  - nested\n  ~~~ansi\n  red\n  ~~~\n",
+			),
+			(
+				"- item\n  - ~~~ansi\n    \x1b[31mred\n    ~~~\n",
+				"- item\n  - ~~~ansi\n    red\n    ~~~\n",
+			),
+			(
+				"- item\n\n      - ~~~ansi\n        \x1b[31mred\n        ~~~\n",
+				"- item\n\n      - ~~~ansi\n        \x1b[31mred\n        ~~~\n",
+			),
+		] {
+			assert_eq!(sanitize_fenced_ansi(source), expected);
+		}
+		// A list's container order is indentation before quote: leaving the
+		// list ends the quoted ANSI fence, so the next ordinary fence is verbatim.
+		let containers = sanitize_fenced_ansi(
+			"- > item\n  > ~~~ansi\n  > \x1b[31mred\n> ~~~text\n> \x1b[32mliteral\n> ~~~\n",
+		);
+		assert!(containers.contains("  > red\n"));
+		assert!(!containers.contains("\x1b[31mred"));
+		assert!(containers.contains("> \x1b[32mliteral"));
+
+		// HTML blocks after an event-heavy prefix still stay verbatim.
+		let source = format!(
+			"{}\n\n<pre>\n~~~ansi\n\x1b[31mliteral\n~~~\n</pre>\n\n~~~ansi\n\x1b[32mreal\n~~~\n",
+			"*x* ".repeat(MAX_EVENTS)
+		);
+		let parsed = Formatted::parse(&source);
+		assert!(parsed.limited && parsed.blocks.is_empty());
+		let text: String = parsed.spans.iter().map(|(text, _)| text.as_str()).collect();
+		assert!(text.contains("<pre>\n~~~ansi\n\x1b[31mliteral\n~~~\n</pre>"));
+		assert!(text.contains("~~~ansi\nreal\n~~~"));
+		assert!(!text.contains("\x1b[32mreal"));
+	}
+
+	#[test]
+	fn ansi_control_only_fence_retains_the_copy_button() {
+		let parsed = Formatted::parse("```ansi\n\x1b[31m\n```");
+		let quoted = Formatted::parse("> ```ansi\n> \x1b[31m\n> ```");
+		for parsed in [&parsed, &quoted] {
+			assert_eq!(parsed.blocks[0].code, "\x1b[31m");
+			assert_eq!(parsed.blocks[0].display.as_deref(), Some(""));
+			let ctx = egui::Context::default();
+			crate::icons::install(&ctx);
+			ctx.enable_accesskit();
+			let output = ctx.run_ui(Default::default(), |ui| {
+				parsed.show(ui, &mut None);
+			});
+			let copy_label = crate::i18n::translate("markdown-copy-code");
+			let has_copy = output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.unwrap()
+				.nodes
+				.iter()
+				.any(|(_, node)| {
+					node.role() == egui::accesskit::Role::Button
+						&& node.label() == Some(copy_label.as_str())
+				});
+			output.drop_without_applying_deltas();
+			assert!(
+				has_copy,
+				"the sanitized empty code block still exposes Copy code"
+			);
+		}
+	}
+
+	#[test]
+	fn ansi_code_widget_paints_styled_monospace_runs_and_accessible_plain_text() {
+		let content = "```ansi\n\x1b[1;3;4;9;31;48;2;10;20;30mBold\x1b[0m plain\n```";
+		let parsed = Formatted::parse(content);
+		for dark in [true, false] {
+			let ctx = egui::Context::default();
+			crate::fonts::install(&ctx);
+			crate::icons::install(&ctx);
+			ctx.set_visuals(if dark {
+				egui::Visuals::dark()
+			} else {
+				egui::Visuals::light()
+			});
+			ctx.enable_accesskit();
+			let output = ctx.run_ui(Default::default(), |ui| {
+				parsed.show(ui, &mut None);
+			});
+			let mut texts = Vec::new();
+			for shape in &output.shapes {
+				reference_text_shapes(&shape.shape, &mut texts);
+			}
+			let code = texts
+				.iter()
+				.find(|text| text.galley.text() == "Bold plain")
+				.expect("rendered ANSI code");
+			let sections = &code.galley.job.sections;
+			assert_eq!(sections.len(), 2);
+			let styled = &sections[0].format;
+			let plain = &sections[1].format;
+			assert_eq!(styled.font_id.family, egui::FontFamily::Monospace);
+			assert_eq!(styled.font_id, plain.font_id);
+			assert_ne!(styled.color, plain.color);
+			assert_eq!(styled.background, egui::Color32::from_rgb(10, 20, 30));
+			assert_eq!(plain.background, egui::Color32::TRANSPARENT);
+			assert!(
+				styled.italics && styled.underline.width > 0.0 && styled.strikethrough.width > 0.0
+			);
+			assert!(
+				!plain.italics && plain.underline.width == 0.0 && plain.strikethrough.width == 0.0
+			);
+			let labels: Vec<_> = output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.unwrap()
+				.nodes
+				.iter()
+				.filter_map(|(_, node)| node.label().or_else(|| node.value()))
+				.collect();
+			assert!(labels.iter().any(|label| label.contains("Bold plain")));
+			assert!(labels.iter().all(|label| !label.contains('\x1b')));
+			output.drop_without_applying_deltas();
+		}
+	}
+
 	#[test]
 	fn dragging_out_of_a_code_block_leaves_the_text_above_it_unselected() {
 		let ctx = egui::Context::default();
