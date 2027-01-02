@@ -78,29 +78,54 @@ struct ChannelMove {
 	shifts: Vec<(Id, i32)>,
 }
 
-/// Assign the positions previously held by movable rows to the rows in their new order.
+/// Assign collision-free positions to movable rows in their new order.
 /// Obfuscated stubs keep their positions and are never included in a move request.
-fn assign_movable_positions(ordered: &[&Channel], source: Id) -> (i32, Vec<(Id, i32)>) {
+/// Same-parent moves reuse the shared slot pool. Cross-parent moves keep every
+/// destination slot (movable and hidden) and give the source a fresh slot after
+/// the destination maximum, so a prepend/append never duplicates an occupied slot.
+fn assign_movable_positions(
+	ordered: &[&Channel],
+	source: Id,
+	same_parent: bool,
+) -> (i32, Vec<(Id, i32)>) {
 	let mut free: Vec<i32> = ordered
 		.iter()
 		.filter(|c| !c.obfuscated)
 		.map(|c| c.position.max(0))
 		.collect();
 	free.sort_unstable();
-	let mut position = 0;
-	let mut shifts = Vec::new();
-	let mut slot = free.iter();
-	for channel in ordered.iter().filter(|c| !c.obfuscated) {
-		let Some(pos) = slot.next().copied() else {
-			break;
-		};
-		if channel.id == source {
-			position = pos;
-		} else if channel.position != pos {
-			shifts.push((channel.id, pos));
+	if same_parent {
+		let mut shifts = Vec::new();
+		let mut position = 0;
+		let mut slots = free.iter().copied();
+		for channel in ordered.iter().filter(|c| !c.obfuscated) {
+			let Some(pos) = slots.next() else { break };
+			if channel.id == source {
+				position = pos;
+			} else if channel.position != pos {
+				shifts.push((channel.id, pos));
+			}
 		}
+		(position, shifts)
+	} else {
+		let fresh = ordered
+			.iter()
+			.map(|c| c.position.max(0))
+			.max()
+			.map_or(0, |max| max + 1);
+		let mut shifts = Vec::new();
+		let mut slots = free.iter().copied();
+		for channel in ordered.iter().filter(|c| !c.obfuscated) {
+			if channel.id == source {
+				continue;
+			}
+			let Some(pos) = slots.next() else { break };
+			if channel.position != pos {
+				shifts.push((channel.id, pos));
+			}
+		}
+		(fresh, shifts)
 	}
-	(position, shifts)
 }
 
 fn drop_move(
@@ -128,7 +153,7 @@ fn drop_move(
 		let after = pointer_y >= target.rect.center().y;
 		let new_idx = if after { target_idx + 1 } else { target_idx };
 		categories.insert(new_idx, source);
-		let (position, shifts) = assign_movable_positions(&categories, source.id);
+		let (position, shifts) = assign_movable_positions(&categories, source.id, true);
 		return Some(ChannelMove {
 			parent: None,
 			position,
@@ -153,7 +178,8 @@ fn drop_move(
 				siblings.remove(pos);
 			}
 			siblings.insert(0, source);
-			let (position, shifts) = assign_movable_positions(&siblings, source.id);
+			let same = source.parent_id == Some(target.id);
+			let (position, shifts) = assign_movable_positions(&siblings, source.id, same);
 			return Some(ChannelMove {
 				parent: Some(target.id),
 				position,
@@ -204,7 +230,8 @@ fn drop_move(
 	let after = pointer_y >= target.rect.center().y;
 	let new_idx = if after { target_idx + 1 } else { target_idx };
 	siblings.insert(new_idx, source);
-	let (position, shifts) = assign_movable_positions(&siblings, source.id);
+	let same = source.parent_id == target.parent;
+	let (position, shifts) = assign_movable_positions(&siblings, source.id, same);
 	Some(ChannelMove {
 		parent: target.parent,
 		position,

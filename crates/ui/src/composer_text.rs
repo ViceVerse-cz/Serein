@@ -305,7 +305,8 @@ impl Layout {
 					.find(|c| c.id == id)
 					.map(|c| {
 						(
-							c.obfuscated.then_some("unknown-channel"),
+							(!c.obfuscated).then_some(c.name.as_str()),
+							c.obfuscated,
 							crate::channel_pill::icon(c, channels) as u8,
 						)
 					})
