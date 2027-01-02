@@ -51,7 +51,7 @@ pub struct Menu<'a> {
 	pub account: Option<&'a str>,
 	/// Voice channel or call this device is in.
 	pub call: Option<&'a str>,
-	/// Unread mentions and direct messages, as counted for the app badge.
+	/// Unread messages, as counted for the app badge and window title.
 	pub pings: u32,
 	pub muted: bool,
 	pub deafened: bool,

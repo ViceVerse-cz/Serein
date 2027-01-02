@@ -6469,7 +6469,7 @@ tray-minimize = Minimizar Serein
 tray-mute = Silenciar microfone
 tray-deafen = Silenciar áudio
 tray-restart = Reiniciar Serein
-tray-unread = Menções e mensagens diretas não lidas: { $count }
+tray-unread = Mensagens não lidas: { $count }
 tray-in-voice = No canal de voz: { $channel }
 
 notification-settings-sound-new-message = Nova mensagem

@@ -6419,7 +6419,7 @@ tray-minimize = Serein 최소화
 tray-mute = 마이크 음소거
 tray-deafen = 소리 끄기
 tray-restart = Serein 다시 시작
-tray-unread = 읽지 않은 멘션 및 다이렉트 메시지: { $count }
+tray-unread = 읽지 않은 메시지: { $count }
 tray-in-voice = 음성 채널: { $channel }
 
 notification-settings-sound-new-message = 새 메시지

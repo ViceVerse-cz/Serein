@@ -546,7 +546,7 @@ mod tests {
 		assert_eq!(language.text("tray-show"), "Pokaż Serein");
 		for count in [1, 2, 5, 22] {
 			let text = language.text_with_count("tray-unread", Some(count), &[]);
-			assert!(text.starts_with("Nieprzeczytane wzmianki i wiadomości prywatne:"));
+			assert!(text.starts_with("Nieprzeczytane wiadomości:"));
 			assert!(text.contains(&count.to_string()));
 		}
 		let text = language.text_with_args("tray-in-voice", &[("channel", "Kanał_ą&")]);

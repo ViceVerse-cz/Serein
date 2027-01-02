@@ -6407,7 +6407,7 @@ tray-minimize = 最小化 Serein
 tray-mute = 將麥克風靜音
 tray-deafen = 將音訊靜音
 tray-restart = 重新啟動 Serein
-tray-unread = 未讀提及和私人訊息：{ $count }
+tray-unread = 未讀訊息：{ $count }
 tray-in-voice = 語音頻道：{ $channel }
 
 notification-settings-sound-new-message = 新訊息

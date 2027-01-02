@@ -28,6 +28,8 @@ pub struct Runtime {
 	badge: Option<u32>,
 	badge_check: Option<Instant>,
 	badge_status: &'static str,
+	/// Latest all-channel unread total, refreshed on the same one-second cadence as the badge.
+	unread: u32,
 	/// Direct conversations that alerted since they were last read, with the message that
 	/// alerted, for one ping per DM.
 	pinged_directs: std::collections::BTreeMap<Id, Id>,
@@ -78,10 +80,16 @@ impl PttCues {
 	}
 }
 impl Runtime {
-	/// Unread mentions and direct messages as last counted for the app badge; zero while the
-	/// badge is off.
+	/// Unread messages as last counted for the app badge; zero while the
+	/// badge is off. The count follows unread state, including muted conversations, because
+	/// the badge and window title are activity indicators rather than notification permissions.
 	pub fn pings(&self) -> u32 {
 		self.badge.unwrap_or(0)
+	}
+
+	/// Latest unread total computed by [`Runtime::poll`], used for the window title.
+	pub fn unread(&self) -> u32 {
+		self.unread
 	}
 	fn ring_cue(&mut self, ringing: Option<(Id, Sound)>, now: Instant) -> Option<Sound> {
 		if self.ring.map(|(key, _)| key) != ringing {
@@ -149,6 +157,9 @@ impl Runtime {
 		if options != self.options || (self.was_audible && !audible) {
 			self.sounds.stop();
 			self.ptt_sounds.stop();
+			if options.unread_badge != self.options.unread_badge {
+				self.badge_check = None;
+			}
 			self.options = options;
 		}
 		self.was_audible = audible;
@@ -177,13 +188,17 @@ impl Runtime {
 		// Counts otherwise only change while frames run: a throttled frame schedules one
 		// follow-up recount, and then the window can sleep until the next mute expiry.
 		let since = self.badge_check.map(|time| time.elapsed());
-		if since.is_none_or(|since| since >= Duration::from_secs(1)) || !badges || !live {
+		// Clear a hidden/disabled badge immediately, but keep the one-second recount for the
+		// window title and normal updates instead of walking every channel on each frame.
+		let clear = (!badges && self.badge.is_some_and(|pings| pings != 0))
+			|| (!live && (self.badge.is_some_and(|pings| pings != 0) || self.unread != 0));
+		if since.is_none_or(|since| since >= Duration::from_secs(1)) || clear {
 			self.badge_check = Some(Instant::now());
-			let pings = if live && badges {
-				badge_count(state)
-			} else {
-				0
-			};
+			let unread = if live { unread_total(state) } else { 0 };
+			if self.unread != unread {
+				self.unread = unread;
+			}
+			let pings = if live && badges { unread } else { 0 };
 			if self.badge != Some(pings) {
 				if platform::badge::supported() {
 					self.badge_status = platform::badge::set(window, pings).err().unwrap_or("");
@@ -297,36 +312,53 @@ impl Runtime {
 	}
 }
 
-fn badge_count(state: &State) -> u32 {
+/// All unread messages across visible channels, capped at 100. Unlike the old mention
+/// count this includes ordinary guild messages and muted conversations; the native badge
+/// and window title are activity indicators, while notification delivery still respects
+/// the account's mute and level settings.
+fn unread_total(state: &State) -> u32 {
+	const MAX: u32 = 100;
 	state
 		.channels
 		.iter()
 		.try_fold(0u32, |total, channel| {
-			if total >= 100 {
+			if total >= MAX {
 				return None;
 			}
-			let count = state.mention_count(channel.id);
-			if count == 0 {
-				return Some(total);
-			}
-			let muted = if channel.guild.is_some() {
-				state.muted_for_guild_rail(channel)
+			let count = state.unread_count(channel.id);
+			// Snapshots carry the service mention count, not total unread state. A channel the
+			// sidebar still marks unread (for example after startup or a partial ACK) must not
+			// disappear from the activity indicators just because its count is zero. Forum
+			// posts without a read row follow the forum boundary instead of counting as unread.
+			let unread = if state.is_forum_post(channel.id) {
+				state.post_unread(channel)
 			} else {
-				state.dm_muted(channel.id) == Some(true)
+				state.channel_unread(channel) == Some(true)
 			};
-			Some(if muted {
-				total
-			} else {
-				total.saturating_add(count).min(100)
-			})
+			let count = if count == 0 && unread { 1 } else { count };
+			Some(total.saturating_add(count).min(MAX))
 		})
-		.unwrap_or(100)
+		.unwrap_or(MAX)
+}
+
+/// Window title with the unread total as a prefix, capped at the same 99+ marker.
+pub fn title_with_unread(unread: u32) -> String {
+	if unread == 0 {
+		"Serein".to_owned()
+	} else if unread >= 100 {
+		"(99+) Serein".to_owned()
+	} else {
+		format!("({unread}) Serein")
+	}
 }
 
 #[cfg(any(test, all(debug_assertions, feature = "demo")))]
 pub fn debug_badge_check() {
 	use client_core::{Envelope, Event, notifications};
 	let mut state = test_support::demo_state();
+	state
+		.channels
+		.retain(|channel| matches!(channel.id, Id(20) | Id(22)));
 	state.read_state.reset();
 	state.apply(Envelope {
 		generation: state.generation,
@@ -336,14 +368,12 @@ pub fn debug_badge_check() {
 			partial: false,
 		}),
 	});
-	assert_eq!(badge_count(&state), 7);
-	for (guild, channels, muted, expected) in [
-		(None, vec![(Id(22), Some(true), None)], false, 3),
-		(Some(Id(10)), vec![(Id(20), Some(true), None)], false, 0),
-		(None, vec![(Id(22), Some(false), None)], false, 4),
-		(Some(Id(10)), vec![(Id(23), Some(true), None)], false, 4),
-		(Some(Id(10)), vec![], true, 4),
-		(Some(Id(10)), vec![], false, 7),
+	assert_eq!(unread_total(&state), 7);
+	for (guild, channels, muted) in [
+		(None, vec![(Id(22), Some(true), None)], false),
+		(Some(Id(10)), vec![(Id(20), Some(true), None)], false),
+		(Some(Id(10)), vec![], true),
+		(None, vec![], false),
 	] {
 		state
 			.apply_notification_preferences(notifications::Event::Settings {
@@ -354,10 +384,14 @@ pub fn debug_badge_check() {
 					overrides_known: true,
 					..Default::default()
 				}],
-				replace: false,
+				replace: true,
 			})
 			.unwrap();
-		assert_eq!(badge_count(&state), expected);
+		assert_eq!(
+			unread_total(&state),
+			7,
+			"ordinary and muted unread messages both count"
+		);
 	}
 	assert_eq!(state.mention_count(Id(20)), 3);
 	assert_eq!(state.mention_count(Id(22)), 4);
@@ -367,7 +401,7 @@ pub fn debug_badge_check() {
 		.find(|c| c.id == Id(22))
 		.unwrap()
 		.kind = 3;
-	for (until, expected) in [(i64::MAX, 3), (1, 7)] {
+	for until in [i64::MAX, 1] {
 		state
 			.apply_notification_preferences(notifications::Event::Settings {
 				entries: vec![notifications::Setting {
@@ -377,10 +411,10 @@ pub fn debug_badge_check() {
 					channel_mute_until: vec![(Id(22), until)],
 					..Default::default()
 				}],
-				replace: false,
+				replace: true,
 			})
 			.unwrap();
-		assert_eq!(badge_count(&state), expected);
+		assert_eq!(unread_total(&state), 7);
 		assert_eq!(state.next_mute_expiry().is_some(), until == i64::MAX);
 	}
 	state.apply(Envelope {
@@ -391,13 +425,110 @@ pub fn debug_badge_check() {
 			partial: false,
 		}),
 	});
-	assert_eq!(badge_count(&state), 100);
-	println!("Notification badge debug check passed: mutes, expiry, unmute and count cap.");
+	assert_eq!(unread_total(&state), 100);
+	println!("Notification badge debug check passed: unread counts, mute expiry and count cap.");
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn window_title_prefixes_unread_and_caps() {
+		assert_eq!(title_with_unread(0), "Serein");
+		assert_eq!(title_with_unread(1), "(1) Serein");
+		assert_eq!(title_with_unread(99), "(99) Serein");
+		assert_eq!(title_with_unread(100), "(99+) Serein");
+	}
+
+	#[test]
+	fn unread_badge_counts_ordinary_and_muted_messages() {
+		use client_core::{Envelope, Event, read_state};
+		let mut state = test_support::demo_state();
+		state.channels.retain(|channel| channel.id == Id(20));
+		state.read_state.reset();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::ReadState(read_state::Event::Snapshot {
+				entries: Some(vec![(Id(20), None, 0)]),
+				version: Some(1),
+				partial: false,
+			}),
+		});
+		let message = test_support::message(1_000_001, Id(20));
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::Message(message),
+		});
+		assert_eq!(state.unread_count(Id(20)), 1);
+		assert_eq!(state.mention_count(Id(20)), 0);
+		assert_eq!(unread_total(&state), 1);
+		state
+			.apply_notification_preferences(client_core::notifications::Event::Settings {
+				entries: vec![client_core::notifications::Setting {
+					guild: Some(Id(10)),
+					muted: Some(true),
+					..Default::default()
+				}],
+				replace: true,
+			})
+			.unwrap();
+		assert_eq!(
+			unread_total(&state),
+			1,
+			"a muted conversation still counts as unread activity"
+		);
+	}
+
+	#[test]
+	fn unread_total_uses_forum_boundary_for_unopened_posts() {
+		use client_core::{Envelope, Event, read_state};
+		let mut state = test_support::demo_state();
+		state
+			.channels
+			.retain(|channel| matches!(channel.id, Id(26) | Id(27) | Id(41)));
+		state.read_state.reset();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::ReadState(read_state::Event::Snapshot {
+				entries: Some(vec![(Id(26), Some(Id(100)), 0), (Id(41), Some(Id(1)), 0)]),
+				version: Some(1),
+				partial: false,
+			}),
+		});
+		assert_eq!(
+			state.channel_unread(state.channel(Id(27)).unwrap()),
+			Some(true)
+		);
+		assert!(!state.post_unread(state.channel(Id(27)).unwrap()));
+		assert!(state.post_unread(state.channel(Id(41)).unwrap()));
+		assert_eq!(unread_total(&state), 1);
+	}
+
+	#[test]
+	fn unread_total_keeps_startup_unread_channels_visible() {
+		use client_core::{Envelope, Event, read_state};
+		let mut state = test_support::demo_state();
+		state.channels.retain(|channel| channel.id == Id(21));
+		state
+			.channels
+			.iter_mut()
+			.find(|channel| channel.id == Id(21))
+			.unwrap()
+			.last_message = Some(Id(1_000_000));
+		state.read_state.reset();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::ReadState(read_state::Event::Snapshot {
+				entries: Some(vec![(Id(21), Some(Id(900_000)), 0)]),
+				version: Some(1),
+				partial: false,
+			}),
+		});
+		assert_eq!(state.unread_count(Id(21)), 0);
+		assert_eq!(state.unread(Id(21)), Some(true));
+		assert_eq!(unread_total(&state), 1);
+	}
 
 	/// Feeds real direct and server messages through delivery with one ping per DM: a DM
 	/// alerts once until read while a server mention alerts every time, a DM silenced by Do
@@ -533,7 +664,7 @@ mod tests {
 	}
 
 	#[test]
-	fn muted_conversations_do_not_count_toward_native_badge() {
+	fn native_badge_counts_unread_activity() {
 		debug_badge_check();
 	}
 

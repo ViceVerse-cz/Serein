@@ -930,8 +930,12 @@ impl State {
 	/// history can undercount; a partial HTTP read can retain a stale service baseline
 	/// until the Gateway count arrives. This is not an exact total unread count.
 	pub fn unread_count(&self, channel: Id) -> u32 {
-		if self.can_view(channel) {
-			self.read_state.activity.count(channel, false)
+		// Count first so channels with no unread activity skip the permission lookup.
+		let count = self.read_state.activity.count(channel, false);
+		if count == 0 {
+			0
+		} else if self.can_view(channel) {
+			count
 		} else {
 			0
 		}

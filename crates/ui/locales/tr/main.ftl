@@ -6379,7 +6379,7 @@ tray-minimize = Serein’i simge durumuna küçült
 tray-mute = Mikrofonu sessize al
 tray-deafen = Sesi kapat
 tray-restart = Serein’i yeniden başlat
-tray-unread = Okunmamış bahsetmeler ve özel mesajlar: { $count }
+tray-unread = Okunmamış mesajlar: { $count }
 tray-in-voice = Ses kanalında: { $channel }
 
 notification-settings-sound-new-message = Yeni mesaj

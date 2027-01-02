@@ -1187,6 +1187,8 @@ struct Desktop {
 	demo_video_autoplay: Option<bool>,
 	notifications: platform::notifications::Notifications,
 	notification_runtime: notification_runtime::Runtime,
+	/// Last unread total written to the native window title, so title changes are coalesced.
+	window_title_unread: u32,
 	uploads: uploads::Uploads,
 	interaction_files: interaction_uploads::Files,
 	group_icon: group_icon::GroupIcon,
@@ -3036,6 +3038,7 @@ impl Desktop {
 				None
 			},
 			notification_runtime: Default::default(),
+			window_title_unread: 0,
 			notifications: {
 				let wake = cc.egui_ctx.clone();
 				platform::notifications::Notifications::new(
@@ -7597,6 +7600,12 @@ impl eframe::App for Desktop {
 					}
 				}
 			}
+		}
+		let unread = self.notification_runtime.unread();
+		if unread != self.window_title_unread {
+			self.window_title_unread = unread;
+			self.window
+				.set_title(&notification_runtime::title_with_unread(unread));
 		}
 		let talking = self.messaging.voice_push_to_talk && self.state.voice.active.is_some();
 		// The voice fixture holds push-to-talk synthetically; real keybinds are unchanged.
