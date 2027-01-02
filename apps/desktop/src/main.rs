@@ -2994,6 +2994,16 @@ impl Desktop {
 		let tray_window = {
 			let _runtime = runtime.enter();
 			let mut tray_window = tray_window::State::default();
+			#[cfg(target_os = "linux")]
+			{
+				use winit::platform::wayland::WindowExtWayland as _;
+				tray_window.park_unmapped = window.xdg_toplevel().is_some()
+					&& std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
+						desktop
+							.split(':')
+							.any(|name| name.eq_ignore_ascii_case("GNOME"))
+					});
+			}
 			tray_window.watch_session(&cc.egui_ctx);
 			tray_window
 		};
@@ -7002,6 +7012,33 @@ impl Desktop {
 }
 
 impl eframe::App for Desktop {
+	#[cfg(target_os = "linux")]
+	fn park_wayland_root(&self) -> bool {
+		self.tray_window.park_unmapped && self.tray_window.hidden
+	}
+	#[cfg(target_os = "linux")]
+	fn wayland_root_replaced(&mut self, window: Arc<winit::window::Window>) {
+		self.window_blur = self
+			.transparency_available
+			.then(|| platform::window_effects::Blur::new(window.clone()));
+		window.set_transparent(self.window_transparent);
+		self.window_minimum = None;
+		self.monitor_geometry = None;
+		self.plugin_size.reset_applied();
+		self.window = window;
+	}
+	#[cfg(target_os = "linux")]
+	fn wayland_restore_failed(&mut self, ctx: &egui::Context) {
+		self.restart_on_exit = false;
+		self.tray_window.restore_failed(ctx);
+	}
+	#[cfg(target_os = "linux")]
+	fn unmap_wayland_root(&mut self) {
+		if platform::window_effects::unmap(&self.window).is_none() {
+			self.tray_window.hidden = false;
+			self.window.set_minimized(true);
+		}
+	}
 	fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
 		if self.window_transparent && effects_transparent() {
 			egui::Color32::TRANSPARENT.to_normalized_gamma_f32()

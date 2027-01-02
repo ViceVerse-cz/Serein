@@ -303,6 +303,13 @@ text on accent fills in the twin (`design::ink_family`), so labels do not move. 
 still skip the transfer, and `egui`'s debug font tweak UI leaves the new field at its default.
 Layout, shaping and atlas budgeting are unchanged.
 
+## Serein patch: GNOME Wayland close to tray
+
+Patch 0040: let an opt-in Linux app unmap its Wayland root after the final present.
+Run only logic while parked, including for paint-only requests. When the app asks to
+return, give winit a fresh toplevel for the initial configure handshake, updating the
+frame handles, input adapter and root surface without discarding other viewports.
+
 ## Updating
 
 1. Check out the new upstream commit, apply `patches/` with `git am -3`, and drop any patch whose

@@ -466,6 +466,12 @@ impl PluginWindowSize {
 		self.normal.is_some()
 	}
 
+	/// Clears cached applied limits while retaining the user's own saved placement.
+	pub fn reset_applied(&mut self) {
+		self.applied = None;
+		self.display = (None, 0.0);
+	}
+
 	/// Gives the window the logical size a plugin asks for, clamped to its monitor and
 	/// centered there, again whenever the request changes or the monitor size or scale it
 	/// was clamped for does. The user's own size, position and maximized state are kept

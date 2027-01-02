@@ -521,6 +521,19 @@ impl Painter {
         Ok(())
     }
 
+    /// Replace just this viewport's surface, retaining the old one on creation failure.
+    #[cfg(target_os = "linux")]
+    pub async fn replace_window(
+        &mut self,
+        viewport_id: ViewportId,
+        window: Arc<winit::window::Window>,
+    ) -> Result<(), crate::WgpuError> {
+        self.add_window_surface(viewport_id, &window, |instance| {
+            Ok(instance.create_surface(Arc::clone(&window))?)
+        })
+        .await
+    }
+
     /// Updates (or clears) the [`winit::window::Window`] associated with the [`Painter`] without taking ownership of the window.
     ///
     /// Like [`set_window`](Self::set_window) except:

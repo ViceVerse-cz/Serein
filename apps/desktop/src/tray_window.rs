@@ -3,6 +3,10 @@ use super::egui;
 
 pub struct State {
 	pub hidden: bool,
+	/// GNOME Wayland can detach the root buffer and recreate the window on Show.
+	pub park_unmapped: bool,
+	/// A hidden Wayland window must present once before Mutter can minimize it.
+	minimize_after_show: bool,
 	/// The tray's Minimize action parked this window through compositor IPC where
 	/// minimization does not exist (Hyprland). Media treats it like a taskbar
 	/// minimize, not like hiding to the tray.
@@ -24,6 +28,8 @@ pub struct State {
 	/// The compositor drops minimize requests (niri, Sway), so a Wayland window cannot leave
 	/// the screen and closing must exit instead of hiding to the tray.
 	minimize_ignored: bool,
+	/// Next automatic retry deadline after an unmapped Wayland restore failure.
+	restore_retry_after: Option<std::time::Instant>,
 	/// Logout notice: a close while the session ends must exit, never hide to the tray.
 	session: Option<platform::session::Monitor>,
 	/// A parked window stays on a workspace the user can switch to (niri), or minimized
@@ -57,6 +63,8 @@ impl Default for State {
 	fn default() -> Self {
 		Self {
 			hidden: false,
+			park_unmapped: false,
+			minimize_after_show: false,
 			tray_minimized: false,
 			exiting: false,
 			close_after_show: false,
@@ -65,6 +73,7 @@ impl Default for State {
 			hide_wait: 0,
 			compositor: None,
 			minimize_ignored: platform::compositor::ignores_minimize(),
+			restore_retry_after: None,
 			session: None,
 			parks_in_reach: false,
 			focused: true,
@@ -109,8 +118,10 @@ impl State {
 	}
 	fn reveal(&mut self, ctx: &egui::Context, compositor_show: fn(&platform::compositor::Hider)) {
 		self.hidden = false;
+		self.minimize_after_show = false;
 		self.tray_minimized = false;
 		self.hide_pending = false;
+		self.restore_retry_after = None;
 		if let Some(compositor) = &self.compositor {
 			compositor_show(compositor);
 		}
@@ -133,8 +144,13 @@ impl State {
 			ctx.request_repaint();
 			return;
 		}
+		let unmap = self.park_unmapped && self.hidden;
 		self.show(ctx);
-		ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+		if unmap {
+			self.minimize_after_show = true;
+		} else {
+			ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+		}
 	}
 	/// macOS Cmd+W: hides the window without the close path, so it never exits the app.
 	#[cfg(target_os = "macos")]
@@ -154,6 +170,17 @@ impl State {
 		self.exiting = false;
 		self.close_after_show = false;
 		self.system_close = false;
+	}
+	/// Keeps the window parked with a throttled retry when recreating a Wayland root fails.
+	#[cfg(target_os = "linux")]
+	#[allow(dead_code)]
+	pub fn restore_failed(&mut self, ctx: &egui::Context) {
+		const RETRY_DELAY: std::time::Duration = std::time::Duration::from_secs(5);
+		self.hidden = true;
+		self.minimize_after_show = false;
+		self.cancel_quit();
+		self.restore_retry_after = Some(std::time::Instant::now() + RETRY_DELAY);
+		ctx.request_repaint_after(RETRY_DELAY);
 	}
 	pub fn system_close(&self) -> bool {
 		self.system_close
@@ -179,7 +206,14 @@ impl State {
 		}
 		let was_hidden = self.hidden;
 		if self.hidden && !tray_available {
-			self.restore(ctx);
+			let now = std::time::Instant::now();
+			if let Some(until) = self.restore_retry_after
+				&& now < until
+			{
+				ctx.request_repaint_after(until.saturating_duration_since(now));
+			} else {
+				self.restore(ctx);
+			}
 		}
 		let ending = self
 			.session
@@ -245,6 +279,8 @@ impl State {
 			if let Some(compositor) = usable(&self.compositor) {
 				self.hidden = true;
 				compositor.hide();
+			} else if self.park_unmapped && !can_hide {
+				self.hidden = true;
 			} else {
 				self.hide_pending = true;
 				self.hide_wait = 0;
@@ -285,6 +321,8 @@ impl State {
 	pub fn ui(&mut self, ctx: &egui::Context) {
 		if std::mem::take(&mut self.close_after_show) {
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+		} else if std::mem::take(&mut self.minimize_after_show) {
+			ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
 		}
 	}
 }
@@ -417,6 +455,73 @@ mod tests {
 				state.system_close(),
 				!regained,
 				"first={first} second={second}"
+			);
+		}
+	}
+
+	#[test]
+	fn unmapped_close_restores_on_show_or_host_loss_without_minimizing() {
+		use super::{State, egui};
+		let ctx = egui::Context::default();
+		let mut state = State {
+			compositor: None,
+			minimize_ignored: false,
+			park_unmapped: true,
+			..State::default()
+		};
+		let mut close = egui::RawInput::default();
+		close
+			.viewports
+			.get_mut(&egui::ViewportId::ROOT)
+			.unwrap()
+			.events
+			.push(egui::ViewportEvent::Close);
+		for host in [true, false] {
+			let output = ctx.run_logic(&close, |ctx| state.logic(ctx, true, false, None));
+			let commands = &output.viewport_commands[&egui::ViewportId::ROOT];
+			assert!(commands.contains(&egui::ViewportCommand::CancelClose));
+			assert!(!commands.contains(&egui::ViewportCommand::Minimized(true)));
+			assert!(state.hidden);
+			let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+				if host {
+					state.show(ctx);
+				}
+				state.logic(ctx, host, false, None);
+			});
+			assert!(!state.hidden);
+		}
+		let result = ctx.run_logic(&close, |ctx| state.logic(ctx, false, false, None));
+		assert!(
+			!result
+				.viewport_commands
+				.values()
+				.flatten()
+				.any(|c| *c == egui::ViewportCommand::CancelClose)
+		);
+
+		// Failed restore keeps the window parked with throttled automatic retries, clears pending
+		// quit so a later Show doesn't exit, and still lets explicit Show retry immediately.
+		#[cfg(target_os = "linux")]
+		{
+			state.exiting = false;
+			state.hidden = true;
+			let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+				state.quit(ctx);
+				state.restore_failed(ctx);
+				state.logic(ctx, false, false, None);
+			});
+			assert!(state.hidden);
+			let ui_out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+				state.show(ctx);
+				state.ui(ctx);
+			});
+			assert!(!state.hidden);
+			assert!(
+				!ui_out
+					.viewport_commands
+					.values()
+					.flatten()
+					.any(|c| *c == egui::ViewportCommand::Close)
 			);
 		}
 	}
