@@ -618,6 +618,11 @@ impl ModelWorker {
 		});
 		self.publish(shared, wake, false, false);
 		let result = self.download_package(shared, wake, &catalog, &package, &mut received);
+		if result.is_ok() {
+			for pair in &package.pairs {
+				self.store.prune_superseded(pair);
+			}
+		}
 		self.active = None;
 		if let Err(error) = result {
 			let _ = error;

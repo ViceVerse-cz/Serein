@@ -242,6 +242,35 @@ impl ModelStore {
 		self.pair_files_any_version(pair).is_some()
 	}
 
+	/// Drop superseded hashed copies once `pair` verifies complete at its catalog
+	/// version. Called after a successful package install, never mid-update.
+	pub fn prune_superseded(&self, pair: &Pair) {
+		if self.pair_files(pair).is_none() {
+			return;
+		}
+		let Ok(dir) = self.pair_path(&pair.source, &pair.target) else {
+			return;
+		};
+		let keep: std::collections::BTreeSet<String> = pair
+			.files
+			.iter()
+			.filter_map(|record| {
+				self.file_path(record).ok().and_then(|path| {
+					path.file_name()
+						.map(|name| name.to_string_lossy().into_owned())
+				})
+			})
+			.collect();
+		if let Ok(entries) = fs::read_dir(&dir) {
+			for entry in entries.flatten() {
+				let name = entry.file_name().to_string_lossy().into_owned();
+				if !keep.contains(&name) && !name.starts_with('.') {
+					let _ = fs::remove_file(entry.path());
+				}
+			}
+		}
+	}
+
 	/// Install a compressed attachment after streaming decompression and SHA-256 verification.
 	pub fn install<R: Read>(
 		&self,
@@ -328,8 +357,8 @@ impl ModelStore {
 			file.sync_all()?;
 			drop(file);
 			replace_file(&partial, &destination)?;
-			// Older hashed copies stay as a fallback until the whole pair is verified;
-			// pair_files_any_version prefers the current catalog version.
+			// Older hashed copies stay as a fallback until the whole pair verifies at the
+			// current catalog version; prune them only then (see prune_superseded).
 			Ok(())
 		})();
 		if result.is_err() {
@@ -510,8 +539,27 @@ mod tests {
 			.unwrap();
 		assert_eq!(fs::read(&new_path).unwrap(), second);
 		assert!(store.is_file_cached(&second_record));
-		assert!(!store.is_file_cached(&first_record));
-		assert!(!old_path.exists(), "superseded hashed copy is removed");
+		// The superseded copy is retained as a fallback; the current version wins.
+		assert!(store.is_file_cached(&first_record));
+		assert!(
+			old_path.exists(),
+			"superseded hashed copy is retained until pruned"
+		);
+		let mut vocab_record = second_record.clone();
+		vocab_record.file_type = crate::catalog::FileType::Vocab;
+		let pair = Pair {
+			source: "en".into(),
+			target: "es".into(),
+			version: "3.0".into(),
+			files: vec![second_record.clone(), vocab_record],
+		};
+		let loaded = store.pair_files_any_version(&pair).unwrap();
+		assert_eq!(loaded.model, new_path);
+		store.prune_superseded(&pair);
+		assert!(
+			!old_path.exists(),
+			"pruned once the current pair is complete"
+		);
 	}
 
 	#[test]
