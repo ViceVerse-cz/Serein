@@ -202,52 +202,100 @@ impl ModelStore {
 			&& pair.files.iter().all(|record| self.is_file_cached(record))
 	}
 
-	/// Any complete on-disk copy of this pair's logical files (any version), newest
-	/// catalog version first. Files are hash-prefixed, so an older verified copy stays
-	/// usable after a catalog update until its replacement is installed.
+	/// Manifest recording the exact filenames+sizes of the last completely installed
+	/// pair, so fallback never mixes versions or depends on current catalog sizes.
+	fn manifest_path(&self, pair: &Pair) -> Result<PathBuf, StoreError> {
+		Ok(self
+			.pair_path(&pair.source, &pair.target)?
+			.join(".manifest"))
+	}
+
+	fn write_manifest(&self, pair: &Pair) {
+		if self.pair_files(pair).is_none() {
+			return;
+		}
+		let Ok(dir) = self.pair_path(&pair.source, &pair.target) else {
+			return;
+		};
+		let Some(files) = self.pair_files(pair) else {
+			return;
+		};
+		let mut body = String::new();
+		for path in [&files.model, &files.src_vocab, &files.trg_vocab] {
+			let Ok(meta) = fs::symlink_metadata(path) else {
+				return;
+			};
+			let Some(name) = path
+				.file_name()
+				.map(|name| name.to_string_lossy().into_owned())
+			else {
+				return;
+			};
+			body.push_str(&format!("{name} {}\n", meta.len()));
+		}
+		let temp = dir.join(".manifest.partial");
+		if fs::write(&temp, body).is_ok() {
+			let _ = replace_file(&temp, &dir.join(".manifest"));
+		}
+	}
+
+	fn read_manifest(&self, pair: &Pair) -> Option<Vec<(String, u64)>> {
+		let path = self.manifest_path(pair).ok()?;
+		let text = fs::read_to_string(path).ok()?;
+		if text.len() > 4096 {
+			return None;
+		}
+		let mut entries = Vec::new();
+		for line in text.lines() {
+			let (name, size) = line.rsplit_once(' ')?;
+			let size: u64 = size.trim().parse().ok()?;
+			if name.is_empty() || name.contains('/') || name.contains('\\') || name.starts_with('.')
+			{
+				return None;
+			}
+			entries.push((name.to_owned(), size));
+		}
+		(entries.len() == 3).then_some(entries)
+	}
+
+	/// Files verified at the current catalog version, else the exact set recorded in
+	/// the install manifest (the last complete pair), else None.
 	pub fn pair_files_any_version(&self, pair: &Pair) -> Option<LoadedFiles> {
-		// Current catalog version first.
 		if let Some(files) = self.pair_files(pair) {
 			return Some(files);
 		}
 		let dir = self.pair_path(&pair.source, &pair.target).ok()?;
-		let pick = |record: &ModelRecord| -> Option<PathBuf> {
-			let suffix = format!(".{}", record.name);
-			let mut candidates: Vec<PathBuf> = fs::read_dir(&dir)
-				.ok()?
-				.flatten()
-				.filter_map(|entry| {
-					let name = entry.file_name().to_string_lossy().into_owned();
-					(name.ends_with(&suffix)
-						&& entry.metadata().is_ok_and(|meta| {
-							meta.is_file() && meta.len() == record.decompressed_size
-						}))
-					.then(|| entry.path())
-				})
-				.collect();
-			candidates.sort();
-			candidates.pop()
-		};
-		let model = pick(pair.model())?;
-		let (src, trg) = pair.vocabfiles();
+		let entries = self.read_manifest(pair)?;
+		let mut paths = Vec::new();
+		for (name, size) in &entries {
+			let path = dir.join(name);
+			let meta = fs::symlink_metadata(&path).ok()?;
+			if !meta.is_file() || meta.len() != *size {
+				return None;
+			}
+			paths.push(path);
+		}
+		let [model, src_vocab, trg_vocab] = <[PathBuf; 3]>::try_from(paths).ok()?;
 		Some(LoadedFiles {
 			model,
-			src_vocab: pick(src)?,
-			trg_vocab: pick(trg)?,
+			src_vocab,
+			trg_vocab,
 		})
 	}
 
-	/// True when any complete on-disk copy of the pair exists (any version).
+	/// True when a complete verified set exists (current version or manifest fallback).
 	pub fn pair_is_installed(&self, pair: &Pair) -> bool {
 		self.pair_files_any_version(pair).is_some()
 	}
 
 	/// Drop superseded hashed copies once `pair` verifies complete at its catalog
-	/// version. Called after a successful package install, never mid-update.
+	/// version, and record the new manifest. Called after a successful package
+	/// install, never mid-update.
 	pub fn prune_superseded(&self, pair: &Pair) {
 		if self.pair_files(pair).is_none() {
 			return;
 		}
+		self.write_manifest(pair);
 		let Ok(dir) = self.pair_path(&pair.source, &pair.target) else {
 			return;
 		};
@@ -560,6 +608,51 @@ mod tests {
 			!old_path.exists(),
 			"pruned once the current pair is complete"
 		);
+	}
+
+	#[test]
+	fn manifest_fallback_survives_size_changing_interrupted_update() {
+		let dir = tempfile::tempdir().unwrap();
+		let store = ModelStore::new(dir.path().join("models"));
+		let data = payload();
+		let compressed = compress_to_vec(data.as_slice(), CompressionLevel::Fastest);
+		let model_record = record(&data, compressed.len() as u64);
+		// Model + one shared vocab stands in for a full pair (vocabfiles returns it twice).
+		let mut vocab = model_record.clone();
+		vocab.file_type = crate::catalog::FileType::Vocab;
+		vocab.name = "vocab.enes.bin".into();
+		let pair_v1 = Pair {
+			source: "en".into(),
+			target: "es".into(),
+			version: "3.0".into(),
+			files: vec![model_record.clone(), vocab.clone()],
+		};
+		store.install(&model_record, compressed.as_slice()).unwrap();
+		store.install(&vocab, compressed.as_slice()).unwrap();
+		store.prune_superseded(&pair_v1);
+		let v1 = store.pair_files_any_version(&pair_v1).unwrap();
+		// Catalog update changes sizes; only the new model lands, vocab install never happens.
+		let bigger = payload();
+		let mut bigger_data = bigger.clone();
+		bigger_data.extend_from_slice(b"extra");
+		let compressed_bigger = compress_to_vec(bigger_data.as_slice(), CompressionLevel::Fastest);
+		let record_v2 = record(&bigger_data, compressed_bigger.len() as u64);
+		store
+			.install(&record_v2, compressed_bigger.as_slice())
+			.unwrap();
+		let mut vocab_v2 = vocab.clone();
+		vocab_v2.hash = record(&bigger_data, compressed_bigger.len() as u64).hash;
+		vocab_v2.decompressed_size = bigger_data.len() as u64;
+		let pair_v2 = Pair {
+			source: "en".into(),
+			target: "es".into(),
+			version: "3.1".into(),
+			files: vec![record_v2.clone(), vocab_v2],
+		};
+		// Current-version pair is incomplete (new vocab missing) -> manifest fallback wins.
+		let fallback = store.pair_files_any_version(&pair_v2).unwrap();
+		assert_eq!(fallback.model, v1.model);
+		assert_eq!(fallback.src_vocab, v1.src_vocab);
 	}
 
 	#[test]
