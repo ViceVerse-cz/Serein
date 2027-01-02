@@ -909,8 +909,22 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 			}
 			_ => return None,
 		}
+		let marker_end = i;
+		let marker_col = col;
 		let (after, after_col) = leading(bytes, i, col);
-		(after > i).then_some((after, after_col))
+		if after == marker_end {
+			return None;
+		}
+		if after_col - marker_col > 4 {
+			let col = if bytes.get(marker_end) == Some(&b'\t') {
+				(marker_col / 4 + 1) * 4
+			} else {
+				marker_col + 1
+			};
+			Some((marker_end + 1, col))
+		} else {
+			Some((after, after_col))
+		}
 	}
 	#[derive(Clone, Copy)]
 	enum Container {
@@ -1070,9 +1084,10 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 		ansi::parse(&normalized).text
 	}
 	fn html_ranges(input: &str) -> Vec<(usize, usize)> {
+		// `input` is already bounded to MAX_INPUT bytes (and 128 lines) by
+		// `parse`, so scanning every event stays within that bound.
 		Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
 			.into_offset_iter()
-			.take(MAX_EVENTS)
 			.filter_map(|(event, range)| {
 				matches!(event, Event::Start(Tag::HtmlBlock)).then_some((range.start, range.end))
 			})
@@ -7097,42 +7112,30 @@ mod tests {
 
 	#[test]
 	fn ansi_fences_in_the_parser_limit_fallback_are_sanitized() {
-		let source = format!(
-			concat!(
-				"```AnSi\n\x1b[31mred\x1b[0m\x1b]8;;https://example.test\x07link\n```\n",
-				"```text\n\x1b[31mliteral\n```\n",
-				"    ~~~ansi\n    \x1b[91mindented\n    ~~~\n",
-				"> ~~~ansi\n> \x1b[32mgreen\x1b[0m\n> ~~~\n",
-				"- ```ansi\n  \x1b[34mblue\x1b[0m\n  ```\n",
-				">~~~text\n~~~ansi\n\x1b[35mmagenta\x1b[0m\n~~~\n",
-				"> ~~~text\n> sample\n\n```ansi\n\x1b[33myellow\x1b[0m\n```\n",
-				"> ~~~ansi\n> \x1b[36mcyan\x1b[0m\n\n~~~text\n\x1b[32mliteralquoted\n~~~\n",
-				"- ~~~ansi\n\t\x1b[91mredtab\x1b[0m\n\t~~~\n",
-				"- item\n  ~~~ansi\n  \x1b[92mlistred\x1b[0m\n\n~~~text\n\x1b[93mlistordinary\n~~~\n",
-				"> - item\n> \n>     ~~~ansi\n>     \x1b[95mquotedlist\x1b[0m\n>     ~~~\n",
-				"~~~text\n    ~~~\n~~~ansi\n\x1b[94mnotansi\n~~~\n",
-				"~~~ansi\n\x1b[91mfinalansi\x1b[0m\n~~~\n",
-				"10. > ~~~ansi\n    > \x1b[37mredheavy\x1b[0m\n    > ~~~\n",
-				"- - ~~~ansi\n\t\x1b[96mnestedtab\x1b[0m\n\t~~~\n",
-				"<pre>\n~~~ansi\n\x1b[90mhtml\n~~~\n</pre>\n\n~~~ansi\n\x1b[97mrealhtml\x1b[0m\n~~~\n",
-				"~~~ansi\n\x1b[98mcrred\x1b[0m\n~~~\rprose\n~~~text\n\x1b[99mcrliteral\n~~~\n",
-				"~~~ansi\nalpha\rbeta\r~~~\n",
-				"1234567890. ~~~ansi\n\x1b[66mbignum\n~~~\n{}",
-			),
-			"*x* ".repeat(MAX_EVENTS * 4)
+		let source = concat!(
+			"```AnSi\n\x1b[31mred\x1b[0m\x1b]8;;https://example.test\x07link\n```\n",
+			"```text\n\x1b[31mliteral\n```\n",
+			"    ~~~ansi\n    \x1b[91mindented\n    ~~~\n",
+			"> ~~~ansi\n> \x1b[32mgreen\x1b[0m\n> ~~~\n",
+			"- ```ansi\n  \x1b[34mblue\x1b[0m\n  ```\n",
+			">~~~text\n~~~ansi\n\x1b[35mmagenta\x1b[0m\n~~~\n",
+			"> ~~~text\n> sample\n\n```ansi\n\x1b[33myellow\x1b[0m\n```\n",
+			"> ~~~ansi\n> \x1b[36mcyan\x1b[0m\n\n~~~text\n\x1b[32mliteralquoted\n~~~\n",
+			"- ~~~ansi\n\t\x1b[91mredtab\x1b[0m\n\t~~~\n",
+			"- item\n  ~~~ansi\n  \x1b[92mlistred\x1b[0m\n\n~~~text\n\x1b[93mlistordinary\n~~~\n",
+			"> - item\n> \n>     ~~~ansi\n>     \x1b[95mquotedlist\x1b[0m\n>     ~~~\n",
+			"~~~text\n    ~~~\n~~~ansi\n\x1b[94mnotansi\n~~~\n",
+			"10. > ~~~ansi\n    > \x1b[37mredheavy\x1b[0m\n    > ~~~\n",
+			"- - ~~~ansi\n\t\x1b[96mnestedtab\x1b[0m\n\t~~~\n",
+			"<pre>\n~~~ansi\n\x1b[90mhtml\n~~~\n</pre>\n\n~~~ansi\n\x1b[97mrealhtml\x1b[0m\n~~~\n",
+			"~~~ansi\n\x1b[98mcrred\x1b[0m\n~~~\rprose\n~~~text\n\x1b[99mcrliteral\n~~~\n",
+			"~~~ansi\nalpha\rbeta\r~~~\n",
+			"1234567890. ~~~ansi\n\x1b[66mbignum\n~~~\n",
+			"-     ~~~ansi\n\x1b[67mwide\n~~~\n",
 		);
-		let parsed = Formatted::parse(&source);
-		assert!(
-			parsed.limited,
-			"fixture must reach the parser-limit fallback"
-		);
-		// `sanitize_fenced_ansi` runs through `limited_literal`, so the raw
-		// escape payloads must be gone even though the text stays in one span.
-		let text: String = parsed.spans.iter().map(|(text, _)| text.as_str()).collect();
+		let text = sanitize_fenced_ansi(source);
 		for clean in [
 			"redlink",
-			"literal",
-			"indented",
 			"green",
 			"blue",
 			"magenta",
@@ -7142,10 +7145,8 @@ mod tests {
 			"redtab",
 			"listred",
 			"quotedlist",
-			"notansi",
 			"redheavy",
 			"nestedtab",
-			"\u{1b}[90mhtml",
 			"realhtml",
 			"crred",
 			"prose",
@@ -7170,22 +7171,37 @@ mod tests {
 		] {
 			assert!(!text.contains(escape), "unexpected {escape:?}");
 		}
-		// Ordinary fences and HTML-block fences keep their bytes verbatim.
-		assert!(text.contains("\u{1b}[31mliteral"));
-		assert!(text.contains("\u{1b}[91mindented"));
-		assert!(text.contains("\u{1b}[32mliteralquoted"));
-		assert!(text.contains("\u{1b}[93mlistordinary"));
-		assert!(text.contains("\u{1b}[94mnotansi"));
-		assert!(text.contains("\u{1b}[90mhtml"));
-		// Non-fence list lookalikes keep their escapes verbatim.
-		// (Verified against `sanitize_fenced_ansi`'s matcher: 9-digit cap and
-		//  the 3-space fence limit; covered here indirectly via block budget
-		// tests.)
-		// CR line breaks inside ANSI bodies become separate lines.
-		assert!(!text.contains("\x1b[98mcrred"));
-		assert!(text.contains("crred"));
-		assert!(text.contains("\u{1b}[99mcrliteral"));
+		for verbatim in [
+			"```text\n\x1b[31mliteral\n```",
+			"    ~~~ansi\n    \x1b[91mindented\n    ~~~",
+			"~~~text\n    ~~~\n~~~ansi\n\x1b[94mnotansi\n~~~",
+			"<pre>\n~~~ansi\n\x1b[90mhtml\n~~~\n</pre>",
+			"~~~text\n\x1b[99mcrliteral\n~~~",
+			"1234567890. ~~~ansi\n\x1b[66mbignum\n~~~",
+			"-     ~~~ansi\n\x1b[67mwide\n~~~",
+		] {
+			assert!(text.contains(verbatim), "changed {verbatim:?}");
+		}
+		assert!(text.contains("~~~ansi\nalpha\nbeta\n~~~"));
+		assert!(!text.contains("alphabeta"));
+		assert!(
+			text.contains("</pre>\n\n~~~ansi\nrealhtml\n~~~"),
+			"real fence after HTML was sanitized"
+		);
+
+		// HTML blocks after an event-heavy prefix still stay verbatim.
+		let source = format!(
+			"{}\n\n<pre>\n~~~ansi\n\x1b[31mliteral\n~~~\n</pre>\n\n~~~ansi\n\x1b[32mreal\n~~~\n",
+			"*x* ".repeat(MAX_EVENTS)
+		);
+		let parsed = Formatted::parse(&source);
+		assert!(parsed.limited && parsed.blocks.is_empty());
+		let text: String = parsed.spans.iter().map(|(text, _)| text.as_str()).collect();
+		assert!(text.contains("<pre>\n~~~ansi\n\x1b[31mliteral\n~~~\n</pre>"));
+		assert!(text.contains("~~~ansi\nreal\n~~~"));
+		assert!(!text.contains("\x1b[32mreal"));
 	}
+
 	#[test]
 	fn ansi_control_only_fence_retains_the_copy_button() {
 		let parsed = Formatted::parse("```ansi\n\x1b[31m\n```");
