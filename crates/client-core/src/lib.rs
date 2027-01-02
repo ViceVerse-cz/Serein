@@ -4719,7 +4719,7 @@ impl State {
 				self.status = "";
 				Ok(())
 			}
-			Event::Resync | Event::PermissionsChanged => {
+			event @ (Event::Resync | Event::PermissionsChanged) => {
 				self.cancel_message_actions();
 				self.cancel_user_action();
 				self.cancel_server_action();
@@ -4740,9 +4740,12 @@ impl State {
 				self.profile_cache.clear();
 				self.clear_guild_tag();
 				self.guild_tag_cache.clear();
-				self.disconnect_voice(
-					"Discord session or permissions changed; rejoin after refreshing",
-				);
+				let reason = "Discord session or permissions changed; rejoin after refreshing";
+				if matches!(event, Event::Resync) {
+					self.reset_voice_session(reason);
+				} else {
+					self.disconnect_voice(reason);
+				}
 				self.member_search = Default::default();
 				self.members = None;
 				self.timeline.clear();

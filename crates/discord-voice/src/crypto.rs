@@ -15,7 +15,8 @@ pub(crate) const MAX_MEMBERS: usize = 4096;
 /// An MLS welcome carries the whole group, a few hundred bytes for each member.
 pub(crate) const MAX_SIGNAL: usize = 2 * 1024 * 1024;
 
-/// The voice server ended this device's session on purpose; rejoining automatically is wrong.
+/// Discord ended this device's place in the call on purpose (rate limited, or the call was
+/// terminated); rejoining automatically is wrong.
 pub const DISCONNECTED_BY_DISCORD: &str = "Discord disconnected this device from the call";
 
 /// Ephemeral DAVE identity shared by the call and its Go Live streams.
