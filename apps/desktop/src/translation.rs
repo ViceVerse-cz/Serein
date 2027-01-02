@@ -693,6 +693,8 @@ impl ModelWorker {
 					active.received = *received;
 				}
 			}
+			// Record this pair's manifest now so a later pair's failure cannot strand it.
+			let _ = self.store.commit_manifest(pair);
 		}
 		Ok(())
 	}

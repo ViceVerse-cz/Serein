@@ -210,33 +210,32 @@ impl ModelStore {
 			.join(".manifest"))
 	}
 
-	fn write_manifest(&self, pair: &Pair) {
-		if self.pair_files(pair).is_none() {
-			return;
-		}
-		let Ok(dir) = self.pair_path(&pair.source, &pair.target) else {
-			return;
-		};
+	/// Record `pair`'s current verified files as its fallback manifest. Call as soon
+	/// as the pair finishes installing (independent of the rest of its package).
+	pub fn commit_manifest(&self, pair: &Pair) -> Result<(), StoreError> {
+		self.write_manifest(pair)
+	}
+
+	fn write_manifest(&self, pair: &Pair) -> Result<(), StoreError> {
 		let Some(files) = self.pair_files(pair) else {
-			return;
+			return Err(StoreError::InvalidRecord);
 		};
+		let dir = self.pair_path(&pair.source, &pair.target)?;
 		let mut body = String::new();
 		for path in [&files.model, &files.src_vocab, &files.trg_vocab] {
-			let Ok(meta) = fs::symlink_metadata(path) else {
-				return;
-			};
+			let meta = fs::symlink_metadata(path)?;
 			let Some(name) = path
 				.file_name()
 				.map(|name| name.to_string_lossy().into_owned())
 			else {
-				return;
+				return Err(StoreError::InvalidRecord);
 			};
 			body.push_str(&format!("{name} {}\n", meta.len()));
 		}
 		let temp = dir.join(".manifest.partial");
-		if fs::write(&temp, body).is_ok() {
-			let _ = replace_file(&temp, &dir.join(".manifest"));
-		}
+		fs::write(&temp, body)?;
+		replace_file(&temp, &dir.join(".manifest"))?;
+		Ok(())
 	}
 
 	fn read_manifest(&self, pair: &Pair) -> Option<Vec<(String, u64)>> {
@@ -295,7 +294,9 @@ impl ModelStore {
 		if self.pair_files(pair).is_none() {
 			return;
 		}
-		self.write_manifest(pair);
+		if self.write_manifest(pair).is_err() {
+			return;
+		}
 		let Ok(dir) = self.pair_path(&pair.source, &pair.target) else {
 			return;
 		};
@@ -344,13 +345,29 @@ impl ModelStore {
 			.ok()
 			.filter(|meta| meta.is_file())
 			.map_or(0, |meta| meta.len());
+		// Superseded copies of this logical file are pruned once the pair commits, so
+		// they must not block its own replacement: exclude them from both quotas.
+		let mut superseded = 0u64;
+		if let Ok(read) = fs::read_dir(&dir) {
+			let suffix = format!(".{}", record.name);
+			for entry in read.flatten() {
+				let name = entry.file_name().to_string_lossy().into_owned();
+				if name.ends_with(&suffix)
+					&& entry.path() != destination
+					&& let Ok(meta) = entry.metadata()
+				{
+					superseded = superseded.saturating_add(meta.len());
+				}
+			}
+		}
+		let reclaimable = existing.saturating_add(superseded);
 		let mut entries = 0;
-		let pair_size = path_size_bounded(&dir, &mut entries).saturating_sub(existing);
+		let pair_size = path_size_bounded(&dir, &mut entries).saturating_sub(reclaimable);
 		if pair_size.saturating_add(record.decompressed_size) > MAX_PAIR_BYTES {
 			return Err(StoreError::PairLimit);
 		}
 		let mut root_entries = 0;
-		let total = path_size_bounded(&self.root, &mut root_entries).saturating_sub(existing);
+		let total = path_size_bounded(&self.root, &mut root_entries).saturating_sub(reclaimable);
 		if total.saturating_add(record.decompressed_size) > MAX_CACHE_BYTES {
 			return Err(StoreError::CacheLimit);
 		}
