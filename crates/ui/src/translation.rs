@@ -63,6 +63,7 @@ pub struct PackageView {
 	pub bytes: u64,
 	pub status: PackageStatus,
 	pub update_available: bool,
+	pub update_failed: bool,
 	pub can_delete: bool,
 }
 
@@ -1253,12 +1254,13 @@ impl MessagingUi {
 							continue;
 						}
 						let label = format!("{} ({size})", package.name);
-						let detail = (status == PackageStatus::Failed).then(|| {
-							crate::i18n::translate_args(
-								"translation-download-failed",
-								&[("language", &package.name)],
-							)
-						});
+						let detail = (status == PackageStatus::Failed || package.update_failed)
+							.then(|| {
+								crate::i18n::translate_args(
+									"translation-download-failed",
+									&[("language", &package.name)],
+								)
+							});
 						let install_label = match status {
 							PackageStatus::Failed => Some("channel-menu-show-retry"),
 							PackageStatus::Incomplete => {
@@ -1378,6 +1380,7 @@ mod tests {
 				bytes: 1234,
 				status: PackageStatus::Downloaded,
 				update_available: false,
+				update_failed: false,
 				can_delete: true,
 			}],
 			..Default::default()

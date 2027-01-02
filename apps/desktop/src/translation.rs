@@ -402,6 +402,7 @@ impl ModelWorker {
 				bytes: package.download_size,
 				status,
 				update_available: complete && !current,
+				update_failed: complete && !current && self.failed.contains(&language.tag),
 				can_delete: false,
 			});
 		}
@@ -1116,6 +1117,7 @@ fn demo_snapshot() -> ui::translation::CatalogSnapshot {
 			bytes: 45_600_000,
 			status: es_status,
 			update_available: false,
+			update_failed: false,
 			can_delete: es_status == PackageStatus::Downloaded,
 		},
 		PackageView {
@@ -1124,6 +1126,7 @@ fn demo_snapshot() -> ui::translation::CatalogSnapshot {
 			bytes: 46_100_000,
 			status: PackageStatus::NotDownloaded,
 			update_available: false,
+			update_failed: false,
 			can_delete: false,
 		},
 		PackageView {
@@ -1132,6 +1135,7 @@ fn demo_snapshot() -> ui::translation::CatalogSnapshot {
 			bytes: 44_800_000,
 			status: PackageStatus::NotDownloaded,
 			update_available: false,
+			update_failed: false,
 			can_delete: false,
 		},
 	];
