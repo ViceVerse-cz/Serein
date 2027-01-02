@@ -328,12 +328,14 @@ fn unread_total(state: &State) -> u32 {
 			let count = state.unread_count(channel.id);
 			// Snapshots carry the service mention count, not total unread state. A channel the
 			// sidebar still marks unread (for example after startup or a partial ACK) must not
-			// disappear from the activity indicators just because its count is zero.
-			let count = if count == 0 && state.channel_unread(channel) == Some(true) {
-				1
+			// disappear from the activity indicators just because its count is zero. Forum
+			// posts without a read row follow the forum boundary instead of counting as unread.
+			let unread = if state.is_forum_post(channel.id) {
+				state.post_unread(channel)
 			} else {
-				count
+				state.channel_unread(channel) == Some(true)
 			};
+			let count = if count == 0 && unread { 1 } else { count };
 			Some(total.saturating_add(count).min(MAX))
 		})
 		.unwrap_or(MAX)
@@ -476,6 +478,31 @@ mod tests {
 			1,
 			"a muted conversation still counts as unread activity"
 		);
+	}
+
+	#[test]
+	fn unread_total_uses_forum_boundary_for_unopened_posts() {
+		use client_core::{Envelope, Event, read_state};
+		let mut state = test_support::demo_state();
+		state
+			.channels
+			.retain(|channel| matches!(channel.id, Id(26) | Id(27) | Id(41)));
+		state.read_state.reset();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::ReadState(read_state::Event::Snapshot {
+				entries: Some(vec![(Id(26), Some(Id(100)), 0), (Id(41), Some(Id(1)), 0)]),
+				version: Some(1),
+				partial: false,
+			}),
+		});
+		assert_eq!(
+			state.channel_unread(state.channel(Id(27)).unwrap()),
+			Some(true)
+		);
+		assert!(!state.post_unread(state.channel(Id(27)).unwrap()));
+		assert!(state.post_unread(state.channel(Id(41)).unwrap()));
+		assert_eq!(unread_total(&state), 1);
 	}
 
 	#[test]
