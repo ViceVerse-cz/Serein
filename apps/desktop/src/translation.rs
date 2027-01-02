@@ -707,32 +707,27 @@ impl ModelWorker {
 		let language = catalog
 			.resolve(language)
 			.unwrap_or_else(|| language.to_owned());
-		// Pairs named by other fully-installed packages must survive: deleting a hub
-		// language (e.g. English) would otherwise delete pivot legs other languages need.
-		let installed = self.store.installed_pairs();
-		let protected: std::collections::BTreeSet<(String, String)> = installed
-			.iter()
-			.filter(|(source, target_lang)| {
-				(source != &language && target_lang != &language)
-					&& catalog.pair(source, target_lang).is_some_and(|_| {
-						catalog
-							.package(&self.target, source)
-							.is_some_and(|package| {
-								package.pairs.iter().any(|pair| {
-									&pair.source == source && &pair.target == target_lang
-								})
-							})
-							|| catalog
-								.package(&self.target, target_lang)
-								.is_some_and(|package| {
-									package.pairs.iter().any(|pair| {
-										&pair.source == source && &pair.target == target_lang
-									})
-								})
-					})
-			})
-			.cloned()
-			.collect();
+		// Pairs of other fully-installed current-target packages must survive: deleting a
+		// hub language (e.g. English) would otherwise delete pivot legs they need.
+		let mut protected: std::collections::BTreeSet<(String, String)> =
+			std::collections::BTreeSet::new();
+		for other in catalog.languages() {
+			if other.tag == language {
+				continue;
+			}
+			let Some(package) = catalog.package(&self.target, &other.tag) else {
+				continue;
+			};
+			if package
+				.pairs
+				.iter()
+				.all(|pair| self.store.pair_is_cached(pair))
+			{
+				for pair in &package.pairs {
+					protected.insert((pair.source.clone(), pair.target.clone()));
+				}
+			}
+		}
 		let mut pairs: Vec<(String, String)> = catalog
 			.pairs()
 			.iter()
