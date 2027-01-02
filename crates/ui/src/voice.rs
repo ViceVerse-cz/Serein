@@ -5582,27 +5582,7 @@ impl MessagingUi {
 		}
 		// While a watched share is enlarged, the red action stops watching, as in Discord.
 		let hang_up = {
-			let (rect, response) =
-				row.allocate_exact_size(egui::vec2(HANG_UP, CONTROL_HEIGHT), egui::Sense::click());
 			let enabled = watched.is_some() || !state.demo;
-			let fill = if !enabled {
-				colors.danger.gamma_multiply(0.45)
-			} else if response.hovered() || response.has_focus() {
-				colors.danger.gamma_multiply(0.85)
-			} else {
-				colors.danger
-			};
-			row.painter().rect_filled(rect, 12, fill);
-			crate::icons::paint(
-				row.painter(),
-				if watched.is_some() {
-					crate::icons::Icon::Close
-				} else {
-					crate::icons::Icon::HangUp
-				},
-				egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(22.0)),
-				egui::Color32::WHITE,
-			);
 			let label = if watched.is_some() {
 				crate::i18n::translate("voice-stop-watching")
 			} else {
@@ -5612,7 +5592,17 @@ impl MessagingUi {
 					"voice-call-controls-disconnect"
 				})
 			};
-			response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
+			let response = red_action(
+				&mut row,
+				egui::vec2(HANG_UP, CONTROL_HEIGHT),
+				if watched.is_some() {
+					crate::icons::Icon::Close
+				} else {
+					crate::icons::Icon::HangUp
+				},
+				enabled,
+				&label,
+			);
 			response.on_hover_text(if enabled {
 				label.clone()
 			} else {
@@ -6235,6 +6225,20 @@ impl MessagingUi {
 			Some(guild) => format!("{channel} / {guild}"),
 			None => channel,
 		};
+		let tooltip = [
+			Some(detail.clone()),
+			elapsed_tooltip(call),
+			Some(crate::i18n::translate("voice-switch-to-this-channel")),
+		]
+		.into_iter()
+		.flatten()
+		.collect::<Vec<_>>()
+		.join("\n");
+		// First, so a long name never cuts the time off.
+		let detail = match elapsed_label(call) {
+			Some(elapsed) => format!("{elapsed} · {detail}"),
+			None => detail,
+		};
 		let title = if state.demo && phase != Phase::Failed {
 			"voice-panel-preview"
 		} else if phase == Phase::Failed {
@@ -6295,20 +6299,20 @@ impl MessagingUi {
 					}
 					ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 						ui.spacing_mut().item_spacing.x = 2.0;
-						let leave = ui
-							.add_enabled_ui(!state.demo, |ui| {
-								crate::icons::button(
-									ui,
-									crate::icons::Icon::HangUp,
-									32.0,
-									&crate::i18n::translate_if_key(if phase == Phase::Failed {
-										"voice-voice-card-section-dismiss-call"
-									} else {
-										"voice-voice-card-section-disconnect"
-									}),
-								)
-							})
-							.inner;
+						let label = crate::i18n::translate(if phase == Phase::Failed {
+							"voice-voice-card-section-dismiss-call"
+						} else {
+							"voice-voice-card-section-disconnect"
+						});
+						// The only hang-up button that stays on screen, so it stands out.
+						let leave = red_action(
+							ui,
+							egui::Vec2::splat(40.0),
+							crate::icons::Icon::HangUp,
+							!state.demo,
+							&label,
+						)
+						.on_hover_text(&label);
 						if leave.clicked()
 							&& let Some(command) = state.leave_call()
 						{
@@ -6334,6 +6338,7 @@ impl MessagingUi {
         								RichText::new(detail).size(12.0).color(colors.muted),
     								)
   									.truncate()
+										.show_tooltip_when_elided(false)
 										.selectable(false)
 										.sense(egui::Sense::click()),
 								);
@@ -6352,9 +6357,7 @@ impl MessagingUi {
 
 								response
 										.on_hover_cursor(egui::CursorIcon::PointingHand)
-									.on_hover_text(crate::i18n::translate(
-										"voice-switch-to-this-channel",
-									));
+									.on_hover_text(tooltip);
 							});
 						});
 					});
@@ -7077,6 +7080,41 @@ fn fullscreen_control(ui: &mut egui::Ui, color: egui::Color32) -> egui::Response
 	response.on_hover_text(crate::i18n::translate("voice-view-fullscreen"))
 }
 
+/// Filled red button that ends something: hangs up a call or stops watching a stream.
+fn red_action(
+	ui: &mut egui::Ui,
+	size: egui::Vec2,
+	icon: crate::icons::Icon,
+	enabled: bool,
+	label: &str,
+) -> egui::Response {
+	let danger = design::palette(ui).danger;
+	let (rect, response) = ui.allocate_exact_size(
+		size,
+		if enabled {
+			egui::Sense::click()
+		} else {
+			egui::Sense::hover()
+		},
+	);
+	let fill = if !enabled {
+		danger.gamma_multiply(0.45)
+	} else if response.hovered() || response.has_focus() {
+		danger.gamma_multiply(0.85)
+	} else {
+		danger
+	};
+	ui.painter().rect_filled(rect, size.y * 0.25, fill);
+	crate::icons::paint(
+		ui.painter(),
+		icon,
+		egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(22.0)),
+		egui::Color32::WHITE,
+	);
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+	response
+}
+
 /// Circular filled action (answer/decline) used by the incoming-call banner.
 fn round_action(
 	ui: &mut egui::Ui,
@@ -7423,15 +7461,37 @@ fn gain_controls(ui: &mut egui::Ui, gain: &mut crate::VoiceGain) -> [egui::Respo
 	}
 }
 
-fn elapsed_label(call: &client_core::voice::Call) -> Option<String> {
+fn elapsed_seconds(call: &client_core::voice::Call) -> Option<u64> {
 	if !matches!(call.phase, Phase::Waiting | Phase::Connected) {
 		return None;
 	}
-	let seconds = call
-		.channel_started_at
-		.or(call.connected_at)?
-		.elapsed()
-		.as_secs();
+	Some(
+		call.channel_started_at
+			.or(call.connected_at)?
+			.elapsed()
+			.as_secs(),
+	)
+}
+
+/// Says what the call time counts from: the call may have started before this user joined.
+fn elapsed_tooltip(call: &client_core::voice::Call) -> Option<String> {
+	let seconds = elapsed_seconds(call)?;
+	let time = format!(
+		"{:02}:{:02}:{:02}",
+		seconds / 3600,
+		seconds / 60 % 60,
+		seconds % 60
+	);
+	let key = if call.channel_started_at.is_some() {
+		"voice-panel-elapsed-since-start"
+	} else {
+		"voice-panel-elapsed-since-join"
+	};
+	Some(crate::i18n::translate_args(key, &[("time", &time)]))
+}
+
+fn elapsed_label(call: &client_core::voice::Call) -> Option<String> {
+	let seconds = elapsed_seconds(call)?;
 	Some(if seconds < 600 {
 		format!("{:01}:{:02}", seconds / 60, seconds % 60)
 	} else if seconds < 3600 {
@@ -9022,9 +9082,18 @@ mod tests {
 		assert_eq!(elapsed_label(call).as_deref(), Some("59:59"));
 		call.connected_at = Some(std::time::Instant::now() - std::time::Duration::from_secs(3600));
 		assert_eq!(elapsed_label(call).as_deref(), Some("01:00:00"));
+		let tooltip = |key, time| Some(crate::i18n::translate_args(key, &[("time", time)]));
+		assert_eq!(
+			elapsed_tooltip(call),
+			tooltip("voice-panel-elapsed-since-join", "01:00:00")
+		);
 		call.channel_started_at =
 			Some(std::time::Instant::now() - std::time::Duration::from_secs(7540));
 		assert_eq!(elapsed_label(call).as_deref(), Some("02:05:40"));
+		assert_eq!(
+			elapsed_tooltip(call),
+			tooltip("voice-panel-elapsed-since-start", "02:05:40")
+		);
 		call.phase = Phase::Failed;
 		assert!(elapsed_label(call).is_none());
 		state.demo = true;
