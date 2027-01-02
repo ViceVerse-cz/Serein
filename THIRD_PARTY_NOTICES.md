@@ -84,7 +84,17 @@ Composer spell checking uses **spellbook 0.4.2** (MPL-2.0), a Hunspell-compatibl
 **whatlang 0.18.0** (MIT) for language detection. The unmodified spellbook source archive and its
 MPL text are in `assets/licenses/files/spellbook-0.4.2.crate` and
 `assets/licenses/files/spellbook-0.4.2-LICENSE`. That source remains under its original MPL-2.0
-terms, separately from Serein source. The whatlang MIT text, from its v0.18.0 tag, is in
+terms, separately from Serein source.
+
+Offline message translation uses **fxtranslate 0.5.1** (MPL-2.0), a Rust implementation of the
+Firefox Translations inference engine, with ICU4X sentence segmentation (Unicode-3.0). The
+unmodified fxtranslate source archive and its MPL-2.0 text are in
+`assets/licenses/files/fxtranslate-0.5.1.crate` and
+`assets/licenses/files/fxtranslate-0.5.1-LICENSE`; `Cargo.lock` records the archive checksum.
+Released Firefox Translations models are downloaded from Mozilla's catalog at runtime and are not
+redistributed in Serein packages; the model files retain MPL-2.0 and are verified by SHA-256
+before use. fxtranslate is built without its optional gemmology C++ kernel, so Serein uses its
+portable scalar path and no extra native compiler is required. The whatlang MIT text, from its v0.18.0 tag, is in
 `assets/licenses/files/whatlang-0.18.0-LICENSE`; `Cargo.lock` records both archive checksums.
 Dictionaries are not bundled: system Hunspell files are read in place, and LibreOffice
 dictionaries are downloaded at runtime under their own licenses.

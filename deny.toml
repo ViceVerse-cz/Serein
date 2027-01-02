@@ -65,6 +65,12 @@ name = "selectors"
 version = "=0.38.0"
 allow = ["MPL-2.0"]
 
+# Unmodified Firefox Translations inference engine (MPL-2.0); source archive ships in packages.
+[[licenses.exceptions]]
+name = "fxtranslate"
+version = "=0.5.1"
+allow = ["MPL-2.0"]
+
 # Unmodified Hunspell-compatible spell checker behind the composer's spelling menu.
 [[licenses.exceptions]]
 name = "spellbook"

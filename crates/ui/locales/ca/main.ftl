@@ -3,7 +3,7 @@
 language-system = Sistema
 language-group = Idioma
 language-label = Idioma de la interfície
-language-description = Tria l’idioma de Serein. El contingut de Discord no es tradueix mai.
+language-description = Tria l’idioma de Serein. El contingut de Discord només es tradueix quan ho demanes.
 section-app = Configuració de l’aplicació
 section-customization = Personalització
 page-account = El meu compte
@@ -4170,7 +4170,7 @@ timeline-message-actions-mark-unread = Marca com a no llegit
 timeline-message-actions-pin-message = Fixa el missatge
 # Context: message_actions
 timeline-message-actions-reply = Respon
-timeline-message-actions-translate = Tradueix (obre el navegador)
+timeline-message-actions-translate = Tradueix
 # Context: message_actions
 timeline-message-actions-unpin-message = Deixa de fixar el missatge
 # Context: message_actions
@@ -5350,7 +5350,7 @@ badges-hide-levels = Amaga els nivells
 # Context: badges
 badges-manage = Gestiona les teves insígnies
 page-language-time = Idioma i hora
-description-language-time = Idioma de la interfície i com es mostren les hores.
+description-language-time = Idioma de la interfície, models de traducció fora de línia i com es mostren les hores.
 page-quick = Configuració ràpida
 description-quick = Les opcions que la gent canvia més, en un sol lloc.
 page-accessibility = Accessibilitat
@@ -7365,3 +7365,37 @@ inbox-mention-count =
     }
 inbox-unreads = No llegits
 inbox-mark-visible-read = Marca els visibles com a llegits
+
+translation-settings = Traducció
+translation-settings-models-link = models de traducció de Mozilla
+translation-settings-description = Tradueix missatges localment, sense enviar consultes a serveis en línia. Serein utilitza { $link }.
+translation-target-label = Tradueix els missatges a
+translation-target-description = Idioma de destinació que s’usa quan cliques Tradueix en un missatge.
+translation-follow-display = Igual que l’idioma de la interfície ({ $language })
+translation-download-languages = Idiomes descarregats
+translation-download-description = Cada descàrrega d’idioma inclou les dues direccions quan existeixen. Els models ocupen { $size } en aquest dispositiu.
+translation-download-select = Tria un idioma
+translation-download-option = { $language } ({ $size })
+translation-download-empty = Encara no hi ha cap idioma descarregat. Tria’n un a dalt per descarregar-ne el model.
+translation-download-progress = S’estan descarregant { $received } de { $total }
+translation-download-progress-starting = S’està preparant la descàrrega…
+translation-download-failed = No s’ha pogut descarregar { $language }.
+translation-download-delete-confirm = Vols suprimir { $language } ({ $size })?
+translation-languages-loading = S’estan carregant els idiomes disponibles…
+translation-languages-error = No s’ha pogut carregar la llista d’idiomes de traducció. Comprova la connexió i torna-ho a provar.
+timeline-translation-translated-from = Traduït de l’idioma { $language }
+timeline-translation-translating = S’està traduint…
+timeline-translation-show-original = Mostra l’original
+timeline-translation-truncated = Només s’ha traduït l’inici del missatge.
+timeline-translation-missing = Descarrega el model de { $language } ({ $size }) per traduir aquest missatge.
+timeline-translation-missing-title = Baixa el model de traducció
+timeline-translation-missing-generic = El model de traducció d’aquest missatge no està descarregat.
+timeline-translation-open-settings = Obre la configuració de traducció
+timeline-translation-same-language = Aquest missatge ja és en { $language }.
+timeline-translation-failed-unsupported = L’idioma d’aquest missatge no és compatible amb la traducció fora de línia.
+timeline-translation-failed-no-route = Cap model fora de línia connecta aquests idiomes.
+timeline-translation-failed-catalog = La llista d’idiomes de traducció no està disponible.
+timeline-translation-failed-model = El model de traducció no està disponible.
+timeline-translation-failed-engine = El motor de traducció fora de línia no ha pogut traduir aquest missatge.
+timeline-translation-failed-busy = Hi ha massa traduccions en cua. Torna-ho a provar aviat.
+

@@ -3,7 +3,7 @@
 language-system = System
 language-group = Language
 language-label = Display language
-language-description = Choose Serein's language. Discord content is never translated.
+language-description = Choose Serein's language. Discord content is translated only when you ask.
 section-app = App settings
 section-customization = Customization
 page-account = My Account
@@ -4174,7 +4174,7 @@ timeline-message-actions-mark-unread = Mark Unread
 timeline-message-actions-pin-message = Pin Message
 # Context: message_actions
 timeline-message-actions-reply = Reply
-timeline-message-actions-translate = Translate (opens browser)
+timeline-message-actions-translate = Translate
 # Context: message_actions
 timeline-message-actions-unpin-message = Unpin Message
 # Context: message_actions
@@ -5352,7 +5352,7 @@ badges-hide-levels = Hide levels
 # Context: badges
 badges-manage = Manage your badges
 page-language-time = Language & Time
-description-language-time = Display language and how times are shown.
+description-language-time = Display language, offline translation models and how times are shown.
 page-quick = Quick Settings
 description-quick = The settings people change most, in one place.
 page-accessibility = Accessibility
@@ -7367,3 +7367,37 @@ inbox-mention-count =
     }
 inbox-unreads = Unreads
 inbox-mark-visible-read = Mark visible as read
+
+translation-settings = Translation
+translation-settings-models-link = Mozilla translation models
+translation-settings-description = Translate messages locally, without sending queries to online services. Serein uses { $link }.
+translation-target-label = Translate messages into
+translation-target-description = The target language used when you click Translate on a message.
+translation-follow-display = Same as display language ({ $language })
+translation-download-languages = Downloaded languages
+translation-download-description = Each language download includes both directions when available. Models use { $size } on this device.
+translation-download-select = Choose a language
+translation-download-option = { $language } ({ $size })
+translation-download-empty = No languages are downloaded yet. Choose a language above to download its model.
+translation-download-progress = Downloading { $received } of { $total }
+translation-download-progress-starting = Preparing download…
+translation-download-failed = Could not download { $language }.
+translation-download-delete-confirm = Delete { $language } ({ $size })?
+translation-languages-loading = Loading available languages…
+translation-languages-error = Could not load the translation language list. Check the connection and try again.
+timeline-translation-translated-from = Translated from { $language }
+timeline-translation-translating = Translating…
+timeline-translation-show-original = Show original
+timeline-translation-truncated = Only the start of the message was translated.
+timeline-translation-missing = Download the { $language } model ({ $size }) to translate this message.
+timeline-translation-missing-title = Download translation model
+timeline-translation-missing-generic = The translation model for this message is not downloaded.
+timeline-translation-open-settings = Open translation settings
+timeline-translation-same-language = This message is already in { $language }.
+timeline-translation-failed-unsupported = This message's language is not supported for offline translation.
+timeline-translation-failed-no-route = No offline model connects these languages.
+timeline-translation-failed-catalog = The translation language list is unavailable.
+timeline-translation-failed-model = The translation model is unavailable.
+timeline-translation-failed-engine = The offline translation engine could not translate this message.
+timeline-translation-failed-busy = Too many translations are queued. Try again shortly.
+

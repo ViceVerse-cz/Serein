@@ -3,7 +3,7 @@
 language-system = Sistema
 language-group = Linguagem
 language-label = Idioma de exibição
-language-description = Escolha o idioma de Serein. O conteúdo do Discord nunca é traduzido.
+language-description = Escolha o idioma de Serein. O conteúdo do Discord só é traduzido quando você pede.
 section-app = Configurações do aplicativo
 section-customization = Personalização
 page-account = Minha conta
@@ -4113,7 +4113,7 @@ timeline-message-actions-mark-unread = Marcar como não lido
 timeline-message-actions-pin-message = Fixar mensagem
 # Context: message_actions
 timeline-message-actions-reply = Responder
-timeline-message-actions-translate = Traduzir (abre o navegador)
+timeline-message-actions-translate = Traduzir
 # Context: message_actions
 timeline-message-actions-unpin-message = Liberar mensagem
 # Context: message_actions
@@ -5287,7 +5287,7 @@ badges-hide-levels = Ocultar níveis
 # Context: badges
 badges-manage = Gerenciar insígnias
 page-language-time = Idioma e hora
-description-language-time = Idioma de exibição e formato da hora.
+description-language-time = Idioma de exibição, modelos de tradução offline e formato da hora.
 page-quick = Configurações rápidas
 description-quick = As configurações mais alteradas, em um só lugar.
 page-accessibility = Acessibilidade
@@ -7265,3 +7265,37 @@ inbox-mention-count =
     }
 inbox-unreads = Não lidas
 inbox-mark-visible-read = Marcar visíveis como lidas
+
+translation-settings = Tradução
+translation-settings-models-link = modelos de tradução da Mozilla
+translation-settings-description = Traduza mensagens localmente, sem enviar consultas a serviços online. Serein usa { $link }.
+translation-target-label = Traduzir mensagens para
+translation-target-description = Idioma de destino usado ao clicar em Traduzir em uma mensagem.
+translation-follow-display = Igual ao idioma de exibição ({ $language })
+translation-download-languages = Idiomas baixados
+translation-download-description = Cada download de idioma inclui os dois sentidos quando disponíveis. Os modelos usam { $size } neste dispositivo.
+translation-download-select = Escolha um idioma
+translation-download-option = { $language } ({ $size })
+translation-download-empty = Nenhum idioma baixado ainda. Escolha um idioma acima para baixar o modelo.
+translation-download-progress = Baixando { $received } de { $total }
+translation-download-progress-starting = Preparando o download…
+translation-download-failed = Não foi possível baixar { $language }.
+translation-download-delete-confirm = Excluir { $language } ({ $size })?
+translation-languages-loading = Carregando idiomas disponíveis…
+translation-languages-error = Não foi possível carregar a lista de idiomas de tradução. Verifique a conexão e tente novamente.
+timeline-translation-translated-from = Traduzido de { $language }
+timeline-translation-translating = Traduzindo…
+timeline-translation-show-original = Mostrar original
+timeline-translation-truncated = Apenas o início da mensagem foi traduzido.
+timeline-translation-missing = Baixe o modelo de { $language } ({ $size }) para traduzir esta mensagem.
+timeline-translation-missing-title = Baixar modelo de tradução
+timeline-translation-missing-generic = O modelo de tradução desta mensagem não está baixado.
+timeline-translation-open-settings = Abrir configurações de tradução
+timeline-translation-same-language = Esta mensagem já está em { $language }.
+timeline-translation-failed-unsupported = O idioma desta mensagem não é compatível com a tradução offline.
+timeline-translation-failed-no-route = Nenhum modelo offline conecta esses idiomas.
+timeline-translation-failed-catalog = A lista de idiomas de tradução está indisponível.
+timeline-translation-failed-model = O modelo de tradução está indisponível.
+timeline-translation-failed-engine = O mecanismo de tradução offline não conseguiu traduzir esta mensagem.
+timeline-translation-failed-busy = Há muitas traduções na fila. Tente novamente em instantes.
+

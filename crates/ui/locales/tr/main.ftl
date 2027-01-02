@@ -3,7 +3,7 @@
 language-system = Sistem
 language-group = Dil
 language-label = Ekran dili
-language-description = Serein'in dilini seçin. Discord içeriği asla çevrilmez.
+language-description = Serein'in dilini seçin. Discord içeriği yalnızca istediğinizde çevrilir.
 section-app = Uygulama ayarları
 section-customization = Özelleştirme
 page-account = Hesabım
@@ -4107,7 +4107,7 @@ timeline-message-actions-mark-unread = Okunmadı Olarak İşaretle
 timeline-message-actions-pin-message = Mesajı sabitle
 # Context: message_actions
 timeline-message-actions-reply = Cevap vermek
-timeline-message-actions-translate = Çevir (tarayıcıda açılır)
+timeline-message-actions-translate = Çevir
 # Context: message_actions
 timeline-message-actions-unpin-message = Mesajın sabitlemesini kaldır
 # Context: message_actions
@@ -5269,7 +5269,7 @@ badges-hide-levels = Seviyeleri gizle
 # Context: badges
 badges-manage = Rozetleri yönet
 page-language-time = Dil ve Saat
-description-language-time = Arayüz dili ve saatin gösterimi.
+description-language-time = Arayüz dili, çevrimdışı çeviri modelleri ve saatin gösterimi.
 page-quick = Hızlı Ayarlar
 description-quick = En çok değiştirilen ayarlar tek yerde.
 page-accessibility = Erişilebilirlik
@@ -7171,3 +7171,37 @@ inbox-mentions = Bahsedilmeler
 inbox-mention-count = { $count } bahsedilme
 inbox-unreads = Okunmamışlar
 inbox-mark-visible-read = Görünenleri okundu olarak işaretle
+
+translation-settings = Çeviri
+translation-settings-models-link = Mozilla çeviri modelleri
+translation-settings-description = İletileri çevrimiçi hizmetlere istek göndermeden yerel olarak çevirin. Serein { $link } kullanır.
+translation-target-label = İletileri çevir
+translation-target-description = Bir iletide Çevir'e tıkladığınızda kullanılacak hedef dil.
+translation-follow-display = Arayüz diliyle aynı ({ $language })
+translation-download-languages = İndirilen diller
+translation-download-description = Her dil indirmesi, mevcutsa iki yönü de içerir. Modeller bu cihazda { $size } kullanır.
+translation-download-select = Bir dil seçin
+translation-download-option = { $language } ({ $size })
+translation-download-empty = Henüz indirilen dil yok. Modelini indirmek için yukarıdan bir dil seçin.
+translation-download-progress = { $total } içinden { $received } indiriliyor
+translation-download-progress-starting = İndirme hazırlanıyor…
+translation-download-failed = { $language } indirilemedi.
+translation-download-delete-confirm = { $language } ({ $size }) silinsin mi?
+translation-languages-loading = Kullanılabilir diller yükleniyor…
+translation-languages-error = Çeviri dili listesi yüklenemedi. Bağlantıyı kontrol edip yeniden deneyin.
+timeline-translation-translated-from = { $language } dilinden çevrildi
+timeline-translation-translating = Çevriliyor…
+timeline-translation-show-original = Orijinali göster
+timeline-translation-truncated = İletinin yalnızca başı çevrildi.
+timeline-translation-missing = Bu iletiyi çevirmek için { $language } modelini ({ $size }) indirin.
+timeline-translation-missing-title = Çeviri modelini indir
+timeline-translation-missing-generic = Bu iletinin çeviri modeli indirilmedi.
+timeline-translation-open-settings = Çeviri ayarlarını aç
+timeline-translation-same-language = Bu ileti zaten { $language } dilinde.
+timeline-translation-failed-unsupported = Bu iletinin dili çevrimdışı çeviri için desteklenmiyor.
+timeline-translation-failed-no-route = Bu dilleri bağlayan çevrimdışı model yok.
+timeline-translation-failed-catalog = Çeviri dili listesi kullanılamıyor.
+timeline-translation-failed-model = Çeviri modeli kullanılamıyor.
+timeline-translation-failed-engine = Çevrimdışı çeviri motoru bu iletiyi çeviremedi.
+timeline-translation-failed-busy = Kuyrukta çok fazla çeviri var. Biraz sonra yeniden deneyin.
+

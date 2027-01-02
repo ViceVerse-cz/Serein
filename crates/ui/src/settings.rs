@@ -263,7 +263,7 @@ impl Page {
 				"voice video camera preview audio microphone speakers devices volume gain noise suppression push to talk confirm switch switching calls call leave join"
 			}
 			Self::LanguageTime => {
-				"language time clock 12 hour 24 hour am pm format locale translation"
+				"language time clock 12 hour 24 hour am pm format locale translation offline model models download"
 			}
 			Self::Storage => "data privacy local storage clear cache drafts credentials",
 			Self::Updates => {
@@ -1349,6 +1349,7 @@ impl MessagingUi {
 			crate::local_time::set_format(self.time_format, self.language);
 			self.settings.language_time_format = Some(format);
 		}
+		self.translation_settings(ui);
 	}
 
 	/// Open at login and start minimised; shared by Settings > General and setup.

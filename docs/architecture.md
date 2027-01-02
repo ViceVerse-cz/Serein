@@ -18,6 +18,7 @@ The composer schedules one visible expiry deadline and performs no animation or 
 - `local-store`: SQLite transactions, global disk ceilings, account-isolated messages/drafts. A dedicated worker serializes operations away from rendering.
 - `platform`: OS credential store, temporary Wry login webview and native file-save dialog. No system profile/token extraction. Credential operations are serialized by a dedicated worker to order saves before logout deletion.
 - `deepfilternet`: DeepFilterNet3 noise suppression in plain Rust with embedded weights, used by the voice engine.
+- `translation`: released Firefox Translations model catalog, bounded model store, source language detection and `fxtranslate` engine loading. No network access; the desktop streams verified downloads and runs translation jobs off the UI thread.
 - `ui`: egui panels, viewport virtualization and multiline composition; typed commands only. No network requests or tokens.
 - `apps/desktop`: wiring, cancellation, bounded queues, native login lifecycle, cache hydration and eframe options. `test-support` is explicitly synthetic; `xtask` and `replay-bench` are development tools.
 

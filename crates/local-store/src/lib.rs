@@ -98,6 +98,8 @@ pub struct AppPreferences {
 	pub save_folder: Option<String>,
 	/// `None` follows the operating-system locale; otherwise this is a bounded BCP 47 tag.
 	pub language: Option<String>,
+	/// Explicit offline translation target language tag; `None` follows the display language.
+	pub translation_target: Option<String>,
 	pub notifications_enabled: bool,
 	pub auto_update: bool,
 	pub update_nightly: bool,
@@ -232,6 +234,7 @@ impl Default for AppPreferences {
 			window_geometry: None,
 			save_folder: None,
 			language: None,
+			translation_target: None,
 			notifications_enabled: true,
 			auto_update: false,
 			update_nightly: true,
@@ -305,6 +308,13 @@ impl AppPreferences {
 				!language.is_empty()
 					&& language.len() <= 35
 					&& language
+						.bytes()
+						.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+			})
+			&& self.translation_target.as_ref().is_none_or(|target| {
+				!target.is_empty()
+					&& target.len() <= 16
+					&& target
 						.bytes()
 						.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 			})

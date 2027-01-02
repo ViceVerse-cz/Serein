@@ -19,6 +19,7 @@ discord-protocol = { path = "crates/discord-protocol" }
 discord-api = { path = "crates/discord-api" }
 discord-gateway = { path = "crates/discord-gateway" }
 session-cache = { path = "crates/session-cache" }
+translation = { path = "crates/translation" }
 ui = { path = "crates/ui" }
 test-support = { path = "crates/test-support" }
 eframe = { git = "https://github.com/emilk/egui", rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb", default-features = false, features = ["wgpu", "default_fonts", "system_fonts", "accesskit", "wayland", "x11", "links", "clipboard"] }
@@ -75,6 +76,22 @@ debug = "line-tables-only"
 # CARGO_PROFILE_DEV_DEBUG=full.
 [profile.dev]
 debug = "line-tables-only"
+
+# Runtime translation engine: per-token transformer math is unusably slow unoptimized.
+[profile.dev.package.fxtranslate]
+opt-level = 3
+
+[profile.dev.package.icu_segmenter]
+opt-level = 3
+
+[profile.dev.package.translation]
+opt-level = 3
+
+[profile.dev.package.ruzstd]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
 
 # Real-time echo processing must also keep up in otherwise unoptimized dev builds.
 [profile.dev.package.sonora]

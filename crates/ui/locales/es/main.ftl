@@ -3,7 +3,7 @@
 language-system = Sistema
 language-group = Idioma
 language-label = Idioma de visualización
-language-description = Elija el idioma de Serein. El contenido de Discord nunca se traduce.
+language-description = Elija el idioma de Serein. El contenido de Discord solo se traduce cuando lo pide.
 section-app = Configuración de la aplicación
 section-customization = Personalización
 page-account = Mi cuenta
@@ -4113,7 +4113,7 @@ timeline-message-actions-mark-unread = Marcar como no leído
 timeline-message-actions-pin-message = Fijar mensaje
 # Context: message_actions
 timeline-message-actions-reply = Responder
-timeline-message-actions-translate = Traducir (abre el navegador)
+timeline-message-actions-translate = Traducir
 # Context: message_actions
 timeline-message-actions-unpin-message = Desanclar mensaje
 # Context: message_actions
@@ -5290,7 +5290,7 @@ badges-hide-levels = Ocultar niveles
 # Context: badges
 badges-manage = Gestionar insignias
 page-language-time = Idioma y hora
-description-language-time = Idioma de la interfaz y formato de la hora.
+description-language-time = Idioma de la interfaz, modelos de traducción sin conexión y formato de la hora.
 page-quick = Ajustes rápidos
 description-quick = Los ajustes que más se cambian, en un solo lugar.
 page-accessibility = Accesibilidad
@@ -7268,3 +7268,37 @@ inbox-mention-count =
     }
 inbox-unreads = No leídos
 inbox-mark-visible-read = Marcar visibles como leídos
+
+translation-settings = Traducción
+translation-settings-models-link = modelos de traducción de Mozilla
+translation-settings-description = Traduzca mensajes localmente, sin enviar consultas a servicios en línea. Serein utiliza { $link }.
+translation-target-label = Traducir mensajes a
+translation-target-description = Idioma de destino que se usa al pulsar Traducir en un mensaje.
+translation-follow-display = Igual que el idioma de la interfaz ({ $language })
+translation-download-languages = Idiomas descargados
+translation-download-description = Cada descarga de idioma incluye ambas direcciones cuando están disponibles. Los modelos ocupan { $size } en este dispositivo.
+translation-download-select = Elija un idioma
+translation-download-option = { $language } ({ $size })
+translation-download-empty = Aún no hay idiomas descargados. Elija uno arriba para descargar su modelo.
+translation-download-progress = Descargando { $received } de { $total }
+translation-download-progress-starting = Preparando la descarga…
+translation-download-failed = No se pudo descargar { $language }.
+translation-download-delete-confirm = ¿Eliminar { $language } ({ $size })?
+translation-languages-loading = Cargando idiomas disponibles…
+translation-languages-error = No se pudo cargar la lista de idiomas de traducción. Compruebe la conexión e inténtelo de nuevo.
+timeline-translation-translated-from = Traducido del idioma { $language }
+timeline-translation-translating = Traduciendo…
+timeline-translation-show-original = Mostrar original
+timeline-translation-truncated = Solo se tradujo el inicio del mensaje.
+timeline-translation-missing = Descargue el modelo de { $language } ({ $size }) para traducir este mensaje.
+timeline-translation-missing-title = Descargar modelo de traducción
+timeline-translation-missing-generic = El modelo de traducción de este mensaje no está descargado.
+timeline-translation-open-settings = Abrir ajustes de traducción
+timeline-translation-same-language = Este mensaje ya está en { $language }.
+timeline-translation-failed-unsupported = El idioma de este mensaje no es compatible con la traducción sin conexión.
+timeline-translation-failed-no-route = Ningún modelo sin conexión conecta estos idiomas.
+timeline-translation-failed-catalog = La lista de idiomas de traducción no está disponible.
+timeline-translation-failed-model = El modelo de traducción no está disponible.
+timeline-translation-failed-engine = El motor de traducción sin conexión no pudo traducir este mensaje.
+timeline-translation-failed-busy = Hay demasiadas traducciones en cola. Inténtelo de nuevo en un momento.
+

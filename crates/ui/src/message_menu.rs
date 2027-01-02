@@ -34,6 +34,7 @@ pub(super) struct Offer<'a> {
 	pub can_mark_read: bool,
 	pub can_mark_unread: bool,
 	pub can_speak: bool,
+	pub can_translate: bool,
 	pub commands: Vec<Command>,
 	/// Whether the application command catalog is loading, and whether a retry would help.
 	pub catalog: (bool, bool),
@@ -52,6 +53,7 @@ pub(super) enum Choice {
 	MarkRead,
 	MarkUnread,
 	Speak,
+	Translate,
 	/// Remove every embed; `true` skips the confirmation.
 	ClearEmbeds(bool),
 	Delete,
@@ -168,6 +170,13 @@ fn rows(
 	if Item::key("message-menu-copy").icon(Icon::Copy).pick(ui) {
 		ui.ctx().copy_text(i18n::message_text(message).into_owned());
 	}
+	row(
+		ui,
+		offer.can_translate,
+		"timeline-message-actions-translate",
+		Icon::Translate,
+		Choice::Translate,
+	);
 	// Plugin entries placed after the copy entries, where Discord places Translate.
 	slot(ui, Placement::AfterCopy);
 	let (can_pin, pinned) = offer.pin;

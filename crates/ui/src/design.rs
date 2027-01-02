@@ -3202,7 +3202,7 @@ pub fn hint(ui: &mut egui::Ui, text: &str) {
 	let text = crate::i18n::translate_if_key(text);
 	let colors = palette(ui);
 	ui.add_space(4.0);
-	ui.add(egui::Label::new(RichText::new(text).size(12.0).color(colors.muted)).wrap());
+	ui.add(egui::Label::new(RichText::new(text).size(13.0).color(colors.muted)).wrap());
 }
 
 /// Text input with the dialog's inset fill and an accent focus ring.

@@ -3,7 +3,7 @@
 language-system = システム設定に従う
 language-group = 言語
 language-label = 表示言語
-language-description = Sereinの言語を選択してください。 Discord のコンテンツは翻訳されません。
+language-description = Sereinの言語を選択してください。Discordのコンテンツは、リクエストしたときだけ翻訳されます。
 section-app = アプリの設定
 section-customization = カスタマイズ
 page-account = マイアカウント
@@ -5023,7 +5023,7 @@ badges-hide-levels = レベルを隠す
 # Context: badges
 badges-manage = バッジを管理
 page-language-time = 言語と時刻
-description-language-time = 表示言語と時刻の表示形式。
+description-language-time = 表示言語、オフライン翻訳モデル、時刻の表示形式。
 page-quick = クイック設定
 description-quick = よく変更される設定をまとめました。
 page-accessibility = アクセシビリティ
@@ -6056,7 +6056,7 @@ search-date-weekday = { $count ->
         [5] 金
        *[6] 土
     }
-timeline-message-actions-translate = 翻訳（ブラウザーで開く）
+timeline-message-actions-translate = 翻訳
 video-show-player-mute = ミュート
 video-show-player-unmute = ミュート解除
 voice-connection-title = 接続
@@ -7153,3 +7153,37 @@ inbox-mentions = メンション
 inbox-mention-count = メンション { $count } 件
 inbox-unreads = 未読
 inbox-mark-visible-read = 表示中の項目を既読にする
+
+translation-settings = 翻訳
+translation-settings-models-link = Mozillaの翻訳モデル
+translation-settings-description = オンラインサービスに問い合わせず、メッセージをローカルで翻訳します。Sereinは{ $link }を使用します。
+translation-target-label = メッセージの翻訳先
+translation-target-description = メッセージで「翻訳」をクリックしたときに使う翻訳先の言語です。
+translation-follow-display = 表示言語と同じ（{ $language }）
+translation-download-languages = ダウンロード済みの言語
+translation-download-description = 各言語のダウンロードには、利用可能な場合は双方向のモデルが含まれます。モデルはこのデバイスで { $size } を使用します。
+translation-download-select = 言語を選択
+translation-download-option = { $language }（{ $size }）
+translation-download-empty = ダウンロード済みの言語はまだありません。上で言語を選んでモデルをダウンロードしてください。
+translation-download-progress = { $total } 中 { $received } をダウンロード中
+translation-download-progress-starting = ダウンロードを準備中…
+translation-download-failed = { $language } をダウンロードできませんでした。
+translation-download-delete-confirm = { $language }（{ $size }）を削除しますか？
+translation-languages-loading = 利用可能な言語を読み込み中…
+translation-languages-error = 翻訳言語の一覧を読み込めませんでした。接続を確認して、もう一度お試しください。
+timeline-translation-translated-from = { $language } から翻訳
+timeline-translation-translating = 翻訳中…
+timeline-translation-show-original = 原文を表示
+timeline-translation-truncated = メッセージの先頭部分だけが翻訳されました。
+timeline-translation-missing = このメッセージを翻訳するには、{ $language } のモデル（{ $size }）をダウンロードしてください。
+timeline-translation-missing-title = 翻訳モデルをダウンロード
+timeline-translation-missing-generic = このメッセージの翻訳モデルはダウンロードされていません。
+timeline-translation-open-settings = 翻訳設定を開く
+timeline-translation-same-language = このメッセージはすでに { $language } です。
+timeline-translation-failed-unsupported = このメッセージの言語はオフライン翻訳に対応していません。
+timeline-translation-failed-no-route = これらの言語を結ぶオフラインモデルがありません。
+timeline-translation-failed-catalog = 翻訳言語の一覧を利用できません。
+timeline-translation-failed-model = 翻訳モデルを利用できません。
+timeline-translation-failed-engine = オフライン翻訳エンジンはこのメッセージを翻訳できませんでした。
+timeline-translation-failed-busy = 翻訳が多すぎて待機中です。しばらくしてからもう一度お試しください。
+

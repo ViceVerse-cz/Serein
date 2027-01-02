@@ -212,6 +212,7 @@ mod timeline;
 #[cfg(test)]
 mod title_bar_tests;
 pub mod toasts;
+pub mod translation;
 mod typing;
 pub mod updates;
 mod user_direct;
@@ -598,6 +599,10 @@ pub struct MessagingUi {
 	pub running_processes: Option<Vec<String>>,
 	/// Spell checking of the composer; the desktop app loads dictionaries and saves settings.
 	pub spelling: spelling::Spelling,
+	/// Offline translation settings, model packages and session-only message translations.
+	pub translation: translation::TranslationUi,
+	/// Explicit translation target tag; `None` follows the display language.
+	pub translation_target: Option<String>,
 	reading_sidebar_applied: Option<u16>,
 	reading_sidebar_constrained: bool,
 	reading_zoom_pending: bool,
@@ -1916,6 +1921,14 @@ impl MessagingUi {
 			// Spelling settings and loaded dictionaries belong to the device; the worker
 			// loads them once and would not send them again.
 			spelling: std::mem::take(&mut self.spelling),
+			// Translation model settings and downloaded packages belong to the device; message
+			// translations belong to the account and are dropped.
+			translation: {
+				let mut translation = std::mem::take(&mut self.translation);
+				translation.clear_account();
+				translation
+			},
+			translation_target: std::mem::take(&mut self.translation_target),
 			// The custom font belongs to the device and stays applied.
 			custom_font: std::mem::take(&mut self.custom_font),
 			..Self::default()
@@ -6574,19 +6587,12 @@ impl MessagingUi {
 		if markdown::take_never_ask(&ctx) {
 			self.reading_preferences.confirm_external_links = false;
 		}
-		let truncated = self.timeline.truncated_translation.is_some()
-			&& self.timeline.truncated_translation == self.timeline.browser_opening;
-		markdown::confirm_external_link_noting(
+		markdown::confirm_external_link(
 			&ctx,
 			&mut self.timeline.browser_opening,
 			self.reading_preferences.confirm_external_links,
-			truncated,
-			false,
 		);
 		self.timeline.confirm_preview(&ctx, state);
-		if !truncated || self.timeline.browser_opening.is_none() {
-			self.timeline.truncated_translation = None;
-		}
 		markdown::confirm_external_link(
 			&ctx,
 			&mut self.timeline.opening,
@@ -7421,6 +7427,9 @@ impl MessagingUi {
 			self.timeline.instant_scrolling =
 				!self.reading_preferences.smooth_scrolling || motion::reduced(ui.ctx());
 			self.timeline.extension_actions = self.extensions.message_actions();
+			self.timeline.translations = self.translation.results.clone();
+			self.timeline.translation_prompt_message =
+				self.translation.missing_prompt.map(|(id, _)| id);
 			let alternatives = self.extensions.alternatives();
 			if !std::sync::Arc::ptr_eq(&self.timeline.alternatives, &alternatives)
 				&& crate::select::has_selection(ui.ctx())
@@ -7607,6 +7616,41 @@ impl MessagingUi {
 				self.reaction_picker.hide_nitro_emojis = self.hide_nitro_emojis;
 				self.reaction_picker
 					.show_reaction(ui, state, &mut self.avatars, commands);
+				// Missing-model popover: anchored to the row that asked to translate.
+				if let Some((prompt_message, stored_anchor)) = self.translation.missing_prompt
+					&& let Some((_, live_anchor)) = self
+						.timeline
+						.translation_anchor
+						.filter(|(id, _)| *id == prompt_message)
+				{
+					let anchor = if live_anchor.is_positive() {
+						live_anchor
+					} else {
+						stored_anchor
+					};
+					let mut prompt_ref = Some((prompt_message, anchor));
+					if let Some(action) = crate::translation::missing_popover(
+						ui,
+						&mut prompt_ref,
+						&self.translation,
+						prompt_message,
+						anchor,
+					) {
+						match action {
+							crate::translation::MessageAction::Download(language) => {
+								self.timeline.translation_download = Some(language);
+							}
+							crate::translation::MessageAction::Toggle => {}
+						}
+					}
+					// The popover clears `prompt_ref` when it closes (outside click, Escape,
+					// button, or the missing state resolved); mirror that back.
+					if prompt_ref.is_none() {
+						self.translation.missing_prompt = None;
+					} else {
+						self.translation.missing_prompt = prompt_ref;
+					}
+				}
 				if let Some((message, emoji, open)) = self.timeline.reaction_users.take()
 					&& let Some(command) = state.request_reaction_users(message, emoji, open)
 				{
@@ -8004,6 +8048,25 @@ impl MessagingUi {
 		}
 		if let Some(text) = self.timeline.speak.take() {
 			self.speech_requested = Some(text);
+		}
+		if let Some((channel, message)) = self.timeline.translate_request.take() {
+			self.request_message_translation(state, channel, message);
+			if let Some((id, anchor)) = self.timeline.translation_anchor
+				&& id == message
+			{
+				self.arm_missing_prompt(message, anchor);
+			}
+			ui.ctx().request_repaint();
+		}
+		if let Some(id) = self.timeline.translation_toggle.take()
+			&& self.translation.toggle_translation(id)
+		{
+			self.timeline.invalidate_height(id);
+			ui.ctx().request_repaint();
+		}
+		if let Some(language) = self.timeline.translation_download.take() {
+			self.request_translation_download(language);
+			ui.ctx().request_repaint();
 		}
 		if let Some((post, follow)) = self.timeline.follow_request.take() {
 			self.channel_menu.follow_post(post, follow);

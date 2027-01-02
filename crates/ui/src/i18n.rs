@@ -133,6 +133,29 @@ impl Language {
 		}
 	}
 
+	/// BCP 47 tag of the released Firefox translation model matching this display language.
+	pub fn translation_tag(self) -> &'static str {
+		match self.resolved() {
+			Self::English => "en",
+			Self::Spanish => "es",
+			Self::Catalan => "ca",
+			Self::French => "fr",
+			Self::German => "de",
+			Self::Russian => "ru",
+			Self::PortugueseBrazil => "pt",
+			Self::Turkish => "tr",
+			Self::Japanese => "ja",
+			Self::Korean => "ko",
+			Self::Polish => "pl",
+			Self::Italian => "it",
+			Self::Czech => "cs",
+			Self::ChineseTraditional => "zh-Hant",
+			Self::ChineseSimplified => "zh-Hans",
+			Self::Vietnamese => "vi",
+			Self::System => "en",
+		}
+	}
+
 	pub fn text(self, key: &str) -> String {
 		self.lookup(key, None)
 			.unwrap_or_else(|| format!("Unknown localization key: {key:?}"))

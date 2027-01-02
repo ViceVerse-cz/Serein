@@ -224,9 +224,19 @@ pub struct TimelineView {
 	pub(super) opening: Option<String>,
 	pub(super) browser_opening: Option<String>,
 	preview_target: Option<(Id, Id)>,
-	/// The translation link whose message text was cut to fit. It applies only while it is
-	/// still the pending `browser_opening`, so any other link that replaces it drops the notice.
-	pub(super) truncated_translation: Option<String>,
+	/// Message translations keyed by message id; session-only, bounded by the UI state.
+	pub(super) translations:
+		std::sync::Arc<BTreeMap<Id, std::sync::Arc<crate::translation::MessageTranslation>>>,
+	/// A message's Translate action requested this frame.
+	pub(super) translate_request: Option<(Id, Id)>,
+	/// Toggle a message between original and translated text.
+	pub(super) translation_toggle: Option<Id>,
+	/// Missing-model popover anchor rect recorded for the row whose Translate
+	/// action produced a Missing result; synced with `translation.missing_prompt`.
+	pub(super) translation_anchor: Option<(Id, egui::Rect)>,
+	pub(super) translation_prompt_message: Option<Id>,
+	/// Download the translation model for one language (raised by the popover).
+	pub(super) translation_download: Option<String>,
 	/// Row whose menu Shift+F10 opened; it stays anchored to the row until it closes, even
 	/// after Shift is released and the More button returns.
 	keyboard_menu_row: Option<Id>,
@@ -1855,6 +1865,9 @@ fn inspect_layout<'a>(
 	(hide_blocked, hide_ignored): (bool, bool),
 	boundary: Option<Id>,
 	expanded: &[Id],
+	translations: &std::sync::Arc<
+		std::collections::BTreeMap<Id, std::sync::Arc<crate::translation::MessageTranslation>>,
+	>,
 ) -> Vec<RowLayout<'a>> {
 	let starter_id = starter.map(|message| message.id);
 	let messages: Vec<&Message> = starter
@@ -1905,9 +1918,14 @@ fn inspect_layout<'a>(
 				RowGrouping::new(previous.replace(message), message, boundary, starts_day),
 				fold,
 			);
+			let showing_translation = translations
+				.get(&message.id)
+				.filter(|entry| entry.matches(message))
+				.is_some_and(|entry| entry.showing_translation());
 			rows.push(RowLayout {
 				message,
-				key: fold_key(row_key(message, grouping, boundary, state), fold),
+				key: fold_key(row_key(message, grouping, boundary, state), fold)
+					^ (showing_translation as u64).rotate_left(17),
 				deleted: state.timeline.is_deleted(message.id),
 				grouped: grouping.grouped,
 				fold,
@@ -2063,59 +2081,9 @@ fn action_button(ui: &mut egui::Ui, icon: crate::icons::Icon, label: &str) -> eg
 	crate::icons::button_immediate(ui, icon, 28.0, label)
 }
 
-/// Whether Translate has text to send. The URL itself is built only when Translate is
-/// clicked, so hovering a message never serializes its text.
+/// Whether Translate has text to translate. System rows and empty content have no message body.
 fn translatable(message: &Message) -> bool {
-	!crate::i18n::message_text(message).trim().is_empty()
-}
-
-/// Uses the existing reviewed external-link flow; no message text leaves Serein silently.
-/// Very large messages are bounded before constructing a browser URL; the flag is true when
-/// only the start of the text fits, so the confirmation can say so.
-fn translation_url(message: &Message) -> Option<(String, bool)> {
-	fn candidate(text: &str) -> Option<String> {
-		let mut url = url::Url::parse("https://translate.google.com/").ok()?;
-		url.query_pairs_mut()
-			.append_pair("sl", "auto")
-			.append_pair("tl", "en")
-			.append_pair("op", "translate")
-			.append_pair("text", text);
-		Some(url.into())
-	}
-	let text = crate::i18n::message_text(message);
-	let text = text.trim();
-	if text.is_empty() {
-		return None;
-	}
-	let mut high = text.len().min(2048);
-	while !text.is_char_boundary(high) {
-		high -= 1;
-	}
-	let mut boundaries: Vec<usize> = text
-		.char_indices()
-		.map(|(index, _)| index)
-		.filter(|index| *index <= high)
-		.chain(std::iter::once(high))
-		.collect();
-	boundaries.dedup();
-	high = boundaries.len() - 1;
-	let mut low = 0;
-	while low < high {
-		let middle = (low + high).div_ceil(2);
-		let end = boundaries[middle];
-		if candidate(&text[..end])?.len() <= 2048 {
-			low = middle;
-		} else {
-			high = middle - 1;
-		}
-	}
-	(low > 0).then(|| {
-		let end = boundaries[low];
-		(
-			candidate(&text[..end]).expect("validated translation URL"),
-			end < text.len(),
-		)
-	})
+	message.system_message().is_none() && !message.content.trim().is_empty()
 }
 
 /// One transient confirmation for all direct copy actions; never retains copied text.
@@ -2689,10 +2657,6 @@ impl TimelineView {
 		std::mem::swap(&mut self.opening, &mut other.opening);
 		std::mem::swap(&mut self.preview_target, &mut other.preview_target);
 		std::mem::swap(&mut self.browser_opening, &mut other.browser_opening);
-		std::mem::swap(
-			&mut self.truncated_translation,
-			&mut other.truncated_translation,
-		);
 		std::mem::swap(&mut self.viewing, &mut other.viewing);
 		std::mem::swap(&mut self.embed_viewing, &mut other.embed_viewing);
 		std::mem::swap(&mut self.mark_channel_reads, &mut other.mark_channel_reads);
@@ -2700,6 +2664,19 @@ impl TimelineView {
 			&mut self.suppressed_deleted_highlight,
 			&mut other.suppressed_deleted_highlight,
 		);
+	}
+
+	/// Re-measure and re-layout a message row after translation state changed.
+	pub(super) fn invalidate_height(&mut self, id: Id) {
+		self.heights.remove(&id);
+		self.measured_rows.remove(&id);
+		self.revision = u64::MAX;
+	}
+	pub(super) fn invalidate_all_heights(&mut self) {
+		self.heights.clear();
+		self.measured_rows.clear();
+		self.pending_heights.clear();
+		self.revision = u64::MAX;
 	}
 
 	pub(super) fn show_fullscreen_video(&mut self, ctx: &egui::Context, state: &State) -> bool {
@@ -3060,7 +3037,7 @@ impl TimelineView {
 				},
 				opening: self.opening.take(),
 				browser_opening: self.browser_opening.take(),
-				truncated_translation: self.truncated_translation.take(),
+				translations: self.translations.clone(),
 				pending_viewer: self.pending_viewer.take(),
 				jump: following,
 				leave_read,
@@ -3232,6 +3209,7 @@ impl TimelineView {
 				(hide_blocked, hide_ignored),
 				boundary,
 				&expanded,
+				&self.translations,
 			)
 		};
 		let mut layout_changed = false;
@@ -3370,6 +3348,19 @@ impl TimelineView {
 						estimate = (estimate - GROUPED_ROW_SAVINGS).max(24.0);
 					}
 					estimate += reserved_chrome(ui, state, m, width);
+					if self.translations.get(&m.id).is_some_and(|entry| {
+						entry.matches(m)
+							&& !(matches!(
+								entry.state,
+								crate::translation::MessageState::Done { .. }
+							) && entry.show_original)
+							&& !matches!(
+								entry.state,
+								crate::translation::MessageState::Missing { .. }
+							)
+					}) {
+						estimate += 24.0;
+					}
 					if sticker.is_some_and(|s| !m.sticker_items.iter().any(|item| item.id == s.id))
 					{
 						estimate += crate::attachments::STICKER_DISPLAY_EDGE;
@@ -3940,6 +3931,14 @@ impl TimelineView {
 					.get(&id)
 					.filter(|view| !deleted && view.matches(message))
 					.cloned();
+				let translation = self
+					.translations
+					.get(&id)
+					.filter(|entry| entry.matches(message))
+					.cloned();
+				let showing_translation = translation
+					.as_ref()
+					.is_some_and(|entry| entry.showing_translation());
 				let grouping = fold_grouping(
 					RowGrouping::new(previous, message, self.unread_boundary, starts_day),
 					fold,
@@ -3947,7 +3946,8 @@ impl TimelineView {
 				let key = fold_key(
 					row_key(message, grouping, self.unread_boundary, state),
 					fold,
-				) ^ u64::from(deleted);
+				) ^ u64::from(deleted)
+					^ (showing_translation as u64).rotate_left(17);
 				// ponytail: reuse only settled ordinary text; dynamic media, references,
 				// spoilers and reactions need explicit layout invalidation before caching.
 				if index < anchor
@@ -3968,6 +3968,7 @@ impl TimelineView {
 						.is_some_and(<[_]>::is_empty)
 					&& state.interactions.pending.is_none()
 					&& alternative.is_none()
+					&& translation.is_none()
 					&& let Some(&(measured_key, height)) = self.heights.get(&id)
 					&& measured_key == key
 				{
@@ -4912,8 +4913,20 @@ impl TimelineView {
 											} else {
 												None
 											};
-											let formatted =
-												self.formatted.get(id, &message.content);
+											let translated_text =
+												translation.as_ref().and_then(|entry| match &entry
+													.state
+												{
+													crate::translation::MessageState::Done {
+														text,
+														..
+													} if entry.showing_translation() => Some(text.as_str()),
+													_ => None,
+												});
+											let formatted = match translated_text {
+												Some(text) => self.formatted.get_part(id, 1, text),
+												None => self.formatted.get(id, &message.content),
+											};
 											let reveal = self
 												.revealed
 												.get(&id)
@@ -5051,8 +5064,29 @@ impl TimelineView {
 													.color(colors.muted),
 												);
 											}
-											// Everything from here down is media; in a compact row it
-											// starts under the time column, not after the author.
+											if let Some(entry) = translation.as_ref()
+												&& message.system_message().is_none()
+											{
+												match crate::translation::message_footer(
+													ui,
+													&mut surface,
+													entry,
+												) {
+													Some(
+														crate::translation::MessageAction::Toggle,
+													) => {
+														self.translation_toggle = Some(id);
+													}
+													Some(
+														crate::translation::MessageAction::Download(
+															language,
+														),
+													) => {
+														self.translation_download = Some(language);
+													}
+													None => {}
+												}
+											}
 											let parent = ui;
 											let mut below = compact_media(parent, media_origin);
 											let ui = match below.as_mut() {
@@ -5664,6 +5698,15 @@ impl TimelineView {
 						return;
 					}
 					let rect = row.response.rect;
+					if self.translation_prompt_message == Some(id)
+						&& translation.as_ref().is_some_and(|entry| {
+							matches!(
+								entry.state,
+								crate::translation::MessageState::Missing { .. }
+							)
+						}) {
+						self.translation_anchor = Some((id, rect));
+					}
 					// A group start's toolbar rises into the gap above it but stops short of the
 					// previous message, as in Discord.
 					let toolbar_top = rect.top() - if compact { 10.0 } else { 12.0 };
@@ -6040,18 +6083,6 @@ impl TimelineView {
 								{
 									selected_reply = Some(id);
 								}
-								if translate
-									&& action_button(
-										&mut toolbar,
-										crate::icons::Icon::Globe,
-										"timeline-message-actions-translate",
-									)
-									.clicked()
-									&& let Some((url, truncated)) = translation_url(message)
-								{
-									self.truncated_translation = truncated.then(|| url.clone());
-									self.browser_opening = Some(url);
-								}
 							}
 							if react && !shift {
 								let quick = self
@@ -6088,25 +6119,23 @@ impl TimelineView {
 									egui::Stroke::new(1.0, colors.border),
 								);
 							}
-							if !shift
-								&& translate
-								&& action_button(
-									&mut toolbar,
-									crate::icons::Icon::Globe,
-									"timeline-message-actions-translate",
-								)
-								.clicked()
-								&& let Some((url, truncated)) = translation_url(message)
-							{
-								self.truncated_translation = truncated.then(|| url.clone());
-								self.browser_opening = Some(url);
-							}
 							if let Some((anchor, trigger)) = crate::reactions::add_button(
 								&mut toolbar,
 								react,
 								state.reactions.busy(),
 							) {
 								self.reaction_picker = Some((id, anchor, trigger));
+							}
+							if translate {
+								let response = action_button(
+									&mut toolbar,
+									crate::icons::Icon::Translate,
+									"timeline-message-actions-translate",
+								);
+								if response.clicked() {
+									self.translation_anchor = Some((id, response.rect));
+									self.translate_request = Some((message.channel, id));
+								}
 							}
 							let can_reply = state.can_send(message.channel) && !message.ephemeral;
 							let can_edit =
@@ -6288,7 +6317,9 @@ impl TimelineView {
 									pin: (can_pin, state.is_pinned(message.channel, id)),
 									can_mark_read,
 									can_mark_unread,
-									can_speak: self.can_speak && translate,
+									can_speak: self.can_speak
+										&& !crate::i18n::message_text(message).trim().is_empty(),
+									can_translate: translate,
 									commands: state
 										.application_commands
 										.commands
@@ -6346,6 +6377,10 @@ impl TimelineView {
 											.take(message_menu::MAX_SPOKEN_CHARS)
 											.collect(),
 									);
+								}
+								Some(Choice::Translate) => {
+									self.translation_anchor = Some((id, toolbar_rect));
+									self.translate_request = Some((message.channel, id));
 								}
 								Some(Choice::ClearEmbeds(true)) => {
 									self.clear_embeds_direct = Some((message.channel, id));
@@ -7226,15 +7261,22 @@ mod tests {
 			state.timeline.insert(message, false, false).unwrap();
 		}
 		let layout = |state: &State, filter, expanded: &[Id]| {
-			inspect_layout(state, None, filter, None, expanded)
-				.into_iter()
-				.map(|row| {
-					(
-						row.message.id,
-						row.fold.map(|fold| (fold.kind, fold.count, fold.expanded)),
-					)
-				})
-				.collect::<Vec<_>>()
+			inspect_layout(
+				state,
+				None,
+				filter,
+				None,
+				expanded,
+				&std::sync::Arc::new(std::collections::BTreeMap::new()),
+			)
+			.into_iter()
+			.map(|row| {
+				(
+					row.message.id,
+					row.fold.map(|fold| (fold.kind, fold.count, fold.expanded)),
+				)
+			})
+			.collect::<Vec<_>>()
 		};
 		// Unknown relationship state never folds a message.
 		assert!(
@@ -11345,6 +11387,7 @@ mod tests {
 		let id = Id(60_000 << 22);
 		let mut message = text_message(id.0);
 		message.content = "Short".into();
+		let channel = message.channel;
 		state.user = Some(message.author.clone());
 		state.timeline.insert(message, false, false).unwrap();
 		let mut view = TimelineView {
@@ -11438,18 +11481,16 @@ mod tests {
 		assert_eq!(view.reaction.take(), Some((id, Some(rocket.clone()))));
 		assert_eq!(view.quick_reaction_used.take(), Some("🚀"));
 
-		// Translate follows the three quick reactions and precedes Add Reaction.
-		for events in click(toolbar.left_center() + egui::vec2(104.0, 0.0), none) {
+		// Translate follows Add Reaction, after the three quick reactions.
+		for events in click(toolbar.left_center() + egui::vec2(134.0, 0.0), none) {
 			render(&mut view, &mut state, events, none);
 		}
-		let translate = view.browser_opening.take().expect("translation proposal");
-		let translate = url::Url::parse(&translate).unwrap();
-		assert_eq!(translate.host_str(), Some("translate.google.com"));
-		assert!(
-			translate
-				.query_pairs()
-				.any(|(key, value)| key == "text" && value == "Short")
+		assert_eq!(
+			view.translate_request.take(),
+			Some((channel, id)),
+			"Translate requests an offline translation without opening a browser"
 		);
+		assert!(view.browser_opening.is_none());
 
 		// Shift hides quick reactions and More, adds direct utilities, and keeps Delete last.
 		let shift = egui::Modifiers::SHIFT;
@@ -11552,23 +11593,92 @@ mod tests {
 		assert_eq!(ctx.memory(|memory| memory.area_rect(menu_id)), anchored);
 	}
 	#[test]
-	fn translation_urls_include_encoded_text_and_fit_native_external_link_limits() {
-		let mut short = text_message(42);
-		short.content = "hola".into();
-		assert!(!translation_url(&short).expect("short text fits").1);
-		for content in ["x".repeat(4000), "🦀".repeat(1000)] {
-			let mut message = text_message(42);
-			message.content = content;
-			let (target, truncated) = translation_url(&message).expect("some text should fit");
-			assert!(truncated, "a shortened translation must be disclosed");
-			assert!(target.len() <= 2048, "{} bytes", target.len());
-			let target = url::Url::parse(&target).unwrap();
-			assert!(
-				target
-					.query_pairs()
-					.any(|(key, value)| { key == "text" && value.chars().next().is_some() })
+	fn translated_message_replaces_body_and_invalidates_height() {
+		let mut state = test_support::chat_demo_state();
+		let message = test_support::message(1, model::Id(20));
+		state.timeline.clear();
+		state.selected = Some(message.channel);
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		let mut view = TimelineView {
+			channel: state.selected,
+			..Default::default()
+		};
+		let text = crate::i18n::message_text(&message).into_owned();
+		let mut results = BTreeMap::new();
+		results.insert(
+			message.id,
+			std::sync::Arc::new(crate::translation::MessageTranslation {
+				channel: message.channel,
+				original_hash: crate::translation::text_hash(&text),
+				source_text: text,
+				target: "en".into(),
+				show_original: false,
+				state: crate::translation::MessageState::Done {
+					source: "es".into(),
+					source_name: "Español".into(),
+					target_name: "English".into(),
+					text: "Synthetic translated body".into(),
+					truncated: false,
+				},
+			}),
+		);
+		view.translations = std::sync::Arc::new(results);
+		let mut images = crate::avatars::Avatars::default();
+		let ctx = egui::Context::default();
+		let mut painted = Vec::new();
+		let mut render = |view: &mut TimelineView| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(&mut images, &mut crate::profiles::ProfileSession::default()),
+						None,
+					);
+				},
 			);
+			painted.clear();
+			fn collect(shape: &egui::Shape, out: &mut Vec<String>) {
+				match shape {
+					egui::Shape::Text(text) => out.push(text.galley.job.text.clone()),
+					egui::Shape::Vec(shapes) => {
+						for shape in shapes {
+							collect(shape, out);
+						}
+					}
+					_ => {}
+				}
+			}
+			for shape in &output.shapes {
+				collect(&shape.shape, &mut painted);
+			}
+			output.drop_without_applying_deltas();
+		};
+		for _ in 0..4 {
+			render(&mut view);
 		}
+		assert!(
+			painted
+				.iter()
+				.any(|text| text.contains("Synthetic translated body")),
+			"translated body is painted: {painted:?}"
+		);
+		assert!(
+			painted.iter().any(|text| text.contains("Translated from")),
+			"translation footer is painted: {painted:?}"
+		);
 	}
 
 	#[test]

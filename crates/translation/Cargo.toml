@@ -1,0 +1,23 @@
+[package]
+name = "translation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["engine"]
+engine = ["dep:fxtranslate"]
+
+[dependencies]
+fxtranslate = { version = "=0.5.1", default-features = false, features = ["icu-segmenter", "lean-embed", "mmap"], optional = true }
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+serde = { workspace = true }
+serde_json.workspace = true
+sha2 = "=0.10.9"
+whatlang = { version = "=0.18.0", default-features = false }
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+
+[lints]
+workspace = true

@@ -3,7 +3,7 @@
 language-system = Система
 language-group = Язык
 language-label = Отображаемый язык
-language-description = Выберите язык Serein. Содержимое Discord никогда не переводится.
+language-description = Выберите язык Serein. Содержимое Discord переводится только по запросу.
 section-app = Приложение
 section-customization = Кастомизация
 page-account = Аккаунт
@@ -4148,7 +4148,7 @@ timeline-message-actions-mark-unread = Отметить как непрочит�
 timeline-message-actions-pin-message = Закрепить сообщение
 # Context: message_actions
 timeline-message-actions-reply = Ответить
-timeline-message-actions-translate = Перевести (откроется браузер)
+timeline-message-actions-translate = Перевести
 # Context: message_actions
 timeline-message-actions-unpin-message = Открепить сообщение
 # Context: message_actions
@@ -5318,7 +5318,7 @@ badges-hide-levels = Скрыть уровни
 # Context: badges
 badges-manage = Управление значками
 page-language-time = Язык и время
-description-language-time = Язык интерфейса и формат времени.
+description-language-time = Язык интерфейса, офлайн-модели перевода и формат времени.
 page-quick = Быстрые настройки
 description-quick = Самые часто изменяемые настройки в одном месте.
 page-accessibility = Специальные возможности
@@ -7349,3 +7349,37 @@ inbox-mention-count =
     }
 inbox-unreads = Непрочитанные
 inbox-mark-visible-read = Отметить видимые как прочитанные
+
+translation-settings = Перевод
+translation-settings-models-link = модели перевода Mozilla
+translation-settings-description = Переводите сообщения локально, не отправляя запросы онлайн-сервисам. Serein использует { $link }.
+translation-target-label = Переводить сообщения на
+translation-target-description = Целевой язык при нажатии «Перевести» на сообщении.
+translation-follow-display = Как язык интерфейса ({ $language })
+translation-download-languages = Загруженные языки
+translation-download-description = Каждая загрузка языка включает оба направления, если они доступны. Модели занимают на этом устройстве { $size }.
+translation-download-select = Выберите язык
+translation-download-option = { $language } ({ $size })
+translation-download-empty = Языки ещё не загружены. Выберите язык выше, чтобы загрузить его модель.
+translation-download-progress = Загрузка: { $received } из { $total }
+translation-download-progress-starting = Подготовка загрузки…
+translation-download-failed = Не удалось загрузить { $language }.
+translation-download-delete-confirm = Удалить { $language } ({ $size })?
+translation-languages-loading = Загрузка доступных языков…
+translation-languages-error = Не удалось загрузить список языков перевода. Проверьте соединение и повторите попытку.
+timeline-translation-translated-from = Переведено с языка { $language }
+timeline-translation-translating = Перевод…
+timeline-translation-show-original = Показать оригинал
+timeline-translation-truncated = Переведено только начало сообщения.
+timeline-translation-missing = Загрузите модель { $language } ({ $size }), чтобы перевести это сообщение.
+timeline-translation-missing-title = Скачать модель перевода
+timeline-translation-missing-generic = Модель перевода для этого сообщения не загружена.
+timeline-translation-open-settings = Открыть настройки перевода
+timeline-translation-same-language = Это сообщение уже на языке { $language }.
+timeline-translation-failed-unsupported = Язык этого сообщения не поддерживается для офлайн-перевода.
+timeline-translation-failed-no-route = Ни одна офлайн-модель не связывает эти языки.
+timeline-translation-failed-catalog = Список языков перевода недоступен.
+timeline-translation-failed-model = Модель перевода недоступна.
+timeline-translation-failed-engine = Офлайн-переводчик не смог перевести это сообщение.
+timeline-translation-failed-busy = В очереди слишком много переводов. Повторите попытку чуть позже.
+
