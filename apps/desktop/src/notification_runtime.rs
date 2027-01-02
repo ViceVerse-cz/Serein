@@ -354,6 +354,9 @@ pub fn title_with_unread(unread: u32) -> String {
 pub fn debug_badge_check() {
 	use client_core::{Envelope, Event, notifications};
 	let mut state = test_support::demo_state();
+	state
+		.channels
+		.retain(|channel| matches!(channel.id, Id(20) | Id(22)));
 	state.read_state.reset();
 	state.apply(Envelope {
 		generation: state.generation,
@@ -440,6 +443,7 @@ mod tests {
 	fn unread_badge_counts_ordinary_and_muted_messages() {
 		use client_core::{Envelope, Event, read_state};
 		let mut state = test_support::demo_state();
+		state.channels.retain(|channel| channel.id == Id(20));
 		state.read_state.reset();
 		state.apply(Envelope {
 			generation: state.generation,
