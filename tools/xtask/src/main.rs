@@ -375,7 +375,6 @@ fn package() -> Result<(), String> {
 		"NotoSansMath-OFL.txt",
 		"NotoSansSymbols2-OFL.txt",
 		"Inter-OFL.txt",
-		"Hack-LICENSE.txt",
 		"Bangers-OFL.txt",
 		"BioRhyme-OFL.txt",
 		"CherryBombOne-OFL.txt",

@@ -855,457 +855,43 @@ fn sanitize_fenced_ansi(input: &str) -> String {
 	if !input.contains("```") && !input.contains("~~~") {
 		return input.to_owned();
 	}
-	fn first_run(bytes: &[u8], marker: u8, min: usize) -> Option<usize> {
-		let mut i = 0;
-		while i < bytes.len() {
-			if bytes[i] != marker {
-				i += 1;
-				continue;
-			}
-			let start = i;
-			while i < bytes.len() && bytes[i] == marker {
-				i += 1;
-			}
-			if i - start >= min {
-				return Some(start);
-			}
-		}
-		None
-	}
-	fn leading(bytes: &[u8], mut i: usize, mut col: usize) -> (usize, usize) {
-		while let Some(&b) = bytes.get(i) {
-			match b {
-				b' ' => {
-					i += 1;
-					col += 1;
-				}
-				b'\t' => {
-					i += 1;
-					col = (col / 4 + 1) * 4;
-				}
-				_ => break,
-			}
-		}
-		(i, col)
-	}
-	fn list_marker_end(
-		bytes: &[u8],
-		at: usize,
-		mut col: usize,
-		in_paragraph: bool,
-	) -> Option<(usize, usize)> {
-		let mut i = at;
-		match bytes.get(i)? {
-			b'-' | b'+' | b'*' => {
-				i += 1;
-				col += 1;
-			}
-			b'0'..=b'9' => {
-				let digits = i;
-				let mut value = 0u32;
-				while bytes.get(i).is_some_and(u8::is_ascii_digit) {
-					value = value
-						.saturating_mul(10)
-						.saturating_add(u32::from(bytes[i] - b'0'));
-					i += 1;
-					col += 1;
-				}
-				if i - digits > 9
-					|| !matches!(bytes.get(i), Some(b'.' | b')'))
-					|| (in_paragraph && value != 1)
-				{
-					return None;
-				}
-				i += 1;
-				col += 1;
-			}
-			_ => return None,
-		}
-		let marker_end = i;
-		let marker_col = col;
-		let (after, after_col) = leading(bytes, i, col);
-		if after == marker_end {
-			return None;
-		}
-		if after_col - marker_col > 4 {
-			let col = if bytes.get(marker_end) == Some(&b'\t') {
-				(marker_col / 4 + 1) * 4
-			} else {
-				marker_col + 1
-			};
-			Some((marker_end + 1, col))
-		} else {
-			Some((after, after_col))
-		}
-	}
-	#[derive(Clone, Copy)]
-	enum Container {
-		Quote,
-		Indent(usize),
-	}
-	struct Prefix {
-		end: usize,
-		indent: usize,
-		base_indent: usize,
-		quotes: usize,
-		list_indent: Option<usize>,
-		tokens: Vec<Container>,
-	}
-	fn opening_prefix(content: &str, in_paragraph: bool) -> Option<Prefix> {
-		let bytes = content.as_bytes();
-		let (_, base_indent) = leading(bytes, 0, 0);
-		let mut pos = 0;
-		let mut col = 0;
-		let mut quotes = 0;
-		let mut at_start = true;
-		let mut quote_end_col = 0;
-		let mut container_end_col = 0;
-		let mut saw_list = false;
-		let mut tokens = Vec::new();
-		loop {
-			let (i, icol) = leading(bytes, pos, col);
-			if bytes.get(i) == Some(&b'>') {
-				if at_start {
-					let valid_indent = i <= 3 && bytes[..i].iter().all(|&b| b == b' ');
-					if valid_indent && bytes[i..].starts_with(b">>> ") {
-						pos = i + 4;
-						col = icol + 4;
-						quotes += 3;
-						tokens.extend([Container::Quote; 3]);
-						quote_end_col = col;
-						container_end_col = col;
-						at_start = false;
-						continue;
-					}
-					if valid_indent && bytes[i..].starts_with(b"> ") {
-						pos = i + 2;
-						col = icol + 2;
-						quotes += 1;
-						tokens.push(Container::Quote);
-						quote_end_col = col;
-						container_end_col = col;
-						at_start = false;
-						continue;
-					}
-					return None;
-				}
-				if icol.saturating_sub(col) > 3 {
-					return None;
-				}
-				pos = i + 1;
-				col = icol + 1;
-				if bytes.get(pos) == Some(&b' ') {
-					pos += 1;
-					col += 1;
-				} else if bytes.get(pos) == Some(&b'\t') {
-					pos += 1;
-					col = (col / 4 + 1) * 4;
-				}
-				quotes += 1;
-				tokens.push(Container::Quote);
-				quote_end_col = col;
-				container_end_col = col;
-				continue;
-			}
-			if let Some((after, after_col)) = list_marker_end(bytes, i, icol, in_paragraph) {
-				tokens.push(Container::Indent(after_col.saturating_sub(col)));
-				pos = after;
-				col = after_col;
-				saw_list = true;
-				at_start = false;
-				container_end_col = col;
-				continue;
-			}
-			let list_indent = saw_list.then_some(icol.saturating_sub(quote_end_col));
-			return bytes.get(i).is_some().then_some(Prefix {
-				end: i,
-				indent: icol.saturating_sub(container_end_col),
-				base_indent,
-				quotes,
-				list_indent,
-				tokens,
-			});
-		}
-	}
-	fn line_end(bytes: &[u8], offset: usize) -> usize {
-		let mut i = offset;
-		while i < bytes.len() {
-			if bytes[i] == b'\n' {
-				return i + 1;
-			}
-			if bytes[i] == b'\r' {
-				return if bytes.get(i + 1) == Some(&b'\n') {
-					i + 2
-				} else {
-					i + 1
-				};
-			}
-			i += 1;
-		}
-		bytes.len()
-	}
-	fn parse_ansi_body(text: &str) -> String {
-		if !text.contains('\r') {
-			return ansi::parse(text).text;
-		}
-		let mut normalized = String::with_capacity(text.len());
-		let mut chars = text.chars().peekable();
-		while let Some(ch) = chars.next() {
-			if ch == '\r' {
-				if chars.peek() == Some(&'\n') {
-					chars.next();
-				}
-				normalized.push('\n');
-			} else {
-				normalized.push(ch);
-			}
-		}
-		ansi::parse(&normalized).text
-	}
-	fn html_ranges(input: &str) -> Vec<(usize, usize)> {
-		// `input` is already bounded to MAX_INPUT bytes (and 128 lines) by
-		// `parse`, so scanning every event stays within that bound.
-		Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
-			.into_offset_iter()
-			.filter_map(|(event, range)| {
-				matches!(event, Event::Start(Tag::HtmlBlock)).then_some((range.start, range.end))
-			})
-			.collect()
-	}
-	fn match_containers(content: &str, containers: &[Container]) -> Option<(usize, usize)> {
-		let bytes = content.as_bytes();
-		let mut pos = 0;
-		let mut col = 0;
-		let mut minimum = 0;
-		for (index, token) in containers.iter().enumerate() {
-			match *token {
-				Container::Quote => {
-					let start_col = col;
-					let mut i = pos;
-					let mut c = col;
-					while let Some(&b) = bytes.get(i) {
-						match b {
-							b' ' if c - start_col < 3 => {
-								i += 1;
-								c += 1;
-							}
-							b'\t' if ((c / 4 + 1) * 4) - start_col <= 3 => {
-								i += 1;
-								c = (c / 4 + 1) * 4;
-							}
-							_ => break,
-						}
-					}
-					if bytes.get(i) != Some(&b'>') {
-						return None;
-					}
-					pos = i + 1;
-					col = c + 1;
-					if bytes.get(pos) == Some(&b' ') {
-						pos += 1;
-						col += 1;
-					} else if bytes.get(pos) == Some(&b'\t') {
-						pos += 1;
-						col = (col / 4 + 1) * 4;
-					}
-					minimum = col;
-				}
-				Container::Indent(required) => {
-					minimum += required;
-					while col < minimum {
-						match bytes.get(pos) {
-							Some(b' ') => {
-								pos += 1;
-								col += 1;
-							}
-							Some(b'\t') => {
-								pos += 1;
-								col = (col / 4 + 1) * 4;
-							}
-							_ => {
-								let only_indent = containers[index..]
-									.iter()
-									.all(|token| matches!(token, Container::Indent(_)));
-								if only_indent && content[pos..].trim().is_empty() {
-									return Some((content.len(), 0));
-								}
-								return None;
-							}
-						}
-					}
-				}
-			}
-		}
-		let (i, col) = leading(bytes, pos, col);
-		Some((i, col.saturating_sub(minimum)))
-	}
-	struct OpenFence {
-		marker: u8,
-		len: usize,
-		ansi: bool,
-		body_start: usize,
-		containers: Vec<Container>,
-	}
-	let mut out: Option<String> = None;
+	// The source is already bounded by the byte and line limits. Use source
+	// offsets so the literal fallback keeps fence markers and container prefixes.
+	let mut output = String::new();
 	let mut copied = 0;
-	let mut open: Option<OpenFence> = None;
-	// Ordered container tokens for the active list item.
-	let mut lists: Option<Vec<Container>> = None;
-	let mut in_paragraph = false;
-	let html = html_ranges(input);
-	let mut offset = 0;
-	while offset < input.len() {
-		let line_end = line_end(input.as_bytes(), offset);
-		let line = &input[offset..line_end];
-		if open.is_none()
-			&& html
-				.iter()
-				.any(|&(start, end)| offset < end && line_end > start)
-		{
-			in_paragraph = false;
-			offset = line_end;
-			continue;
-		}
-		let content = line
-			.strip_suffix("\r\n")
-			.or_else(|| line.strip_suffix('\n'))
-			.or_else(|| line.strip_suffix('\r'))
-			.unwrap_or(line);
-		let bytes = content.as_bytes();
-		let mut try_open = true;
-		if let Some(state) = open.take() {
-			let container = match_containers(content, &state.containers);
-			if let Some((at_content, indent)) = container {
-				try_open = false;
-				let rest = &content[at_content..];
-				let close = if state.marker == b'`' {
-					first_run(rest.as_bytes(), state.marker, state.len).and_then(|run| {
-						let inline = run > 0;
-						(inline || indent <= 3).then_some((at_content + run, inline))
-					})
-				} else {
-					let run = rest.bytes().take_while(|&b| b == state.marker).count();
-					(run >= state.len
-						&& indent <= 3
-						&& rest[run..].bytes().all(|b| matches!(b, b' ' | b'\t')))
-					.then_some((at_content, false))
-				};
-				if let Some((at, inline)) = close {
-					if state.ansi {
-						let end = if inline { offset + at } else { offset };
-						let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
-						out.push_str(&input[copied..state.body_start]);
-						out.push_str(&parse_ansi_body(&input[state.body_start..end]));
-						copied = end;
-					}
-				} else {
-					open = Some(state);
-				}
-			} else if state.ansi {
-				let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
-				out.push_str(&input[copied..state.body_start]);
-				out.push_str(&parse_ansi_body(&input[state.body_start..offset]));
-				copied = offset;
+	let mut ansi_fence = false;
+	let mut body: Option<std::ops::Range<usize>> = None;
+	for (event, range) in Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH).into_offset_iter() {
+		match event {
+			Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
+				ansi_fence = info
+					.split_whitespace()
+					.next()
+					.is_some_and(|word| word.eq_ignore_ascii_case("ansi"));
 			}
-		}
-		let mut line_is_list = false;
-		if try_open {
-			let was_in_list = lists.is_some();
-			let prefix = opening_prefix(content, in_paragraph);
-			let mut current_containers = None;
-			if let Some(prefix) = &prefix {
-				if prefix.list_indent.is_some() {
-					line_is_list = true;
-					lists = Some(prefix.tokens.clone());
-					current_containers = Some((prefix.indent, prefix.tokens.clone()));
-				} else if let Some(active) = lists.clone() {
-					let active_quotes = active
-						.iter()
-						.filter(|token| matches!(token, Container::Quote))
-						.count();
-					let mut containers = active;
-					let mut skipped = 0;
-					for token in &prefix.tokens {
-						if matches!(token, Container::Quote) && skipped < active_quotes {
-							skipped += 1;
-						} else {
-							containers.push(*token);
-						}
-					}
-					if let Some((_, indent)) = match_containers(content, &containers) {
-						current_containers = Some((indent, containers.clone()));
-						lists = Some(containers);
-					} else {
-						lists = None;
-					}
+			Event::Text(_) if ansi_fence && !range.is_empty() => {
+				if let Some(body) = &mut body {
+					body.end = range.end;
 				} else {
-					current_containers = Some((prefix.indent, prefix.tokens.clone()));
-				}
-			} else if !content.trim().is_empty() {
-				let quoted_blank = lists
-					.as_ref()
-					.is_some_and(|active| match_containers(content, active).is_some());
-				if !quoted_blank {
-					lists = None;
+					body = Some(range);
 				}
 			}
-			if let Some(prefix) = prefix {
-				let rest = &content[prefix.end..];
-				if let Some(&marker) = rest.as_bytes().first().filter(|b| matches!(b, b'`' | b'~'))
-				{
-					let run = rest.bytes().take_while(|&b| b == marker).count();
-					if run >= 3 && (marker != b'`' || !rest[run..].contains('`')) {
-						let (allowed, containers) = if line_is_list {
-							(
-								(prefix.base_indent <= 3 || was_in_list) && prefix.indent <= 3,
-								prefix.tokens.clone(),
-							)
-						} else if let Some((indent, containers)) = current_containers {
-							(indent <= 3, containers)
-						} else {
-							(false, Vec::new())
-						};
-						if allowed {
-							let ansi = rest[run..]
-								.split_whitespace()
-								.next()
-								.is_some_and(|word| word.eq_ignore_ascii_case("ansi"));
-							open = Some(OpenFence {
-								marker,
-								len: run,
-								ansi,
-								body_start: line_end,
-								containers,
-							});
-						}
-					}
+			Event::End(TagEnd::CodeBlock) => {
+				ansi_fence = false;
+				if let Some(body) = body.take() {
+					output.push_str(&input[copied..body.start]);
+					let normalized = input[body.clone()]
+						.replace("\r\n", "\n")
+						.replace('\r', "\n");
+					output.push_str(&ansi::parse(&normalized).text);
+					copied = body.end;
 				}
 			}
+			_ => {}
 		}
-		if open.is_some() {
-			in_paragraph = false;
-		} else if try_open {
-			in_paragraph = !content.trim().is_empty() && !line_is_list;
-		} else {
-			in_paragraph = false;
-		}
-		offset = line_end;
 	}
-	if let Some(state) = open
-		&& state.ansi
-	{
-		let out = out.get_or_insert_with(|| String::with_capacity(input.len()));
-		out.push_str(&input[copied..state.body_start]);
-		out.push_str(&parse_ansi_body(&input[state.body_start..]));
-		copied = input.len();
-	}
-	match out {
-		Some(mut out) => {
-			out.push_str(&input[copied..]);
-			out
-		}
-		None => input.to_owned(),
-	}
+	output.push_str(&input[copied..]);
+	output
 }
 
 /// Insert a newline before a closing ``` that ends a line of fenced content and after one that
@@ -3373,7 +2959,6 @@ impl Formatted {
 			job.append(display, 0.0, TextFormat::simple(mono.clone(), plain));
 			return;
 		}
-		let bold = FontId::new(mono.size, crate::fonts::ansi_bold_family(ui.ctx()));
 		let dark = ui.visuals().dark_mode;
 		let color = |value, background| {
 			let [r, g, b] = ansi::rgb(value, background, dark);
@@ -3381,7 +2966,14 @@ impl Formatted {
 		};
 		for run in runs {
 			let style = run.style;
-			let foreground = style.foreground.map_or(plain, |value| color(value, false));
+			let default_foreground = if style.bold {
+				ui.visuals().strong_text_color()
+			} else {
+				plain
+			};
+			let foreground = style
+				.foreground
+				.map_or(default_foreground, |value| color(value, false));
 			let background = style
 				.background
 				.map_or(egui::Color32::TRANSPARENT, |value| color(value, true));
@@ -3396,11 +2988,7 @@ impl Formatted {
 				&display[run.start as usize..run.end as usize],
 				0.0,
 				TextFormat {
-					font_id: if style.bold {
-						bold.clone()
-					} else {
-						mono.clone()
-					},
+					font_id: mono.clone(),
 					color: foreground,
 					background,
 					expand_bg: 0.0,
@@ -7184,6 +6772,34 @@ mod tests {
 			sanitize_fenced_ansi("paragraph\n\n2. ~~~ansi\n   \x1b[31mred\n   ~~~\n"),
 			"paragraph\n\n2. ~~~ansi\n   red\n   ~~~\n"
 		);
+		for (source, expected) in [
+			(
+				"# heading\n2. ~~~ansi\n   \x1b[31mred\n   ~~~\n",
+				"# heading\n2. ~~~ansi\n   red\n   ~~~\n",
+			),
+			(
+				"1. item\n   continuation\n2. ~~~ansi\n   \x1b[31mred\n   ~~~\n",
+				"1. item\n   continuation\n2. ~~~ansi\n   red\n   ~~~\n",
+			),
+			(
+				"- item\n~~~ansi\n\x1b[31mred\n~~~\n",
+				"- item\n~~~ansi\nred\n~~~\n",
+			),
+			(
+				"- item\n  - nested\n  ~~~ansi\n  \x1b[31mred\n  ~~~\n",
+				"- item\n  - nested\n  ~~~ansi\n  red\n  ~~~\n",
+			),
+			(
+				"- item\n  - ~~~ansi\n    \x1b[31mred\n    ~~~\n",
+				"- item\n  - ~~~ansi\n    red\n    ~~~\n",
+			),
+			(
+				"- item\n\n      - ~~~ansi\n        \x1b[31mred\n        ~~~\n",
+				"- item\n\n      - ~~~ansi\n        \x1b[31mred\n        ~~~\n",
+			),
+		] {
+			assert_eq!(sanitize_fenced_ansi(source), expected);
+		}
 		// A list's container order is indentation before quote: leaving the
 		// list ends the quoted ANSI fence, so the next ordinary fence is verbatim.
 		let containers = sanitize_fenced_ansi(
@@ -7255,17 +6871,6 @@ mod tests {
 			ctx.enable_accesskit();
 			let output = ctx.run_ui(Default::default(), |ui| {
 				parsed.show(ui, &mut None);
-				let normal = FontId::monospace(14.0);
-				let bold = FontId::new(14.0, crate::fonts::ansi_bold_family(ui.ctx()));
-				assert_ne!(normal.family, bold.family);
-				ui.fonts_mut(|fonts| {
-					for glyph in ['A', 'i', 'é', '0'] {
-						assert_eq!(
-							fonts.glyph_width(&normal, glyph),
-							fonts.glyph_width(&bold, glyph)
-						);
-					}
-				});
 			});
 			let mut texts = Vec::new();
 			for shape in &output.shapes {
@@ -7279,7 +6884,8 @@ mod tests {
 			assert_eq!(sections.len(), 2);
 			let styled = &sections[0].format;
 			let plain = &sections[1].format;
-			assert_ne!(styled.font_id.family, plain.font_id.family);
+			assert_eq!(styled.font_id.family, egui::FontFamily::Monospace);
+			assert_eq!(styled.font_id, plain.font_id);
 			assert_ne!(styled.color, plain.color);
 			assert_eq!(styled.background, egui::Color32::from_rgb(10, 20, 30));
 			assert_eq!(plain.background, egui::Color32::TRANSPARENT);

@@ -10,7 +10,6 @@ No Discord logos or proprietary fonts are bundled. The notification sounds are D
 | `fonts/Inter-Light.ttf` | 3.19 (hinted) | 675,196 | Copyright (c) 2016-2020 The Inter Project Authors; [OFL 1.1](fonts/Inter-OFL.txt) |
 | `fonts/Inter-Medium.ttf` | 3.19 (hinted) | 694,512 | Copyright (c) 2016-2020 The Inter Project Authors; [OFL 1.1](fonts/Inter-OFL.txt) |
 | `fonts/Inter-SemiBold.ttf` | 3.19 (hinted) | 710,040 | Copyright (c) 2016-2020 The Inter Project Authors; [OFL 1.1](fonts/Inter-OFL.txt) |
-| `fonts/Hack-Bold.ttf` | 3.003 | 317,628 | Source Foundry Authors (MIT), DejaVu (public domain) and Bitstream Vera License; [license](fonts/Hack-LICENSE.txt) |
 
 Downloaded from pinned upstream sources (September 10, 2026 unless specified):
 
@@ -29,9 +28,7 @@ Downloaded from pinned upstream sources (September 10, 2026 unless specified):
   TrueType builds. The interpreter does not run. Glyph designs and advance widths are
   unchanged, so layout is unaffected.
 
-- [Hack 3.003](https://github.com/source-foundry/Hack/releases/tag/v3.003) `Hack-Bold.ttf` from the official TTF release, unmodified (317,628 bytes; SHA-256 `5bbf531eff7f8a0c2559c9a0656718e2828a012a9b1f60b5f54006d59a4de8d4`). The regular face in the same archive is byte-identical to egui’s pinned Hack Regular. The two faces have matching horizontal advances for all 1,545 shared mapped codepoints, and matching vertical metrics. The upstream [license](https://github.com/source-foundry/Hack/blob/v3.003/LICENSE.md) is bundled as `fonts/Hack-LICENSE.txt`. The bold face is used only for bold ANSI spans.
-
-The embedded main/fallback font blobs total **16,660,713 bytes (15.89 MiB)**. Their embedded sizes stay below the 16 MiB ceiling asserted by `cargo test -p ui bundled_fallbacks`. This raw size is separate from compressed distribution size, font-parser/layout memory and GPU glyph-atlas allocations. Package the license files and third-party copyright notices with the executable.
+The seven embedded font blobs total **15,667,889 bytes (14.94 MiB)**. Their embedded sizes stay below the 16 MiB ceiling asserted by `cargo test -p ui bundled_fallbacks`. This raw size is separate from compressed distribution size, font-parser/layout memory and GPU glyph-atlas allocations. Package the license files and third-party copyright notices with the executable.
 
 The focused test checks egui glyph availability for synthetic Japanese kana/kanji, simplified/traditional Chinese, Korean, Arabic, mathematical alphanumeric symbols, dingbats (including U+2726), Latin and combining accents in both font families. It does not prove complete Unicode coverage, correct Arabic shaping/bidirectional editing, actual IME behavior, screen-reader behavior, or platform rendering. The CJK collection selects Chinese regional Han forms for the Chinese interface locales and Japanese forms otherwise; extended emoji remain incomplete. Fallback glyphs in code blocks are not guaranteed to have the primary monospace font's cell width.
 
