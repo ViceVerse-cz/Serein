@@ -345,8 +345,18 @@ impl ModelStore {
 			.ok()
 			.filter(|meta| meta.is_file())
 			.map_or(0, |meta| meta.len());
-		// Superseded copies of this logical file are pruned once the pair commits, so
-		// they must not block its own replacement: exclude them from both quotas.
+		// Only superseded copies NOT referenced by the fallback manifest are reclaimable
+		// (pruned on commit); the manifest set stays counted so retained versions remain
+		// within the same explicit bounds.
+		let manifest_keep: std::collections::BTreeSet<String> = self
+			.read_manifest(&Pair {
+				source: record.source.clone(),
+				target: record.target.clone(),
+				version: String::new(),
+				files: Vec::new(),
+			})
+			.map(|entries| entries.into_iter().map(|(name, _)| name).collect())
+			.unwrap_or_default();
 		let mut superseded = 0u64;
 		if let Ok(read) = fs::read_dir(&dir) {
 			let suffix = format!(".{}", record.name);
@@ -354,6 +364,7 @@ impl ModelStore {
 				let name = entry.file_name().to_string_lossy().into_owned();
 				if name.ends_with(&suffix)
 					&& entry.path() != destination
+					&& !manifest_keep.contains(&name)
 					&& let Ok(meta) = entry.metadata()
 				{
 					superseded = superseded.saturating_add(meta.len());

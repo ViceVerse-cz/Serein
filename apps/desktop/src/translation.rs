@@ -364,10 +364,12 @@ impl ModelWorker {
 				.pairs
 				.iter()
 				.all(|pair| self.store.pair_is_installed(pair));
-			let installed_any = catalog
-				.pairs()
+			// Only this language's own current-target package counts toward its status;
+			// pivot legs shared with other languages (e.g. installed en-fr pairs seen
+			// while English is the hub for target es) must not mark English as failed.
+			let installed_any = package
+				.pairs
 				.iter()
-				.filter(|pair| pair.source == language.tag || pair.target == language.tag)
 				.any(|pair| self.store.pair_is_installed(pair));
 			let status = if self
 				.active
@@ -723,15 +725,13 @@ impl ModelWorker {
 			if other.tag == language {
 				continue;
 			}
-			let Some(package) = catalog.package(&self.target, &other.tag) else {
-				continue;
-			};
-			if package
-				.pairs
-				.iter()
-				.all(|pair| self.store.pair_is_installed(pair))
-			{
-				for pair in &package.pairs {
+			// Any installed pair touching another language is protected, even when that
+			// language's current-target package is incomplete (e.g. French pivot legs
+			// installed for target en survive deleting English after switching to es).
+			for pair in catalog.pairs() {
+				if (pair.source == other.tag || pair.target == other.tag)
+					&& self.store.pair_is_installed(pair)
+				{
 					protected.insert((pair.source.clone(), pair.target.clone()));
 				}
 			}
