@@ -1166,6 +1166,16 @@ extensions-ui-toolbar-search-extensions = 搜尋擴充功能
 extensions-ui-toolbar-search-themes = 搜尋主題
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = 正在處理你上次的動作
+# Context: web requests
+extensions-ui-web-response-did-not-fit = 結果已捨棄：動作的輸入、已儲存的資料和網路回應加在一起無法容納在 256 KiB 內。
+# Context: web requests
+extensions-ui-result-discarded-access = 由於對話、草稿或存取權限已變更，結果已捨棄。
+# Context: web requests
+extensions-ui-web-requests-busy = 等待中的網路請求過多。請稍後再試。
+# Context: web requests
+extensions-ui-chosen-message-deleted = 由於訊息已被刪除，結果已捨棄。
+# Context: web requests
+extensions-ui-web-result-ready = { $name } 的結果已就緒。關閉其他視窗後將開啟。
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -5947,6 +5957,7 @@ extensions-capability-voice-control = 提議通話靜音/關掉喇叭、離開�
 extensions-capability-app-events = 啟用時接收應用程式生命週期與導覽事件
 extensions-capability-deleted-messages = 啟用時在工作階段記憶體中保留已載入的已刪除訊息
 extensions-capability-external-navigation = 提議在瀏覽器中開啟外部 HTTPS 連結以供核准
+extensions-capability-network = 向此擴充功能列出的網站傳送網路請求，並附帶授予它的任何資料（絕不包括我的登入資訊）
 extension-app-on = 開
 extension-app-off = 關
 extension-app-none = 無

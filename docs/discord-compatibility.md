@@ -354,8 +354,8 @@ is unavailable. The plugin requires an application ID even for text-only presenc
 Both author configuration and resolved activity are bounded to 3 KiB of serialized JSON.
 The aggregate Gateway packet stays within the documented 4-KiB sending limit; linked Spotify
 is omitted when it cannot fit alongside the chosen activity and custom status. All limits are
-byte limits, including JSON escaping. No plugin networking, credentials or reactive publishing
-is exposed. The native card shows text, artwork and timers; the editor additionally previews
+byte limits, including JSON escaping. This capability exposes no plugin networking,
+credentials or reactive publishing. The native card shows text, artwork and timers; the editor additionally previews
 button labels and party size. Peer visibility and service acceptance of these unofficial
 normal-account rich-presence fields remain unverified; synthetic tests do not establish them.
 

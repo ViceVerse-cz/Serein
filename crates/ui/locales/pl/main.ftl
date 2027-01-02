@@ -1118,6 +1118,16 @@ extensions-ui-toolbar-search-extensions = Szukaj rozszerzeń
 extensions-ui-toolbar-search-themes = Wyszukaj motywy
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Trwa wykonywanie ostatniego polecenia
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Wynik odrzucono: dane wejściowe akcji, zapisane dane i odpowiedź z sieci nie mieszczą się razem w 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Wynik odrzucono, bo zmieniła się rozmowa, wersja robocza lub dostęp.
+# Context: web requests
+extensions-ui-web-requests-busy = Czeka zbyt wiele zapytań sieciowych. Spróbuj ponownie za chwilę.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Wynik odrzucono, bo wiadomość została usunięta.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } ma gotowy wynik. Otworzy się po zamknięciu pozostałych okien.
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -6063,6 +6073,7 @@ extensions-capability-voice-control = Proponowanie wyciszenia mikrofonu lub słu
 extensions-capability-app-events = Odbieranie zdarzeń cyklu życia i nawigacji aplikacji, gdy włączone
 extensions-capability-deleted-messages = Przechowywanie wczytanych usuniętych wiadomości w pamięci sesji, gdy włączone
 extensions-capability-external-navigation = Proponowanie otwarcia zewnętrznego linku HTTPS w przeglądarce do zatwierdzenia
+extensions-capability-network = Wysyłanie zapytań sieciowych do stron wymienionych przez tę wtyczkę wraz z dowolnymi danymi, do których przyznano jej dostęp (nigdy z moimi danymi logowania)
 extension-app-on = włączone
 extension-app-off = wyłączone
 extension-app-none = brak

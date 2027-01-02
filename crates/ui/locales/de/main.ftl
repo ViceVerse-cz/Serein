@@ -1162,6 +1162,16 @@ extensions-ui-toolbar-search-extensions = Sucherweiterungen
 extensions-ui-toolbar-search-themes = Suchthemen
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Arbeite an deiner letzten Aktion
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Ergebnis verworfen: Die Eingabe der Aktion, die gespeicherten Daten und eine Webantwort passen zusammen nicht in 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Ergebnis verworfen, weil sich Unterhaltung, Entwurf oder Zugriff geändert haben.
+# Context: web requests
+extensions-ui-web-requests-busy = Zu viele Webanfragen warten. Versuche es gleich noch einmal.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Ergebnis verworfen, weil die Nachricht gelöscht wurde.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } hat ein Ergebnis. Es wird geöffnet, sobald die anderen Fenster geschlossen sind.
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -6003,6 +6013,7 @@ extensions-capability-voice-control = Stumm-/Taubschalten im Anruf, Verlassen od
 extensions-capability-app-events = App-Lebenszyklus- und Navigationsereignisse empfangen, solange aktiviert
 extensions-capability-deleted-messages = Geladene gelöschte Nachrichten im Sitzungsspeicher behalten, solange aktiviert
 extensions-capability-external-navigation = Öffnen eines externen HTTPS-Links im Browser zur Bestätigung vorschlagen
+extensions-capability-network = Webanfragen an die von diesem Plugin aufgeführten Seiten mit beliebigen Daten senden, auf die es Zugriff hat (nie meine Anmeldedaten)
 extension-app-on = an
 extension-app-off = aus
 extension-app-none = keine

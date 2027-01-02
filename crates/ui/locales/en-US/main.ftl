@@ -1212,6 +1212,16 @@ extensions-ui-toolbar-search-extensions = Search extensions
 extensions-ui-toolbar-search-themes = Search themes
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Working on your last action
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Result discarded: the action's input, stored data and a web response do not fit together in 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Result discarded because the conversation, draft or access changed.
+# Context: web requests
+extensions-ui-web-requests-busy = Too many web requests are waiting. Try again in a moment.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Result discarded because the message was deleted.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } has a result ready. It opens when you close the other windows.
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -6078,6 +6088,7 @@ extensions-capability-voice-control = Propose call mute/deafen, leaving or watch
 extensions-capability-app-events = Receive app lifecycle and navigation events while enabled
 extensions-capability-deleted-messages = Keep loaded deleted messages in session memory while enabled
 extensions-capability-external-navigation = Propose opening an external HTTPS link in the browser for approval
+extensions-capability-network = Send web requests to the sites this plugin lists, with any data granted to it (never my login)
 extension-app-on = on
 extension-app-off = off
 extension-app-none = none

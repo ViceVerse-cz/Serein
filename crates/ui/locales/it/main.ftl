@@ -1158,6 +1158,16 @@ extensions-ui-toolbar-search-extensions = Estensioni di ricerca
 extensions-ui-toolbar-search-themes = Cerca temi
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Sto lavorando alla tua ultima azione
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Risultato scartato: l'input dell'azione, i dati salvati e una risposta web non rientrano insieme in 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Risultato scartato perché la conversazione, la bozza o l'accesso sono cambiati.
+# Context: web requests
+extensions-ui-web-requests-busy = Troppe richieste web in attesa. Riprova tra un momento.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Risultato scartato perché il messaggio è stato eliminato.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } ha un risultato pronto. Si aprirà quando chiudi le altre finestre.
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -6001,6 +6011,7 @@ extensions-capability-voice-control = Proporre di silenziare microfono o audio d
 extensions-capability-app-events = Ricevere eventi del ciclo di vita e di navigazione dell'app mentre è attivo
 extensions-capability-deleted-messages = Conservare i messaggi eliminati caricati nella memoria della sessione mentre è attivo
 extensions-capability-external-navigation = Proporre l'apertura di un link HTTPS esterno nel browser da approvare
+extensions-capability-network = Inviare richieste web ai siti elencati da questo plugin, con qualsiasi dato a cui gli è stato concesso l'accesso (mai le mie credenziali)
 extension-app-on = attivo
 extension-app-off = disattivo
 extension-app-none = nessuno

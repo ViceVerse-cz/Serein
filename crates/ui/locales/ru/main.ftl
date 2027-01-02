@@ -1194,6 +1194,16 @@ extensions-ui-toolbar-search-extensions = Поиск расширений
 extensions-ui-toolbar-search-themes = Поиск тем
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Выполняется последнее действие
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Результат отброшен: входные данные действия, сохранённые данные и веб-ответ вместе не помещаются в 256 КиБ.
+# Context: web requests
+extensions-ui-result-discarded-access = Результат отброшен, потому что изменились беседа, черновик или доступ.
+# Context: web requests
+extensions-ui-web-requests-busy = Ожидает слишком много веб-запросов. Повторите попытку чуть позже.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Результат отброшен, потому что сообщение было удалено.
+# Context: web requests
+extensions-ui-web-result-ready = { $name }: результат готов. Он откроется, когда вы закроете остальные окна.
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -6074,6 +6084,7 @@ extensions-capability-voice-control = Предлагать отключение 
 extensions-capability-app-events = Получать события жизненного цикла приложения и навигации, пока включено
 extensions-capability-deleted-messages = Хранить загруженные удалённые сообщения в памяти сеанса, пока включено
 extensions-capability-external-navigation = Предлагать открытие внешней HTTPS-ссылки в браузере на подтверждение
+extensions-capability-network = Отправлять веб-запросы на сайты, указанные этим плагином, с любыми предоставленными ему данными (мои данные для входа никогда не отправляются)
 extension-app-on = вкл.
 extension-app-off = выкл.
 extension-app-none = нет

@@ -1162,6 +1162,16 @@ extensions-ui-toolbar-search-extensions = Extensões de pesquisa
 extensions-ui-toolbar-search-themes = Temas de pesquisa
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Trabalhando em sua última ação
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Resultado descartado: a entrada da ação, os dados salvos e uma resposta web não cabem juntos em 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Resultado descartado porque a conversa, o rascunho ou o acesso mudou.
+# Context: web requests
+extensions-ui-web-requests-busy = Há solicitações web demais aguardando. Tente novamente em instantes.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Resultado descartado porque a mensagem foi excluída.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } tem um resultado pronto. Ele abrirá quando você fechar as outras janelas.
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -6005,6 +6015,7 @@ extensions-capability-voice-control = Propor silenciar/ensurdecer na chamada, sa
 extensions-capability-app-events = Receber eventos de ciclo de vida e navegação do app enquanto ativado
 extensions-capability-deleted-messages = Manter mensagens excluídas carregadas na memória da sessão enquanto ativado
 extensions-capability-external-navigation = Propor abrir um link HTTPS externo no navegador para aprovação
+extensions-capability-network = Enviar solicitações web aos sites que este plug-in lista, com quaisquer dados concedidos a ele (nunca meus dados de login)
 extension-app-on = ativado
 extension-app-off = desativado
 extension-app-none = nenhum

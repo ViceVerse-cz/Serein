@@ -1102,6 +1102,16 @@ extensions-ui-toolbar-search-extensions = 検索拡張機能
 extensions-ui-toolbar-search-themes = テーマを検索する
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = 最後のアクションに取り組んでいます
+# Context: web requests
+extensions-ui-web-response-did-not-fit = 結果を破棄しました。操作の入力、保存データ、ウェブの応答を合わせると 256 KiB に収まりません。
+# Context: web requests
+extensions-ui-result-discarded-access = 会話、下書き、またはアクセス権が変わったため、結果を破棄しました。
+# Context: web requests
+extensions-ui-web-requests-busy = 待機中のウェブリクエストが多すぎます。しばらくしてからもう一度お試しください。
+# Context: web requests
+extensions-ui-chosen-message-deleted = メッセージが削除されたため、結果を破棄しました。
+# Context: web requests
+extensions-ui-web-result-ready = { $name } の結果が準備できました。ほかのウィンドウを閉じると開きます。
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -5554,6 +5564,7 @@ extensions-capability-voice-control = 承認が必要な通話のミュート、
 extensions-capability-app-events = 有効な間、アプリのライフサイクルと画面移動のイベントを受け取る
 extensions-capability-deleted-messages = 有効な間、読み込み済みの削除されたメッセージをセッションのメモリに保持する
 extensions-capability-external-navigation = 承認が必要な外部 HTTPS リンクをブラウザで開くことを提案する
+extensions-capability-network = このプラグインが指定するサイトに、許可されたデータを含めてウェブリクエストを送信する（ログイン情報は送信しない）
 extension-app-on = オン
 extension-app-off = オフ
 extension-app-none = なし

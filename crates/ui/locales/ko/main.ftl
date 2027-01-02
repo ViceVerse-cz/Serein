@@ -1130,6 +1130,16 @@ extensions-ui-toolbar-search-extensions = 확장 기능 검색
 extensions-ui-toolbar-search-themes = 테마 검색
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = 마지막 작업 처리 중
+# Context: web requests
+extensions-ui-web-response-did-not-fit = 결과를 버렸습니다. 작업 입력, 저장된 데이터, 웹 응답을 합치면 256 KiB 안에 들어가지 않습니다.
+# Context: web requests
+extensions-ui-result-discarded-access = 대화, 초안 또는 접근 권한이 바뀌어 결과를 버렸습니다.
+# Context: web requests
+extensions-ui-web-requests-busy = 대기 중인 웹 요청이 너무 많습니다. 잠시 후 다시 시도하세요.
+# Context: web requests
+extensions-ui-chosen-message-deleted = 메시지가 삭제되어 결과를 버렸습니다.
+# Context: web requests
+extensions-ui-web-result-ready = { $name }의 결과가 준비되었습니다. 다른 창을 닫으면 열립니다.
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -5958,6 +5968,7 @@ extensions-capability-voice-control = 승인용 통화 음소거/헤드셋 음�
 extensions-capability-app-events = 켜져 있는 동안 앱 수명 주기 및 탐색 이벤트 받기
 extensions-capability-deleted-messages = 켜져 있는 동안 불러온 삭제된 메시지를 세션 메모리에 보관
 extensions-capability-external-navigation = 승인용 외부 HTTPS 링크를 브라우저에서 열기 제안
+extensions-capability-network = 이 플러그인이 지정한 사이트에 허용된 데이터와 함께 웹 요청 보내기 (로그인 정보는 보내지 않음)
 extension-app-on = 켬
 extension-app-off = 끔
 extension-app-none = 없음

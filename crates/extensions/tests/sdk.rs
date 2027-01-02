@@ -40,6 +40,7 @@ fn manifest(action: &str, surface: Surface) -> Manifest {
 			icon_on: None,
 			needs_draft: false,
 		}],
+		network_hosts: Vec::new(),
 	};
 	manifest.validate().unwrap();
 	manifest

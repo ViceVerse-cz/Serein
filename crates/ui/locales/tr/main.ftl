@@ -1159,6 +1159,16 @@ extensions-ui-toolbar-search-extensions = Uzantıları ara
 extensions-ui-toolbar-search-themes = Temaları arayın
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Son eyleminiz üzerinde çalışıyorum
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Sonuç atıldı: Eylemin girdisi, kayıtlı veriler ve web yanıtı birlikte 256 KiB'a sığmıyor.
+# Context: web requests
+extensions-ui-result-discarded-access = Sohbet, taslak veya erişim değiştiği için sonuç atıldı.
+# Context: web requests
+extensions-ui-web-requests-busy = Bekleyen çok fazla web isteği var. Birazdan tekrar deneyin.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Mesaj silindiği için sonuç atıldı.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } için sonuç hazır. Diğer pencereleri kapattığınızda açılır.
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -5919,6 +5929,7 @@ extensions-capability-voice-control = Onay için aramada susturma/sağırlaştı
 extensions-capability-app-events = Etkinken uygulama yaşam döngüsü ve gezinme olaylarını al
 extensions-capability-deleted-messages = Etkinken yüklenmiş silinmiş mesajları oturum belleğinde tut
 extensions-capability-external-navigation = Onay için harici bir HTTPS bağlantısını tarayıcıda açmayı öner
+extensions-capability-network = Bu eklentinin listelediği sitelere, ona verilen verilerle web istekleri gönder (oturum bilgilerim asla gönderilmez)
 extension-app-on = açık
 extension-app-off = kapalı
 extension-app-none = yok

@@ -683,6 +683,8 @@ struct SettingsView {
 	id: String,
 	page: Option<String>,
 	loading: bool,
+	/// The current page load's number, so a response to an earlier load is told apart.
+	load: u64,
 	failed: bool,
 }
 struct ResultPanel {
@@ -691,6 +693,66 @@ struct ResultPanel {
 	invocation: Invocation,
 	output: Output,
 	values: BTreeMap<String, String>,
+	/// The run that produced this content.
+	key: RunKey,
+	/// The run a button in this window started last, until it finishes.
+	clicked: Option<RunKey>,
+	/// Whether a web response produced this content, rather than the run that asked for it.
+	answered: bool,
+}
+
+/// Tells runs of a plugin's actions apart, so a late web response reaches only what waits for
+/// it. Running the same thing again has the same key and replaces the earlier run.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RunKey {
+	pub action: String,
+	/// The settings page load the run belongs to.
+	pub load: Option<u64>,
+	/// The chosen message, or the interface row clicked.
+	pub target: Option<String>,
+}
+impl RunKey {
+	pub fn new(invocation: &Invocation, load: Option<u64>) -> Self {
+		let target = if invocation.action == extensions::INTERFACE_CLICK_ACTION {
+			invocation.values.get("id").cloned()
+		} else {
+			invocation
+				.selected_message_ref
+				.as_ref()
+				.map(|chosen| format!("{}/{}", chosen.channel_id, chosen.message_id))
+		};
+		Self {
+			action: invocation.action.clone(),
+			load,
+			target,
+		}
+	}
+}
+
+/// A window for `output` without the storage, app data and web response its run received. What
+/// else its input copied stays, so an access change can tell that it must go.
+fn result_panel(
+	id: String,
+	mut invocation: Invocation,
+	context: ExtensionContext,
+	mut output: Output,
+	key: RunKey,
+) -> ResultPanel {
+	invocation.storage = None;
+	invocation.app = None;
+	// Buttons in the result re-run the action; an old web response would look new.
+	invocation.fetch_result = None;
+	output.storage = None;
+	ResultPanel {
+		id,
+		context,
+		invocation,
+		output,
+		values: BTreeMap::new(),
+		key,
+		clicked: None,
+		answered: false,
+	}
 }
 
 fn result_invocation(result: &ResultPanel, action: String) -> Invocation {
@@ -716,6 +778,8 @@ const FOOTER_HEIGHT: f32 = 34.0;
 // Twenty-four 640x360 RGBA thumbnails: at most 22,118,400 bytes of image pixels. A three
 // column gallery shows nine cards at once, so the bound covers a couple of scrolled pages.
 const MAX_PREVIEWS: usize = 24;
+/// Results waiting for other windows to close; past this the oldest gives way.
+const MAX_HELD_RESULTS: usize = 4;
 /// Background changes waiting for the next frame; more are dropped until the queue drains.
 pub(crate) const MAX_BACKGROUND_EFFECTS: usize = 16;
 /// Notices waiting for the toast stack, which itself shows only a few.
@@ -732,6 +796,8 @@ pub struct ExtensionUi {
 	pub entries: Vec<ExtensionEntry>,
 	/// The plugin whose settings dialog is open.
 	settings_view: Option<SettingsView>,
+	/// Numbers every settings page load, across dialogs, so no two loads share a number.
+	settings_loads: u64,
 	/// A settings dialog asked for by a card or the details dialog, opened next frame.
 	pending_settings: Option<String>,
 	/// Outcomes waiting to be shown as toasts, oldest first; see [`Self::notify`].
@@ -741,6 +807,12 @@ pub struct ExtensionUi {
 	pub requests: Vec<ExtensionRequest>,
 	consent: Option<Consent>,
 	result: Option<ResultPanel>,
+	/// Web responses' results waiting for other windows to close, oldest first, each marked
+	/// once the user was told.
+	held: std::collections::VecDeque<(ResultPanel, bool)>,
+	/// Runs the user was told lost an answer, so what else they lose goes without another
+	/// notice; see [`Self::note_lost`].
+	told: std::collections::BTreeSet<(String, RunKey)>,
 	details: Option<String>,
 	error: Option<String>,
 	composer_status: BTreeMap<String, String>,
@@ -1091,6 +1163,12 @@ impl ExtensionUi {
 						== new.cover_image.as_ref().map(Arc::as_ptr))
 		});
 		self.entries = entries;
+		// A plugin that failed or was turned off must not open a result that still waits.
+		self.held.retain(|(panel, _)| {
+			self.entries
+				.iter()
+				.any(|entry| entry.enabled && entry.manifest.id == panel.id)
+		});
 		self.composer_status.retain(|id, _| {
 			self.entries
 				.iter()
@@ -1517,7 +1595,7 @@ impl ExtensionUi {
 		}
 	}
 	/// Opens `id`'s settings and loads its first page.
-	pub(crate) fn open_settings(&mut self, ctx: &egui::Context, state: &State, id: &str) {
+	pub fn open_settings(&mut self, ctx: &egui::Context, state: &State, id: &str) {
 		let Some(entry) = self.entries.iter().find(|entry| {
 			entry.manifest.id == id
 				&& entry.manifest.kind == ExtensionKind::Plugin
@@ -1539,6 +1617,7 @@ impl ExtensionUi {
 			id: id.into(),
 			page: None,
 			loading: false,
+			load: 0,
 			failed: false,
 		});
 		if let Some(page) = page {
@@ -1555,8 +1634,10 @@ impl ExtensionUi {
 		self.invoke_panel(ctx, state, id, page.clone());
 		let started = self.requests.len() > queued;
 		if let Some(view) = self.settings_view.as_mut() {
+			self.settings_loads += 1;
 			view.page = Some(page);
 			view.loading = started;
+			view.load = self.settings_loads;
 			view.failed = !started;
 		}
 	}
@@ -1587,7 +1668,7 @@ impl ExtensionUi {
 		self.notices.push_back((level, text));
 	}
 	/// Notices since the last call, oldest first, for the app's toast stack.
-	pub(crate) fn take_notices(&mut self) -> std::collections::VecDeque<(design::Level, String)> {
+	pub fn take_notices(&mut self) -> std::collections::VecDeque<(design::Level, String)> {
 		std::mem::take(&mut self.notices)
 	}
 	pub fn report_error(&mut self, message: String) {
@@ -1615,6 +1696,8 @@ impl ExtensionUi {
 		self.gallery_preview = None;
 		self.error = None;
 		self.result = None;
+		self.held.clear();
+		self.told.clear();
 		self.details = None;
 		self.settings_view = None;
 		self.pending_settings = None;
@@ -1639,6 +1722,7 @@ impl ExtensionUi {
 				.retain(|id| self.alternatives.contains_key(id));
 		}
 		self.toggles.retain(|(plugin, _)| plugin != id);
+		self.held.retain(|(panel, _)| panel.id != id);
 		self.composer_status.remove(id);
 		if self.result.as_ref().is_some_and(|result| result.id == id) {
 			self.result = None;
@@ -1866,36 +1950,229 @@ impl ExtensionUi {
 			},
 		);
 	}
+	/// Closes the result window or ends the loading settings page waiting on plugin `id`'s run
+	/// `key`, as when its result changed things in place.
+	pub fn close_result(&mut self, id: &str, key: &RunKey) {
+		// An answer already shown stays; only a window still waiting closes.
+		if self.window_awaits(id, key) && self.result.as_ref().is_some_and(|r| !r.answered) {
+			self.result = None;
+		}
+		if self.page_awaits(id, key)
+			&& let Some(view) = &mut self.settings_view
+		{
+			view.loading = false;
+		}
+	}
+	/// Whether the open result window still shows run `key` and no newer click in it.
+	fn window_awaits(&self, id: &str, key: &RunKey) -> bool {
+		self.result.as_ref().is_some_and(|result| {
+			result.id == id
+				&& result.key == *key
+				&& result.clicked.as_ref().is_none_or(|clicked| clicked == key)
+		})
+	}
+	/// Whether the open settings page is loading and waits for run `key`.
+	fn page_awaits(&self, id: &str, key: &RunKey) -> bool {
+		self.settings_view.as_ref().is_some_and(|view| {
+			view.id == id
+				&& view.loading
+				&& key.load == Some(view.load)
+				&& view.page.as_deref() == Some(key.action.as_str())
+		})
+	}
+	/// Whether run `key` came from the last click in plugin `id`'s result window.
+	pub fn clicked(&self, id: &str, key: &RunKey) -> bool {
+		self.result
+			.as_ref()
+			.is_some_and(|result| result.id == id && result.clicked.as_ref() == Some(key))
+	}
+	/// Forgets the click in plugin `id`'s result window that started run `key`, now finished.
+	pub fn settle_click(&mut self, id: &str, key: &RunKey) {
+		if let Some(result) = self.result.as_mut().filter(|result| result.id == id)
+			&& result.clicked.as_ref() == Some(key)
+		{
+			result.clicked = None;
+		}
+	}
+	/// The current page load of plugin `id`'s open settings dialog. Buttons on that page share
+	/// it, and it stays valid after the page shows output, so responses still due reach it.
+	pub fn settings_load(&self, id: &str) -> Option<u64> {
+		self.settings_view
+			.as_ref()
+			.filter(|view| view.id == id && view.page.is_some())
+			.map(|view| view.load)
+	}
+	/// Whether a result window or loading settings page of plugin `id` waits for run `key`.
+	pub fn awaits_result(&self, id: &str, key: &RunKey) -> bool {
+		self.window_awaits(id, key) || self.page_awaits(id, key)
+	}
+	/// Shows a web response's result where its run is awaited. It never takes over another
+	/// window: without one of its own it waits until the others close.
+	pub fn present_response(
+		&mut self,
+		id: String,
+		invocation: Invocation,
+		context: ExtensionContext,
+		output: Output,
+		load: Option<u64>,
+		state: &State,
+	) {
+		let key = RunKey::new(&invocation, load);
+		let window = self.result.as_ref().filter(|result| result.id == id);
+		let clicked = window.is_some_and(|result| result.clicked.as_ref() == Some(&key));
+		// A settings page shows its latest run; an earlier one of the same load is outdated.
+		if load.is_some() && !clicked && window.is_some_and(|result| result.key != key) {
+			return;
+		}
+		// Another of the run's answers with nothing to show leaves the shown one alone.
+		if output.panel.is_empty()
+			&& output.effects.is_empty()
+			&& output.replacement.is_none()
+			&& window.is_some_and(|result| result.answered && result.key == key)
+		{
+			return;
+		}
+		// The page's own late answer must not make a newer click in it lose its result.
+		let newer = window
+			.and_then(|result| result.clicked.clone())
+			.filter(|newer| *newer != key);
+		let direct = load.is_some() || clicked || self.awaits_result(&id, &key);
+		let mut panel = result_panel(id, invocation, context, output, key);
+		panel.answered = true;
+		if direct {
+			panel.clicked = newer;
+			self.show_panel(panel, state);
+			return;
+		}
+		// A later answer of a run already waiting takes its place without telling the user again.
+		let told = self
+			.held
+			.iter()
+			.any(|(old, told)| *told && old.id == panel.id && old.key == panel.key);
+		self.held
+			.retain(|(old, _)| old.id != panel.id || old.key != panel.key);
+		if self.held.len() >= MAX_HELD_RESULTS {
+			self.held.pop_front();
+		}
+		self.held.push_back((panel, told));
+	}
+	/// Notes that run `key` lost an answer and returns whether to say so: once for all of the
+	/// run's answers, except that a page still loading always gets its error.
+	pub fn note_lost(&mut self, id: &str, key: &RunKey) -> bool {
+		self.told.insert((id.to_owned(), key.clone())) || self.page_awaits(id, key)
+	}
+	/// Forgets what the user was told about run `key`, which ended or starts again, unless
+	/// one of its answers still waits for a window.
+	pub fn forget_lost(&mut self, id: &str, key: &RunKey) {
+		if !self
+			.held
+			.iter()
+			.any(|(panel, _)| panel.id == id && panel.key == *key)
+		{
+			self.told.remove(&(id.to_owned(), key.clone()));
+		}
+	}
+	/// Forgets what the user was told about every run, once no run is due an answer.
+	pub fn forget_all_lost(&mut self) {
+		if self.held.is_empty() {
+			self.told.clear();
+		}
+	}
+	/// Drops the results still waiting for a window that `stop` selects by plugin, run and the
+	/// input that produced them, without its storage and app data. Returns the dropped runs.
+	pub fn drop_held(
+		&mut self,
+		stop: impl Fn(&str, &RunKey, &Invocation) -> bool,
+	) -> Vec<(String, RunKey)> {
+		let mut dropped = Vec::new();
+		self.held.retain(|(panel, _)| {
+			let drop = stop(&panel.id, &panel.key, &panel.invocation);
+			if drop {
+				dropped.push((panel.id.clone(), panel.key.clone()));
+			}
+			!drop
+		});
+		dropped
+	}
+	/// Opens the oldest waiting result once no other plugin window or settings screen is open;
+	/// until then, says once that it waits.
+	pub(crate) fn release_held(&mut self, app_settings: bool, state: &State) {
+		if self.held.is_empty() {
+			return;
+		}
+		if app_settings
+			|| self.has_result()
+			|| self.settings_open()
+			|| self.consent.is_some()
+			|| self.details.is_some()
+			|| self.enlarged.is_some()
+		{
+			let waiting: Vec<String> = self
+				.held
+				.iter_mut()
+				.filter(|(panel, told)| !told && panel.context.is_current(state))
+				.map(|(panel, told)| {
+					*told = true;
+					panel.id.clone()
+				})
+				.collect();
+			for id in waiting {
+				let name = self
+					.entries
+					.iter()
+					.find(|entry| entry.manifest.id == id)
+					.map_or(id.as_str(), |entry| entry.manifest.name.as_str());
+				let text = crate::i18n::translate_args(
+					"extensions-ui-web-result-ready",
+					&[("name", name)],
+				);
+				self.notify(design::Level::Info, text);
+			}
+		} else {
+			// An outdated one shows nothing, so it must not keep the next one waiting.
+			while self.result.is_none()
+				&& let Some((panel, _)) = self.held.pop_front()
+			{
+				self.show_panel(panel, state);
+			}
+		}
+	}
 	pub fn present_output(
 		&mut self,
 		id: String,
-		mut invocation: Invocation,
+		invocation: Invocation,
 		context: ExtensionContext,
-		mut output: Output,
+		output: Output,
 		state: &State,
 	) {
-		if !context.is_current(state) {
-			self.notify(
-				design::Level::Warning,
-				crate::i18n::translate("extensions-ui-result-discarded"),
-			);
+		let key = RunKey::new(&invocation, self.settings_load(&id));
+		// A click made while this run still worked keeps its claim on the window.
+		let newer = self
+			.result
+			.as_ref()
+			.filter(|result| result.id == id)
+			.and_then(|result| result.clicked.clone())
+			.filter(|newer| *newer != key);
+		let mut panel = result_panel(id, invocation, context, output, key);
+		panel.clicked = newer;
+		self.show_panel(panel, state);
+	}
+	fn show_panel(&mut self, panel: ResultPanel, state: &State) {
+		if !panel.context.is_current(state) {
+			if self.note_lost(&panel.id, &panel.key) {
+				self.notify(
+					design::Level::Warning,
+					crate::i18n::translate("extensions-ui-result-discarded"),
+				);
+			}
 			return;
 		}
-		invocation.storage = None;
-		invocation.app = None;
-		output.storage = None;
 		match self.settings_view.as_mut() {
-			Some(view) if view.id == id => view.loading = false,
+			Some(view) if view.id == panel.id => view.loading = false,
 			Some(_) => self.settings_view = None,
 			None => {}
 		}
-		self.result = Some(ResultPanel {
-			id,
-			invocation,
-			context,
-			output,
-			values: BTreeMap::new(),
-		});
+		self.result = Some(panel);
 	}
 	pub(crate) fn queue(&mut self, ctx: &egui::Context, request: ExtensionRequest) {
 		if matches!(request, ExtensionRequest::PreviewTheme { .. }) {
@@ -2986,6 +3263,15 @@ impl ExtensionUi {
 													.wrap(),
 												);
 											});
+											if *capability == Capability::Network {
+												ui.add_space(6.0);
+												network_hosts(
+													ui,
+													&colors,
+													&entry.manifest.network_hosts,
+													26.0,
+												);
+											}
 										}
 									},
 								);
@@ -3800,6 +4086,10 @@ impl ExtensionUi {
 									consent.grants.retain(|grant| grant != capability);
 								}
 							}
+							if *capability == Capability::Network {
+								network_hosts(ui, colors, &consent.entry.manifest.network_hosts, 28.0);
+								ui.add_space(12.0);
+							}
 						}
 					});
 				ui.add_space(12.0);
@@ -4079,10 +4369,14 @@ impl ExtensionUi {
 			return None;
 		};
 		if !result.context.is_current(state) {
-			self.notify(
-				design::Level::Warning,
-				crate::i18n::translate("extensions-ui-result-discarded"),
-			);
+			// A window closing with an answer in it says why, whatever its run lost before.
+			let run = result.clicked.as_ref().unwrap_or(&result.key);
+			if self.note_lost(&result.id, run) || result.answered {
+				self.notify(
+					design::Level::Warning,
+					crate::i18n::translate("extensions-ui-result-discarded"),
+				);
+			}
 			return None;
 		}
 		let mut applied = false;
@@ -4244,14 +4538,20 @@ impl ExtensionUi {
 			});
 		});
 		if let Some(action) = action {
+			let invocation = result_invocation(&result, action);
+			let key = RunKey::new(&invocation, self.settings_load(&result.id));
+			let queued = self.requests.len();
 			self.queue(
 				ctx,
 				ExtensionRequest::Invoke {
 					id: result.id.clone(),
-					invocation: result_invocation(&result, action),
+					invocation,
 					context: result.context.clone(),
 				},
 			);
+			if self.requests.len() > queued {
+				result.clicked = Some(key);
+			}
 		}
 		if let Some(page) = settings {
 			if close || response.close {
@@ -4787,6 +5087,26 @@ fn paint_plugin_icon(
 	);
 }
 
+/// The hosts a `network` plugin may reach, under its capability text and wrapped in full so a
+/// long name's suffix is never hidden.
+fn network_hosts(ui: &mut egui::Ui, colors: &design::Palette, hosts: &[String], indent: f32) {
+	for host in hosts {
+		ui.horizontal(|ui| {
+			ui.add_space(indent);
+			ui.add(
+				egui::Label::new(
+					egui::RichText::new(host)
+						.monospace()
+						.size(12.0)
+						.color(colors.muted),
+				)
+				.wrap(),
+			);
+		});
+		ui.add_space(2.0);
+	}
+}
+
 /// One permission in the consent dialog: a lock, its description and a switch. The whole row
 /// toggles; returns whether it changed this frame.
 fn permission_row(
@@ -5068,7 +5388,10 @@ fn plugin_tags(manifest: &Manifest) -> Vec<&'static str> {
 			]),
 		),
 		("extensions-ui-tag-activity", has(&[C::RichPresence])),
-		("extensions-ui-tag-network", has(&[C::ExternalNavigation])),
+		(
+			"extensions-ui-tag-network",
+			has(&[C::ExternalNavigation, C::Network]),
+		),
 		(
 			"extensions-ui-tag-menus",
 			has(&[C::ContextMenus]) || surface(Surface::is_context_menu),
@@ -5185,6 +5508,7 @@ fn capability_key(capability: Capability) -> &'static str {
 		Capability::AppEvents => "extensions-capability-app-events",
 		Capability::DeletedMessages => "extensions-capability-deleted-messages",
 		Capability::ExternalNavigation => "extensions-capability-external-navigation",
+		Capability::Network => "extensions-capability-network",
 	}
 }
 pub(crate) fn render_elements(
@@ -5367,6 +5691,163 @@ mod tests {
 		);
 	}
 
+	/// Answers that arrive out of order never replace a newer window or close another plugin's
+	/// settings; they open once nothing else is open.
+	#[test]
+	fn late_web_responses_wait_for_other_windows() {
+		let state = test_support::demo_state();
+		let run = |message: &str| Invocation {
+			action: "translate".into(),
+			selected_message_ref: Some(Box::new(extensions::SelectedMessageRef {
+				channel_id: "7".into(),
+				message_id: message.into(),
+				author_id: "1".into(),
+				guild_id: None,
+			})),
+			..Default::default()
+		};
+		let context = ExtensionContext::panel(&state);
+		let again = context.clone();
+		let output = |text: &str| Output {
+			panel: vec![Element::Heading { text: text.into() }],
+			..Default::default()
+		};
+		let shown = |shop: &ExtensionUi| {
+			shop.result
+				.as_ref()
+				.map(|result| match &result.output.panel[0] {
+					Element::Heading { text } => text.clone(),
+					_ => unreachable!(),
+				})
+		};
+		let id = || "synthetic.words".to_owned();
+		let mut shop = ExtensionUi::default();
+		shop.present_output(id(), run("2"), context.clone(), output("Waiting"), &state);
+		shop.present_response(
+			id(),
+			run("1"),
+			context.clone(),
+			output("First"),
+			None,
+			&state,
+		);
+		shop.present_response(
+			id(),
+			run("2"),
+			context.clone(),
+			output("Second"),
+			None,
+			&state,
+		);
+		shop.release_held(false, &state);
+		// Another answer of the waiting run replaces it without a second notice.
+		shop.present_response(id(), run("1"), context, output("First"), None, &state);
+		shop.release_held(false, &state);
+		assert_eq!(shown(&shop).as_deref(), Some("Second"));
+		assert_eq!(shop.notices.len(), 1);
+		shop.result = None;
+		shop.settings_view = Some(SettingsView {
+			id: "synthetic.other".into(),
+			page: None,
+			loading: false,
+			load: 0,
+			failed: false,
+		});
+		shop.release_held(false, &state);
+		assert!(shop.settings_open() && shop.result.is_none());
+		shop.settings_view = None;
+		shop.release_held(true, &state);
+		assert!(shop.result.is_none());
+		shop.release_held(false, &state);
+		assert_eq!(shown(&shop).as_deref(), Some("First"));
+		// A result still waiting goes when the same thing runs again, or when its plugin is no
+		// longer enabled.
+		for message in ["3", "4"] {
+			shop.present_response(
+				id(),
+				run(message),
+				again.clone(),
+				output("Late"),
+				None,
+				&state,
+			);
+		}
+		let third = RunKey::new(&run("3"), None);
+		assert_eq!(
+			shop.drop_held(|_, key, _| *key == third),
+			[(id(), third.clone())]
+		);
+		assert_eq!(shop.held.len(), 1);
+		shop.set_entries(Vec::new());
+		assert!(shop.held.is_empty());
+		// Answers outdated while they waited are reported once for each run, also when another
+		// run lost one in between.
+		let mut left = test_support::demo_state();
+		left.generation += 1;
+		shop.result = None;
+		shop.notices.clear();
+		for message in ["5", "6", "5"] {
+			shop.present_response(
+				id(),
+				run(message),
+				again.clone(),
+				output("Late"),
+				None,
+				&state,
+			);
+			shop.release_held(false, &left);
+		}
+		assert!(shop.held.is_empty() && shop.result.is_none());
+		assert_eq!(shop.notices.len(), 2);
+		// Nor does an outdated one keep the next result waiting.
+		let current = ExtensionContext::panel(&left);
+		for (message, context) in [("5", &again), ("7", &current)] {
+			shop.present_response(
+				id(),
+				run(message),
+				context.clone(),
+				output("Next"),
+				None,
+				&state,
+			);
+		}
+		shop.release_held(false, &left);
+		assert_eq!(shown(&shop).as_deref(), Some("Next"));
+		shop.result = None;
+		// On a settings page, the page's late answer and a newer click's answer both show.
+		let page = |action: &str| Invocation {
+			action: action.into(),
+			..Default::default()
+		};
+		shop.settings_view = Some(SettingsView {
+			id: id(),
+			page: Some("page".into()),
+			loading: false,
+			load: 5,
+			failed: false,
+		});
+		shop.present_output(id(), page("page"), again.clone(), output("Loading"), &state);
+		shop.result.as_mut().unwrap().clicked = Some(RunKey::new(&page("click"), Some(5)));
+		shop.present_response(
+			id(),
+			page("page"),
+			again.clone(),
+			output("Page"),
+			Some(5),
+			&state,
+		);
+		assert_eq!(shown(&shop).as_deref(), Some("Page"));
+		// So does the click's answer after a slower earlier button finished.
+		shop.present_output(id(), page("slow"), again.clone(), output("Slow"), &state);
+		assert_eq!(shown(&shop).as_deref(), Some("Slow"));
+		// A second answer of the click's run that only saved something does not blank the first.
+		for output in [output("Click"), Output::default()] {
+			shop.present_response(id(), page("click"), again.clone(), output, Some(5), &state);
+			shop.close_result(&id(), &RunKey::new(&page("click"), Some(5)));
+			assert_eq!(shown(&shop).as_deref(), Some("Click"));
+		}
+	}
+
 	/// The composer renders before the bridge clears statuses, so the UI checks the context.
 	#[test]
 	fn composer_status_is_hidden_outside_the_draft_that_produced_it() {
@@ -5461,6 +5942,7 @@ mod tests {
 				kind: ExtensionKind::Plugin,
 				capabilities: vec![Capability::Composer],
 				actions: vec![],
+				network_hosts: Vec::new(),
 			},
 			reviewed: false,
 			sha256: "a".repeat(64),

@@ -61,7 +61,7 @@ mod start_screen;
 mod theme_editor;
 pub use start_screen::{DecodedStartScreen, StartScreenView};
 mod thread_create;
-pub use extensions_ui::{ExtensionContext, ExtensionEntry, ExtensionRequest, ExtensionUi};
+pub use extensions_ui::{ExtensionContext, ExtensionEntry, ExtensionRequest, ExtensionUi, RunKey};
 pub use interface_ui::PluginInterface;
 pub mod emoji;
 mod emoji_details;
@@ -1274,6 +1274,13 @@ impl MessagingUi {
 	#[cfg(feature = "demo")]
 	pub fn preview_forum_layout(&mut self, layout: model::forum::Layout) {
 		self.forum.preview_layout(layout);
+	}
+	/// Whether app, server or channel settings or the inbox covers the window.
+	fn any_settings_open(&self) -> bool {
+		self.settings.open
+			|| self.server_settings.is_open()
+			|| self.channel_menu.is_open()
+			|| self.inbox.is_open()
 	}
 	/// Fixture-only: open the settings dialog of `channel` at startup.
 	#[cfg(any(test, feature = "demo"))]
@@ -6481,6 +6488,8 @@ impl MessagingUi {
 		user_menu::set_voice_available(&ctx, self.voice_available);
 		self.extensions.reset_theme_shortcut(&ctx);
 		self.extensions.context_menus(&ctx, state);
+		self.extensions
+			.release_held(self.any_settings_open(), state);
 		// A tool's result takes the window; a plugin's own settings dialog sits over Settings.
 		if self.extensions.has_result() && !self.extensions.settings_open() {
 			self.settings.open = false;
@@ -6499,10 +6508,7 @@ impl MessagingUi {
 		self.keybinds_shortcut(&ctx);
 		self.settings_shortcuts(&ctx);
 		self.theme_preview_navigation(ui);
-		let settings_open = self.settings.open
-			|| self.server_settings.is_open()
-			|| self.channel_menu.is_open()
-			|| self.inbox.is_open();
+		let settings_open = self.any_settings_open();
 		self.extensions.begin_theme_editor_frame();
 		if self.settings.open {
 			self.show_settings(&ctx, state, &mut commands);

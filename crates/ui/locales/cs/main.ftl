@@ -1178,6 +1178,16 @@ extensions-ui-toolbar-search-extensions = Vyhledat rozšíření
 extensions-ui-toolbar-search-themes = Vyhledat motivy
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Zpracovávám poslední akci
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Výsledek byl zahozen: vstup akce, uložená data a webová odpověď se společně nevejdou do 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Výsledek byl zahozen, protože se změnila konverzace, koncept nebo přístup.
+# Context: web requests
+extensions-ui-web-requests-busy = Čeká příliš mnoho webových požadavků. Zkuste to za chvíli znovu.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Výsledek byl zahozen, protože zpráva byla smazána.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } má připravený výsledek. Otevře se, až zavřete ostatní okna.
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -6049,6 +6059,7 @@ extensions-capability-voice-control = Navrhovat ztlumení mikrofonu či zvuku v 
 extensions-capability-app-events = Přijímat události životního cyklu a navigace aplikace, dokud je zapnuto
 extensions-capability-deleted-messages = Uchovávat načtené smazané zprávy v paměti relace, dokud je zapnuto
 extensions-capability-external-navigation = Navrhovat otevření externího odkazu HTTPS v prohlížeči ke schválení
+extensions-capability-network = Odesílat webové požadavky na weby, které tento plugin uvádí, s jakýmikoli daty, která mu byla zpřístupněna (nikdy s mými přihlašovacími údaji)
 extension-app-on = zapnuto
 extension-app-off = vypnuto
 extension-app-none = žádné

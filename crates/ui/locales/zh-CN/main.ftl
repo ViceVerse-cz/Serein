@@ -1166,6 +1166,16 @@ extensions-ui-toolbar-search-extensions = 搜索扩展
 extensions-ui-toolbar-search-themes = 搜索主题
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = 正在处理你上次的动作
+# Context: web requests
+extensions-ui-web-response-did-not-fit = 结果已丢弃：操作的输入、已保存的数据和网络响应加在一起无法容纳在 256 KiB 内。
+# Context: web requests
+extensions-ui-result-discarded-access = 由于对话、草稿或访问权限已更改，结果已丢弃。
+# Context: web requests
+extensions-ui-web-requests-busy = 等待中的网络请求过多。请稍后再试。
+# Context: web requests
+extensions-ui-chosen-message-deleted = 由于消息已被删除，结果已丢弃。
+# Context: web requests
+extensions-ui-web-result-ready = { $name } 的结果已就绪。关闭其他窗口后将打开。
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -5947,6 +5957,7 @@ extensions-capability-voice-control = 提议通话静音/关掉扬声器、离�
 extensions-capability-app-events = 启用时接收应用生命周期和导航事件
 extensions-capability-deleted-messages = 启用时在会话内存中保留已加载的已删除消息
 extensions-capability-external-navigation = 提议在浏览器中打开外部 HTTPS 链接以供批准
+extensions-capability-network = 向此扩展列出的网站发送网络请求，并附带授予它的任何数据（绝不包括我的登录信息）
 extension-app-on = 开
 extension-app-off = 关
 extension-app-none = 无

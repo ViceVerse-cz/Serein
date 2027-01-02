@@ -1208,6 +1208,16 @@ extensions-ui-toolbar-search-extensions = Tiện ích tìm kiếm
 extensions-ui-toolbar-search-themes = Tìm kiếm chủ đề
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Đang thực hiện hành động cuối cùng của bạn
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Đã bỏ kết quả: dữ liệu đầu vào của thao tác, dữ liệu đã lưu và phản hồi web không vừa chung trong 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Đã bỏ kết quả vì cuộc trò chuyện, bản nháp hoặc quyền truy cập đã thay đổi.
+# Context: web requests
+extensions-ui-web-requests-busy = Có quá nhiều yêu cầu web đang chờ. Hãy thử lại sau giây lát.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Đã bỏ kết quả vì tin nhắn đã bị xóa.
+# Context: web requests
+extensions-ui-web-result-ready = { $name } đã có kết quả. Kết quả sẽ mở khi bạn đóng các cửa sổ khác.
 
 ## crates/ui/src/fonts.rs
 # Context: show
@@ -5994,6 +6004,7 @@ extensions-capability-voice-control = Đề xuất tắt mic/tắt âm trong cu�
 extensions-capability-app-events = Nhận sự kiện vòng đời ứng dụng và điều hướng khi được bật
 extensions-capability-deleted-messages = Giữ tin nhắn đã xóa đã tải trong bộ nhớ phiên khi được bật
 extensions-capability-external-navigation = Đề xuất mở liên kết HTTPS bên ngoài trong trình duyệt để phê duyệt
+extensions-capability-network = Gửi yêu cầu web đến các trang mà plugin này liệt kê, kèm mọi dữ liệu được cấp cho nó (không bao giờ gửi thông tin đăng nhập của tôi)
 extension-app-on = bật
 extension-app-off = tắt
 extension-app-none = không có
