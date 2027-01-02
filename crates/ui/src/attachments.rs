@@ -527,6 +527,14 @@ pub fn show(
 	);
 }
 
+/// Whether an uploaded image or video is still folded, so nothing may load it yet.
+pub(crate) fn folded(ctx: &egui::Context, message: Id, attachment: &Attachment) -> bool {
+	(attachment.is_image() || attachment.is_video())
+		&& crate::folded_media::folded(ctx, crate::folded_media::Kind::Attachment, message, || {
+			crate::folded_media::Item::Attachment(attachment.id)
+		})
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn show_subset(
 	ui: &mut egui::Ui,
@@ -543,8 +551,12 @@ pub(crate) fn show_subset(
 	card_surface: design::MessageCardSurface,
 	mut spoiler_reveals: Option<&mut Vec<Id>>,
 ) {
-	for group in attachments.chunk_by(|a, b| a.is_image() == b.is_image()) {
-		if group[0].is_image() {
+	// A folded image or video draws as its file card until the reader opens it.
+	let ctx = ui.ctx().clone();
+	let folded = |a: &Attachment| folded(&ctx, message.id, a);
+	let inline_image = |a: &Attachment| a.is_image() && !folded(a);
+	for group in attachments.chunk_by(|a, b| inline_image(a) == inline_image(b)) {
+		if inline_image(&group[0]) {
 			let (columns, size) = image_layout(group.len(), ui.available_width());
 			ui.scope(|ui| {
 				ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
@@ -656,7 +668,23 @@ pub(crate) fn show_subset(
 		} else {
 			for attachment in group {
 				ui.push_id(("attachment", attachment.id), |ui| {
-					if attachment.is_video() {
+					if folded(attachment) {
+						// An unrevealed spoiler keeps its name and download hidden; opening hands
+						// it to the usual spoiler reveal.
+						let concealed = spoiler_reveals.as_deref().is_some_and(|revealed| {
+							crate::embeds::attachment_spoiler(attachment)
+								&& !revealed.contains(&attachment.id)
+						});
+						if !concealed {
+							file_card(ui, attachment, download, demo, surface, card_surface);
+						}
+						let open = crate::folded_media::open_button(
+							ui,
+							message.id,
+							crate::folded_media::Item::Attachment(attachment.id),
+						);
+						surface.keep(&open);
+					} else if attachment.is_video() {
 						let concealed = spoiler_reveals.as_deref().is_some_and(|revealed| {
 							crate::embeds::attachment_spoiler(attachment)
 								&& !revealed.contains(&attachment.id)

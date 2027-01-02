@@ -2443,6 +2443,14 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 # Context: chat_reading_settings
 reading-chat-reading-settings-blur-spoiler-media = Difumina el contingut multimèdia amb espòilers
 reading-chat-reading-settings-blur-spoiler-media-description = Mostra les imatges i els vídeos amb espòilers com a previsualitzacions difuminades en comptes d’un botó per revelar-los.
+reading-chat-reading-settings-show-link-previews = Mostra les previsualitzacions dels enllaços
+reading-chat-reading-settings-show-link-previews-description = Mostra targetes per a les pàgines enllaçades. Si està desactivat, cada enllaç amb previsualització té una fila que només la carrega quan l’obres.
+reading-chat-reading-settings-show-linked-media = Mostra el contingut multimèdia publicat com a enllaç
+reading-chat-reading-settings-show-linked-media-description = Mostra les imatges, els GIF, els vídeos i l’àudio publicats com a enllaç. Si està desactivat, no es baixa res fins que ho obres.
+reading-chat-reading-settings-show-attachment-media = Mostra les imatges i els vídeos pujats
+reading-chat-reading-settings-show-attachment-media-description = Mostra les imatges i els vídeos pujats a Discord. Si està desactivat, apareixen com a fitxers i no es baixa res fins que els obres.
+folded-media-show-preview = Mostra la previsualització
+folded-media-link-preview = Previsualització de l’enllaç
 reading-chat-reading-settings-hide-blocked-messages = Amaga els missatges dels usuaris blocats
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages-description = Per defecte, els missatges dels usuaris blocats es pleguen en una fila «Missatges blocats». Activa-ho per treure del tot aquestes files en aquest dispositiu. Els missatges continuen a Discord i l’estat de llegit no canvia.
