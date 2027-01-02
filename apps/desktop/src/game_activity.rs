@@ -38,6 +38,8 @@ const MAX_EXTERNAL_CACHE: usize = 8;
 /// Artwork uploaded while a game runs is picked up, without polling Discord per update.
 const ASSET_REFRESH: Duration = Duration::from_secs(60);
 const SCAN_INTERVAL: Duration = Duration::from_secs(10);
+/// Minimum wait before a connection retries an application lookup that failed.
+const LOOKUP_RETRY: Duration = Duration::from_secs(5);
 /// Origins Discord's own RPC WebSocket accepts. A native client sends no origin at all.
 const WEB_ORIGINS: [&str; 6] = [
 	"https://discord.com",
@@ -501,6 +503,9 @@ struct Session<'a, A> {
 	application: Id,
 	service: &'a A,
 	metadata: Option<Metadata>,
+	/// When a failed application lookup may be tried again. Updates that arrive sooner are
+	/// refused without another request, so a connection that is kept cannot hammer the endpoint.
+	retry_lookup_at: Option<Instant>,
 	refreshed: Option<Instant>,
 	external: Vec<(String, String)>,
 }
@@ -510,13 +515,23 @@ impl<'a, A: Applications> Session<'a, A> {
 			application,
 			service,
 			metadata: None,
+			retry_lookup_at: None,
 			refreshed: None,
 			external: Vec::new(),
 		}
 	}
 	async fn activity(&mut self, fields: rpc::ActivityFields) -> Result<Activity, &'static str> {
 		if self.metadata.is_none() {
-			self.metadata = Some(self.service.metadata(self.application).await?);
+			if self.retry_lookup_at.is_some_and(|at| Instant::now() < at) {
+				return Err(INVALID);
+			}
+			match self.service.metadata(self.application).await {
+				Ok(metadata) => self.metadata = Some(metadata),
+				Err(error) => {
+					self.retry_lookup_at = Some(Instant::now() + LOOKUP_RETRY);
+					return Err(error);
+				}
+			}
 		}
 		let name = self
 			.metadata
@@ -783,8 +798,23 @@ async fn serve<C: Channel, A: Applications>(
 		match rpc::decode_request(&bytes) {
 			Ok(Request::SetActivity(command)) => {
 				let ack = rpc::acknowledge(&command);
+				let nonce = command.nonce;
 				let value = match command.activity {
-					Some(fields) => Some(session.activity(fields).await?),
+					Some(fields) => match session.activity(fields).await {
+						Ok(value) => Some(value),
+						// An update that cannot be used (too large once its artwork is resolved, or an
+						// application lookup that failed) is answered with an error, as Discord's own
+						// client does. The connection and the card it already published stay, so the
+						// next song is still shown.
+						Err(_) => {
+							channel
+								.reply(&rpc::error(Some(&nonce)))
+								.await
+								.map_err(|_| INVALID)?;
+							tokio::time::sleep(Duration::from_millis(100)).await;
+							continue;
+						}
+					},
 					None => None,
 				};
 				// A client that disconnected during a lookup must not publish stale activity.
@@ -1060,6 +1090,8 @@ mod tests {
 		started: Arc<Notify>,
 		release: Option<Arc<Notify>>,
 		games: Arc<Vec<Game>>,
+		metadata_calls: Arc<AtomicUsize>,
+		lookup_fails: bool,
 	}
 	impl Default for Offline {
 		fn default() -> Self {
@@ -1074,11 +1106,17 @@ mod tests {
 				started: Arc::new(Notify::new()),
 				release: None,
 				games: Arc::new(Vec::new()),
+				metadata_calls: Arc::new(AtomicUsize::new(0)),
+				lookup_fails: false,
 			}
 		}
 	}
 	impl Applications for Offline {
 		async fn metadata(&self, _: Id) -> Result<Metadata, &'static str> {
+			self.metadata_calls.fetch_add(1, Ordering::SeqCst);
+			if self.lookup_fails {
+				return Err(INVALID);
+			}
 			self.started.notify_one();
 			if let Some(release) = &self.release {
 				release.notified().await;
@@ -1163,6 +1201,87 @@ mod tests {
 			read_frame(&mut game).await.unwrap();
 			assert_eq!(receive.recv().await.unwrap(), (0, None));
 		}
+		drop(game);
+		timeout(Duration::from_secs(2), worker)
+			.await
+			.unwrap()
+			.unwrap()
+			.unwrap();
+	}
+
+	#[tokio::test]
+	async fn an_unusable_update_is_answered_with_an_error_and_the_connection_survives() {
+		let (mut game, server) = tokio::io::duplex(64 * 1024);
+		let (send, mut receive) = mpsc::channel(16);
+		let (invites, _held) = mpsc::channel(4);
+		let service = Offline::default();
+		let worker =
+			tokio::spawn(
+				async move { serve_ipc(server, &user(), send, 0, invites, &service).await },
+			);
+		handshake(&mut game).await;
+		write_frame(&mut game, 1, br#"{"cmd":"SET_ACTIVITY","nonce":"first","args":{"pid":123,"activity":{"details":"First song"}}}"#)
+			.await
+			.unwrap();
+		read_frame(&mut game).await.unwrap();
+		let (_, shown) = receive.recv().await.unwrap();
+		assert_eq!(shown.unwrap().details.as_deref(), Some("First song"));
+		// Well formed, but two 1500-character links push the activity past its size bound.
+		let link = format!("https://example.com/{}", "a".repeat(1500));
+		let oversized = serde_json::json!({"cmd":"SET_ACTIVITY","nonce":"too-big","args":{"pid":123,
+			"activity":{"details":"Song","assets":{"large_image":"map","large_url":link,"small_url":link}}}});
+		write_frame(&mut game, 1, oversized.to_string().as_bytes())
+			.await
+			.unwrap();
+		let reply = String::from_utf8(read_frame(&mut game).await.unwrap().1).unwrap();
+		assert!(
+			reply.contains("ERROR") && reply.contains("too-big"),
+			"{reply}"
+		);
+		// The card already on show is kept: the refusal publishes neither a clear nor a replacement.
+		assert!(receive.try_recv().is_err());
+		// The next song on the same connection still reaches the card.
+		write_frame(&mut game, 1, br#"{"cmd":"SET_ACTIVITY","nonce":"next","args":{"pid":123,"activity":{"details":"Next song"}}}"#)
+			.await
+			.unwrap();
+		let ack = String::from_utf8(read_frame(&mut game).await.unwrap().1).unwrap();
+		assert!(ack.contains("next") && !ack.contains("ERROR"), "{ack}");
+		let (_, value) = receive.recv().await.unwrap();
+		assert_eq!(value.unwrap().details.as_deref(), Some("Next song"));
+		drop(game);
+		timeout(Duration::from_secs(2), worker)
+			.await
+			.unwrap()
+			.unwrap()
+			.unwrap();
+	}
+
+	#[tokio::test(start_paused = true)]
+	async fn a_failed_application_lookup_is_not_repeated_by_every_update() {
+		let (mut game, server) = tokio::io::duplex(64 * 1024);
+		let (send, _receive) = mpsc::channel(16);
+		let (invites, _held) = mpsc::channel(4);
+		let service = Offline {
+			lookup_fails: true,
+			..Offline::default()
+		};
+		let calls = service.metadata_calls.clone();
+		let worker =
+			tokio::spawn(
+				async move { serve_ipc(server, &user(), send, 0, invites, &service).await },
+			);
+		handshake(&mut game).await;
+		let update = br#"{"cmd":"SET_ACTIVITY","nonce":"song","args":{"pid":123,"activity":{"details":"Song"}}}"#;
+		for _ in 0..3 {
+			write_frame(&mut game, 1, update).await.unwrap();
+			let reply = String::from_utf8(read_frame(&mut game).await.unwrap().1).unwrap();
+			assert!(reply.contains("ERROR"), "{reply}");
+		}
+		assert_eq!(calls.load(Ordering::SeqCst), 1);
+		tokio::time::advance(LOOKUP_RETRY).await;
+		write_frame(&mut game, 1, update).await.unwrap();
+		read_frame(&mut game).await.unwrap();
+		assert_eq!(calls.load(Ordering::SeqCst), 2);
 		drop(game);
 		timeout(Duration::from_secs(2), worker)
 			.await
