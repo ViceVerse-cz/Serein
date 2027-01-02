@@ -11,6 +11,8 @@ pub struct State {
 	close_after_show: bool,
 	/// The close came from the system (a session logout), so it must not stop at exit checks.
 	system_close: bool,
+	/// A close request is waiting on KDE's asynchronous `ksmserver.isShuttingDown()` reply.
+	close_check_pending: bool,
 	/// A winit hide was issued to park the window in the tray and has not been
 	/// confirmed yet. Compositor IPC hides are trusted; winit visibility and
 	/// minimize commands are ignored by some compositors (Hyprland), so their
@@ -61,6 +63,7 @@ impl Default for State {
 			exiting: false,
 			close_after_show: false,
 			system_close: false,
+			close_check_pending: false,
 			hide_pending: false,
 			hide_wait: 0,
 			compositor: None,
@@ -144,6 +147,7 @@ impl State {
 		ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
 	}
 	pub fn quit(&mut self, ctx: &egui::Context) {
+		self.close_check_pending = false;
 		self.exiting = true;
 		self.close_after_show = true;
 		self.show(ctx);
@@ -151,6 +155,7 @@ impl State {
 	/// Clears a pending quit; the app no longer cancels one, `tools/tray-debug` resets with it.
 	#[allow(dead_code)]
 	pub fn cancel_quit(&mut self) {
+		self.close_check_pending = false;
 		self.exiting = false;
 		self.close_after_show = false;
 		self.system_close = false;
@@ -192,6 +197,7 @@ impl State {
 				.as_ref()
 				.is_some_and(platform::session::Monitor::ended)
 		{
+			self.close_check_pending = false;
 			self.system_close = true;
 			self.exiting = true;
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -230,29 +236,84 @@ impl State {
 				}
 			}
 		}
-		if !close {
-			return;
-		}
 		let unseen = was_hidden || native_visible == Some(false);
 		// Wayland cannot confirm a minimize, so a compositor known to drop it would keep the
 		// close cancelled forever with the window still on screen.
 		let can_park = can_hide || usable(&self.compositor).is_some() || !self.minimize_ignored;
-		if tray_available && can_park && !self.exiting && !unseen && !ending {
-			// Native Wayland cannot hide surfaces through winit, Hyprland ignores minimization
-			// and KWin keeps minimized windows in the taskbar, so their IPC hides the window
-			// instead. Elsewhere never label a possibly visible window hidden; the compositor
-			// may ignore minimization.
-			if let Some(compositor) = usable(&self.compositor) {
-				self.hidden = true;
-				compositor.hide();
+		if self.close_check_pending {
+			if ending {
+				self.close_check_pending = false;
+				self.system_close = true;
+				self.exiting = true;
+				if !close {
+					ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+				}
+				return;
+			}
+			if self.exiting {
+				self.close_check_pending = false;
+			} else if !tray_available || !can_park || unseen {
+				// The original Close event was cancelled while waiting on KDE; re-issue it if
+				// parking is no longer possible so the close request is never silently dropped.
+				self.close_check_pending = false;
+				if !close {
+					ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+					return;
+				}
 			} else {
-				self.hide_pending = true;
-				self.hide_wait = 0;
-				ctx.send_viewport_cmd(if can_hide {
-					egui::ViewportCommand::Visible(false)
-				} else {
-					egui::ViewportCommand::Minimized(true)
-				});
+				match self
+					.session
+					.as_ref()
+					.map(platform::session::Monitor::take_close_check)
+				{
+					Some(platform::session::CloseCheck::Pending) => {
+						if close {
+							cancel_close_event(ctx);
+						}
+						return;
+					}
+					Some(platform::session::CloseCheck::Ending) => {
+						self.close_check_pending = false;
+						self.system_close = true;
+						self.exiting = true;
+						if !close {
+							ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+						}
+						return;
+					}
+					Some(platform::session::CloseCheck::NotEnding) | None => {
+						self.close_check_pending = false;
+						self.park(ctx, can_hide);
+						if close {
+							cancel_close_event(ctx);
+						}
+						return;
+					}
+				}
+			}
+		}
+		if !close {
+			return;
+		}
+		if tray_available && can_park && !self.exiting && !unseen && !ending {
+			match self
+				.session
+				.as_ref()
+				.map(platform::session::Monitor::request_close_check)
+			{
+				Some(platform::session::CloseCheck::Pending) => {
+					self.close_check_pending = true;
+					cancel_close_event(ctx);
+					return;
+				}
+				Some(platform::session::CloseCheck::Ending) => {
+					self.system_close = true;
+					self.exiting = true;
+					return;
+				}
+				Some(platform::session::CloseCheck::NotEnding) | None => {
+					self.park(ctx, can_hide);
+				}
 			}
 		} else {
 			// Nobody can close a window they cannot see: a hidden window's close comes from the
@@ -273,20 +334,42 @@ impl State {
 				return;
 			}
 		}
-		ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-		ctx.input_mut(|input| {
-			let viewport = input.raw.viewport_id;
-			if let Some(info) = input.raw.viewports.get_mut(&viewport) {
-				info.events
-					.retain(|event| *event != egui::ViewportEvent::Close);
-			}
-		});
+		cancel_close_event(ctx);
+	}
+	fn park(&mut self, ctx: &egui::Context, can_hide: bool) {
+		// Native Wayland cannot hide surfaces through winit, Hyprland ignores minimization
+		// and KWin keeps minimized windows in the taskbar, so their IPC hides the window
+		// instead. Elsewhere never label a possibly visible window hidden; the compositor
+		// may ignore minimization.
+		if let Some(compositor) = usable(&self.compositor) {
+			self.hidden = true;
+			compositor.hide();
+		} else {
+			self.hide_pending = true;
+			self.hide_wait = 0;
+			ctx.send_viewport_cmd(if can_hide {
+				egui::ViewportCommand::Visible(false)
+			} else {
+				egui::ViewportCommand::Minimized(true)
+			});
+		}
 	}
 	pub fn ui(&mut self, ctx: &egui::Context) {
 		if std::mem::take(&mut self.close_after_show) {
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 		}
 	}
+}
+
+fn cancel_close_event(ctx: &egui::Context) {
+	ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+	ctx.input_mut(|input| {
+		let viewport = input.raw.viewport_id;
+		if let Some(info) = input.raw.viewports.get_mut(&viewport) {
+			info.events
+				.retain(|event| *event != egui::ViewportEvent::Close);
+		}
+	});
 }
 
 /// Usable compositor IPC; KWin answers asynchronously and may be denied by a sandbox.
