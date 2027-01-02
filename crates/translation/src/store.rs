@@ -1,7 +1,7 @@
 //! Bounded on-disk storage for verified decompressed model files.
 
 use crate::catalog::{ModelRecord, Pair};
-use crate::language::valid_tag;
+use crate::language::{normalize_tag, valid_tag};
 use sha2::{Digest, Sha256};
 use std::{
 	fs::{self, OpenOptions},
@@ -132,14 +132,6 @@ impl<R: Read> Read for CountReader<R> {
 	}
 }
 
-fn replace_file(temp: &Path, destination: &Path) -> std::io::Result<()> {
-	#[cfg(windows)]
-	if destination.exists() {
-		fs::remove_file(destination)?;
-	}
-	fs::rename(temp, destination)
-}
-
 impl ModelStore {
 	pub fn new(root: impl Into<PathBuf>) -> Self {
 		Self { root: root.into() }
@@ -204,18 +196,6 @@ impl ModelStore {
 
 	/// Manifest recording the exact filenames+sizes of the last completely installed
 	/// pair, so fallback never mixes versions or depends on current catalog sizes.
-	fn manifest_path(&self, pair: &Pair) -> Result<PathBuf, StoreError> {
-		Ok(self
-			.pair_path(&pair.source, &pair.target)?
-			.join(".manifest"))
-	}
-
-	/// Record `pair`'s current verified files as its fallback manifest. Call as soon
-	/// as the pair finishes installing (independent of the rest of its package).
-	pub fn commit_manifest(&self, pair: &Pair) -> Result<(), StoreError> {
-		self.write_manifest(pair)
-	}
-
 	fn write_manifest(&self, pair: &Pair) -> Result<(), StoreError> {
 		let Some(files) = self.pair_files(pair) else {
 			return Err(StoreError::InvalidRecord);
@@ -233,14 +213,27 @@ impl ModelStore {
 			body.push_str(&format!("{name} {}\n", meta.len()));
 		}
 		let temp = dir.join(".manifest.partial");
-		fs::write(&temp, body)?;
-		replace_file(&temp, &dir.join(".manifest"))?;
+		let result = (|| {
+			let mut file = fs::File::create(&temp)?;
+			file.write_all(body.as_bytes())?;
+			file.sync_all()?;
+			drop(file);
+			fs::rename(&temp, dir.join(".manifest"))
+		})();
+		if let Err(error) = result {
+			let _ = fs::remove_file(&temp);
+			return Err(error.into());
+		}
 		Ok(())
 	}
 
-	fn read_manifest(&self, pair: &Pair) -> Option<Vec<(String, u64)>> {
-		let path = self.manifest_path(pair).ok()?;
-		let text = fs::read_to_string(path).ok()?;
+	fn read_manifest(dir: &Path) -> Option<Vec<(String, u64)>> {
+		let mut text = String::new();
+		fs::File::open(dir.join(".manifest"))
+			.ok()?
+			.take(4097)
+			.read_to_string(&mut text)
+			.ok()?;
 		if text.len() > 4096 {
 			return None;
 		}
@@ -264,7 +257,7 @@ impl ModelStore {
 			return Some(files);
 		}
 		let dir = self.pair_path(&pair.source, &pair.target).ok()?;
-		let entries = self.read_manifest(pair)?;
+		let entries = Self::read_manifest(&dir)?;
 		let mut paths = Vec::new();
 		for (name, size) in &entries {
 			let path = dir.join(name);
@@ -287,37 +280,82 @@ impl ModelStore {
 		self.pair_files_any_version(pair).is_some()
 	}
 
-	/// Drop superseded hashed copies once `pair` verifies complete at its catalog
-	/// version, and record the new manifest. Called after a successful package
-	/// install, never mid-update.
-	pub fn prune_superseded(&self, pair: &Pair) {
-		if self.pair_files(pair).is_none() {
-			return;
-		}
-		if self.write_manifest(pair).is_err() {
-			return;
-		}
-		let Ok(dir) = self.pair_path(&pair.source, &pair.target) else {
-			return;
-		};
-		let keep: std::collections::BTreeSet<String> = pair
+	/// Reclaim abandoned versions before staging this pair. Keep the last complete
+	/// manifest and any files that can be reused by this install.
+	pub fn prepare_pair(&self, pair: &Pair) -> Result<(), StoreError> {
+		self.retain_pair_files(pair, true)?;
+		let dir = self.pair_path(&pair.source, &pair.target)?;
+		let mut pair_entries = 0;
+		let staged_bytes = path_size_bounded(&dir, &mut pair_entries);
+		let current_bytes: u64 = pair
 			.files
 			.iter()
-			.filter_map(|record| {
-				self.file_path(record).ok().and_then(|path| {
-					path.file_name()
-						.map(|name| name.to_string_lossy().into_owned())
-				})
-			})
-			.collect();
-		if let Ok(entries) = fs::read_dir(&dir) {
-			for entry in entries.flatten() {
-				let name = entry.file_name().to_string_lossy().into_owned();
-				if !keep.contains(&name) && !name.starts_with('.') {
-					let _ = fs::remove_file(entry.path());
-				}
+			.filter(|file| self.is_file_cached(file))
+			.map(|file| file.decompressed_size)
+			.sum();
+		let pair_bytes = pair.decompressed_size();
+		if pair_bytes > MAX_PAIR_BYTES {
+			return Err(StoreError::PairLimit);
+		}
+		let mut entries = 0;
+		let total = path_size_bounded(&self.root, &mut entries);
+		if entries >= MAX_SCAN_ENTRIES
+			|| total
+				.saturating_sub(staged_bytes)
+				.saturating_add(pair_bytes)
+				> MAX_CACHE_BYTES
+		{
+			return Err(StoreError::CacheLimit);
+		}
+		// Only one pair's worth of extra bytes is available across the whole cache.
+		if total.saturating_add(pair_bytes.saturating_sub(current_bytes))
+			> MAX_CACHE_BYTES + MAX_PAIR_BYTES
+		{
+			return Err(StoreError::CacheLimit);
+		}
+		Ok(())
+	}
+
+	/// Commit each completed pair before pruning its old fallback or starting another pair.
+	pub fn prune_superseded(&self, pair: &Pair) -> Result<(), StoreError> {
+		self.write_manifest(pair)?;
+		self.retain_pair_files(pair, false)
+	}
+
+	fn retain_pair_files(&self, pair: &Pair, keep_fallback: bool) -> Result<(), StoreError> {
+		let dir = self.pair_path(&pair.source, &pair.target)?;
+		let read = match fs::read_dir(&dir) {
+			Ok(read) => read,
+			Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+			Err(error) => return Err(error.into()),
+		};
+		let mut keep = std::collections::BTreeSet::new();
+		for record in &pair.files {
+			let path = self.file_path(record)?;
+			keep.insert(
+				path.file_name()
+					.ok_or(StoreError::InvalidName)?
+					.to_os_string(),
+			);
+		}
+		if keep_fallback && let Some(entries) = Self::read_manifest(&dir) {
+			keep.extend(
+				entries
+					.into_iter()
+					.map(|(name, _)| std::ffi::OsString::from(name)),
+			);
+		}
+		for entry in read.take(MAX_SCAN_ENTRIES) {
+			let entry = entry?;
+			let name = entry.file_name();
+			if !name.to_string_lossy().starts_with('.')
+				&& !keep.contains(&name)
+				&& entry.file_type()?.is_file()
+			{
+				fs::remove_file(entry.path())?;
 			}
 		}
+		Ok(())
 	}
 
 	/// Install a compressed attachment after streaming decompression and SHA-256 verification.
@@ -341,45 +379,16 @@ impl ModelStore {
 		let destination = self.file_path(record)?;
 		fs::create_dir_all(&dir)?;
 
-		let existing = fs::symlink_metadata(&destination)
-			.ok()
-			.filter(|meta| meta.is_file())
-			.map_or(0, |meta| meta.len());
-		// Only superseded copies NOT referenced by the fallback manifest are reclaimable
-		// (pruned on commit); the manifest set stays counted so retained versions remain
-		// within the same explicit bounds.
-		let manifest_keep: std::collections::BTreeSet<String> = self
-			.read_manifest(&Pair {
-				source: record.source.clone(),
-				target: record.target.clone(),
-				version: String::new(),
-				files: Vec::new(),
-			})
-			.map(|entries| entries.into_iter().map(|(name, _)| name).collect())
-			.unwrap_or_default();
-		let mut superseded = 0u64;
-		if let Ok(read) = fs::read_dir(&dir) {
-			let suffix = format!(".{}", record.name);
-			for entry in read.flatten() {
-				let name = entry.file_name().to_string_lossy().into_owned();
-				if name.ends_with(&suffix)
-					&& entry.path() != destination
-					&& !manifest_keep.contains(&name)
-					&& let Ok(meta) = entry.metadata()
-				{
-					superseded = superseded.saturating_add(meta.len());
-				}
-			}
-		}
-		let reclaimable = existing.saturating_add(superseded);
 		let mut entries = 0;
-		let pair_size = path_size_bounded(&dir, &mut entries).saturating_sub(reclaimable);
-		if pair_size.saturating_add(record.decompressed_size) > MAX_PAIR_BYTES {
+		let pair_size = path_size_bounded(&dir, &mut entries);
+		if pair_size.saturating_add(record.decompressed_size) > 2 * MAX_PAIR_BYTES {
 			return Err(StoreError::PairLimit);
 		}
 		let mut root_entries = 0;
-		let total = path_size_bounded(&self.root, &mut root_entries).saturating_sub(reclaimable);
-		if total.saturating_add(record.decompressed_size) > MAX_CACHE_BYTES {
+		let total = path_size_bounded(&self.root, &mut root_entries);
+		if root_entries >= MAX_SCAN_ENTRIES
+			|| total.saturating_add(record.decompressed_size) > MAX_CACHE_BYTES + MAX_PAIR_BYTES
+		{
 			return Err(StoreError::CacheLimit);
 		}
 
@@ -432,7 +441,7 @@ impl ModelStore {
 			let file = writer.into_inner().map_err(|error| error.into_error())?;
 			file.sync_all()?;
 			drop(file);
-			replace_file(&partial, &destination)?;
+			fs::rename(&partial, &destination)?;
 			// Older hashed copies stay as a fallback until the whole pair verifies at the
 			// current catalog version; prune them only then (see prune_superseded).
 			Ok(())
@@ -501,7 +510,13 @@ impl ModelStore {
 			if name.starts_with('.') {
 				continue;
 			}
-			let Some((source, target)) = name.rsplit_once('-') else {
+			let Some((source, target)) = name.match_indices('-').find_map(|(index, _)| {
+				let (source, rest) = name.split_at(index);
+				let target = &rest[1..];
+				(normalize_tag(source).as_deref() == Some(source)
+					&& normalize_tag(target).as_deref() == Some(target))
+				.then_some((source, target))
+			}) else {
 				continue;
 			};
 			if valid_tag(source) && valid_tag(target) && source != target {
@@ -631,7 +646,7 @@ mod tests {
 		};
 		let loaded = store.pair_files_any_version(&pair).unwrap();
 		assert_eq!(loaded.model, new_path);
-		store.prune_superseded(&pair);
+		store.prune_superseded(&pair).unwrap();
 		assert!(
 			!old_path.exists(),
 			"pruned once the current pair is complete"
@@ -657,7 +672,7 @@ mod tests {
 		};
 		store.install(&model_record, compressed.as_slice()).unwrap();
 		store.install(&vocab, compressed.as_slice()).unwrap();
-		store.prune_superseded(&pair_v1);
+		store.prune_superseded(&pair_v1).unwrap();
 		let v1 = store.pair_files_any_version(&pair_v1).unwrap();
 		// Catalog update changes sizes; only the new model lands, vocab install never happens.
 		let bigger = payload();
@@ -681,6 +696,18 @@ mod tests {
 		let fallback = store.pair_files_any_version(&pair_v2).unwrap();
 		assert_eq!(fallback.model, v1.model);
 		assert_eq!(fallback.src_vocab, v1.src_vocab);
+
+		// A second update reclaims the abandoned V2 model before staging V3,
+		// while keeping the committed pair available throughout.
+		let mut newest = bigger_data;
+		newest.push(b'!');
+		let compressed_newest = compress_to_vec(newest.as_slice(), CompressionLevel::Fastest);
+		let record_v3 = record(&newest, compressed_newest.len() as u64);
+		let mut pair_v3 = pair_v2;
+		pair_v3.files[0] = record_v3;
+		store.prepare_pair(&pair_v3).unwrap();
+		assert!(!store.is_file_cached(&record_v2));
+		assert_eq!(store.pair_files_any_version(&pair_v3), Some(v1));
 	}
 
 	#[test]
@@ -690,14 +717,17 @@ mod tests {
 		let data = payload();
 		let compressed = compress_to_vec(data.as_slice(), CompressionLevel::Fastest);
 		let mut record = record(&data, compressed.len() as u64);
-		record.name = "model.zhen.bin".into();
-		record.source = "zh-Hans".into();
-		record.target = "en".into();
+		record.name = "model.enzh.bin".into();
+		record.source = "en".into();
+		record.target = "zh-Hans".into();
 		store.install(&record, compressed.as_slice()).unwrap();
-		assert_eq!(store.installed_pairs(), [("zh-Hans".into(), "en".into())]);
+		assert_eq!(
+			store.installed_pairs(),
+			[("en".to_owned(), "zh-Hans".to_owned())]
+		);
 		assert!(store.total_bytes() >= data.len() as u64);
-		assert!(store.remove_pair("zh-Hans", "en").unwrap());
-		assert!(!store.remove_pair("zh-Hans", "en").unwrap());
+		assert!(store.remove_pair("en", "zh-Hans").unwrap());
+		assert!(!store.remove_pair("en", "zh-Hans").unwrap());
 		assert_eq!(store.total_bytes(), 0);
 	}
 }

@@ -2,25 +2,9 @@
 
 ## Offline translation models and message results (January 1, 2027)
 
-Settings › Language & Time › Translation downloads released Firefox Translations models over the
-existing routed HTTP client into `<data_dir>/translation/models/<source>-<target>/`. The catalog
-response (`translation/catalog.json`) is validated, capped at 2 MiB / 4,096 records and refreshed
-when older than seven days or on Retry. Models are device state, not account data, and survive
-logout; deleting a language removes the cached directional pairs in the current catalog that
-name that language, including orphaned on-disk pairs, while preserving hub pairs other
-installed languages still depend on. Pairs removed from the catalog before this cleanup ran
-may remain until their language is deleted again. Models are downloaded one file at a time, streamed through
-a temporary `translation/downloads/` file, zstd-decompressed while hashing, and atomically renamed
-only after SHA-256 and decompressed-size verification. Malformed records, path traversal names,
-hashes and oversized payloads are rejected.
+Settings › Language & Time › Translation downloads released Firefox Translations models over the existing routed HTTP client into `<data_dir>/translation/models/<source>-<target>/`. The catalog response (`translation/catalog.json`) is validated, capped at 2 MiB / 4,096 records and refreshed when older than seven days or on Retry. Models are device state and survive logout. Deleting a language removes its cached directional pairs, including orphaned pairs, except those needed by another complete package for the current target. The English row manages only the pairs directly connecting English with the current target; other English pivot legs belong to their respective languages. Models are downloaded one file at a time, streamed through a temporary `translation/downloads/` file, zstd-decompressed while hashing, and atomically renamed only after SHA-256 and decompressed-size verification. Malformed records, path traversal names, hashes and oversized payloads are rejected.
 
-- Bounds: catalog response 2 MiB and 4,096 records; each compressed attachment 64 MiB; each
-  decompressed file 64 MiB; one directional pair 128 MiB; the whole model cache 4 GiB, with at most
-  4,096 entries scanned for size accounting. Temporary download files are removed on success and
-  failure. Only the fixed Mozilla Remote Settings/catalog hosts are requested, with redirects
-  disabled, no cookies and the selected Serein network route. Stored model files carry a
-  content-hash prefix and superseded versions of the same file are removed after a verified
-  replacement, so a catalog update never reuses stale same-sized weights.
+- Bounds: catalog response 2 MiB and 4,096 records; each compressed attachment 64 MiB; each decompressed file 64 MiB; one directional pair version 128 MiB; the model cache 4 GiB plus up to 128 MiB of replacement staging across the cache, with at most 4,096 entries scanned for size accounting. Temporary download files are removed on success and failure. Only the fixed Mozilla Remote Settings/catalog hosts are requested, with redirects disabled, no cookies and the selected Serein network route. A manifest keeps the previous verified pair usable until its replacement is complete. Abandoned versions are reclaimed before staging another update for that pair.
 - Translation memory: at most 16 queued message jobs, 64 pending results and one loaded engine at a
   time (the engine is dropped after each request, including pivot routes' two engines). Source text
   is truncated at 16 KiB and output at 32 KiB; a message result keeps at most 32 KiB of translated

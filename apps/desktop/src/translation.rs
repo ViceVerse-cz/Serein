@@ -16,7 +16,7 @@ use std::{
 };
 use translation::{
 	Catalog, MAX_CATALOG_BYTES, MAX_INPUT_BYTES, ModelRecord, ModelStore, Package, Pair,
-	catalog::{load_cache, save_cache},
+	catalog::{HUB, load_cache, save_cache},
 };
 
 const CATALOG_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -205,6 +205,8 @@ impl Translation {
 				.find(|package| package.tag == language)
 			{
 				package.status = ui::translation::PackageStatus::Downloaded;
+				package.can_delete = true;
+				package.update_available = false;
 				snapshot.revision = snapshot.revision.wrapping_add(1);
 			}
 			*self.shared.snapshot.lock().unwrap() = snapshot.clone();
@@ -218,6 +220,7 @@ impl Translation {
 				.find(|package| package.tag == language)
 			{
 				package.status = ui::translation::PackageStatus::NotDownloaded;
+				package.can_delete = false;
 				snapshot.revision = snapshot.revision.wrapping_add(1);
 			}
 			*self.shared.snapshot.lock().unwrap() = snapshot.clone();
@@ -351,6 +354,8 @@ impl ModelWorker {
 
 	fn packages(&self, catalog: &Catalog) -> Vec<ui::translation::PackageView> {
 		let mut packages = Vec::new();
+		let installed = self.store.installed_pairs();
+		let mut ready_pairs = Vec::new();
 		for language in catalog.languages() {
 			if language.tag == self.target {
 				continue;
@@ -358,17 +363,24 @@ impl ModelWorker {
 			let Some(package) = catalog.package(&self.target, &language.tag) else {
 				continue;
 			};
-			// `Downloaded` means the current-target package is complete (drives auto-retry).
-			// Partially installed pairs keep the language visible and deletable via `Failed`.
-			let complete = package
+			let current = package
 				.pairs
 				.iter()
-				.all(|pair| self.store.pair_is_installed(pair));
-			let installed_any = catalog
-				.pairs()
-				.iter()
-				.filter(|pair| pair.source == language.tag || pair.target == language.tag)
-				.any(|pair| self.store.pair_is_installed(pair));
+				.all(|pair| self.store.pair_is_cached(pair));
+			let complete = current
+				|| package
+					.pairs
+					.iter()
+					.all(|pair| self.store.pair_is_installed(pair));
+			let installed_any = installed.iter().any(|(source, target)| {
+				package_owns_pair(&language.tag, &self.target, source, target)
+			});
+			if complete {
+				ready_pairs.push((
+					language.tag.clone(),
+					package.pairs.iter().map(Pair::key).collect::<BTreeSet<_>>(),
+				));
+			}
 			let status = if self
 				.active
 				.as_ref()
@@ -377,8 +389,10 @@ impl ModelWorker {
 				ui::translation::PackageStatus::Downloading
 			} else if complete {
 				ui::translation::PackageStatus::Downloaded
-			} else if installed_any || self.failed.contains(&language.tag) {
+			} else if self.failed.contains(&language.tag) {
 				ui::translation::PackageStatus::Failed
+			} else if installed_any {
+				ui::translation::PackageStatus::Incomplete
 			} else {
 				ui::translation::PackageStatus::NotDownloaded
 			};
@@ -387,6 +401,16 @@ impl ModelWorker {
 				name: language.name.clone(),
 				bytes: package.download_size,
 				status,
+				update_available: complete && !current,
+				can_delete: false,
+			});
+		}
+		for package in &mut packages {
+			package.can_delete = installed.iter().any(|pair| {
+				package_owns_pair(&package.tag, &self.target, &pair.0, &pair.1)
+					&& !ready_pairs
+						.iter()
+						.any(|(tag, pairs)| tag != &package.tag && pairs.contains(pair))
 			});
 		}
 		packages
@@ -587,8 +611,7 @@ impl ModelWorker {
 			return;
 		}
 		let Some(catalog) = self.catalog.clone() else {
-			self.failed.insert(language.to_owned());
-			self.publish(shared, wake, false, false);
+			self.publish(shared, wake, false, true);
 			return;
 		};
 		let target = catalog.resolve(target).unwrap_or_else(|| target.to_owned());
@@ -617,15 +640,9 @@ impl ModelWorker {
 			total,
 		});
 		self.publish(shared, wake, false, false);
-		let result = self.download_package(shared, wake, &catalog, &package, &mut received);
-		if result.is_ok() {
-			for pair in &package.pairs {
-				self.store.prune_superseded(pair);
-			}
-		}
+		let result = self.download_package(shared, wake, &package, &mut received);
 		self.active = None;
-		if let Err(error) = result {
-			let _ = error;
+		if result.is_err() {
 			self.failed.insert(language.clone());
 			diagnostics::record(
 				diagnostics::Category::App,
@@ -640,7 +657,6 @@ impl ModelWorker {
 		&mut self,
 		shared: &Shared,
 		wake: &egui::Context,
-		_catalog: &Catalog,
 		package: &Package,
 		received: &mut u64,
 	) -> Result<(), String> {
@@ -648,6 +664,9 @@ impl ModelWorker {
 		create_private_dir(&downloads).map_err(|error| error.to_string())?;
 		let client = http_client(DOWNLOAD_TIMEOUT)?;
 		for pair in &package.pairs {
+			self.store
+				.prepare_pair(pair)
+				.map_err(|error| error.to_string())?;
 			for record in &pair.files {
 				if self.store.is_file_cached(record) {
 					continue;
@@ -693,8 +712,9 @@ impl ModelWorker {
 					active.received = *received;
 				}
 			}
-			// Record this pair's manifest now so a later pair's failure cannot strand it.
-			let _ = self.store.commit_manifest(pair);
+			self.store
+				.prune_superseded(pair)
+				.map_err(|error| error.to_string())?;
 		}
 		Ok(())
 	}
@@ -714,58 +734,13 @@ impl ModelWorker {
 		let language = catalog
 			.resolve(language)
 			.unwrap_or_else(|| language.to_owned());
-		// Pairs of other fully-installed current-target packages must survive: deleting a
-		// hub language (e.g. English) would otherwise delete pivot legs they need.
-		let installed = self.store.installed_pairs();
-		let mut protected: std::collections::BTreeSet<(String, String)> =
-			std::collections::BTreeSet::new();
-		for other in catalog.languages() {
-			if other.tag == language {
-				continue;
-			}
-			// Protect only pairs another language depends on: those in its package for
-			// some target it is actually installed for. A package counts as installed
-			// when at least one of its pairs is on disk (covers target switches where
-			// the other language's current-target package is incomplete), and only its
-			// installed pairs are protected — ordinary deletion proceeds otherwise.
-			for target in catalog.languages() {
-				let Some(package) = catalog.package(&target.tag, &other.tag) else {
-					continue;
-				};
-				if package
-					.pairs
-					.iter()
-					.any(|pair| self.store.pair_is_installed(pair))
-				{
-					for pair in &package.pairs {
-						if self.store.pair_is_installed(pair) {
-							protected.insert((pair.source.clone(), pair.target.clone()));
-						}
-					}
-				}
-			}
-		}
-		let mut pairs: Vec<(String, String)> = catalog
-			.pairs()
-			.iter()
-			.filter(|pair| {
-				(pair.source == language || pair.target == language)
-					&& !protected.contains(&(pair.source.clone(), pair.target.clone()))
-			})
-			.map(|pair| (pair.source.clone(), pair.target.clone()))
-			.collect();
-		// Orphaned on-disk pairs (removed from the catalog) naming this language go too.
-		for installed_pair in &installed {
-			if (installed_pair.0 == language || installed_pair.1 == language)
-				&& !protected.contains(installed_pair)
-				&& !pairs.contains(installed_pair)
-			{
-				pairs.push(installed_pair.clone());
-			}
-		}
+		let protected = self.protected_pairs(&catalog, &language);
 		let mut failed_remove = false;
-		for (source, target_lang) in pairs {
-			if self.store.remove_pair(&source, &target_lang).is_err() {
+		for pair in self.store.installed_pairs() {
+			if package_owns_pair(&language, &self.target, &pair.0, &pair.1)
+				&& !protected.contains(&pair)
+				&& self.store.remove_pair(&pair.0, &pair.1).is_err()
+			{
 				failed_remove = true;
 			}
 		}
@@ -778,6 +753,119 @@ impl ModelWorker {
 		}
 		self.failed.remove(&language);
 		self.publish(shared, wake, false, false);
+	}
+
+	fn protected_pairs(&self, catalog: &Catalog, language: &str) -> BTreeSet<(String, String)> {
+		// Preserve shared legs used by other working translations for the selected target.
+		// Other targets' non-hub legs are already excluded by English's ownership rule.
+		catalog
+			.languages()
+			.iter()
+			.filter(|other| other.tag != language)
+			.filter_map(|other| catalog.package(&self.target, &other.tag))
+			.filter(|package| {
+				package
+					.pairs
+					.iter()
+					.all(|pair| self.store.pair_is_installed(pair))
+			})
+			.flat_map(|package| {
+				package
+					.pairs
+					.into_iter()
+					.map(|pair| (pair.source, pair.target))
+			})
+			.collect()
+	}
+}
+
+fn package_owns_pair(language: &str, target: &str, source: &str, destination: &str) -> bool {
+	if language == HUB {
+		// English participates in other languages' pivot legs. Its own row represents
+		// only the legs connecting English to the currently selected target.
+		(source == HUB && destination == target) || (source == target && destination == HUB)
+	} else {
+		source == language || destination == language
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use ui::translation::PackageStatus;
+
+	#[test]
+	fn removal_keeps_other_languages_models_across_target_changes() {
+		let records: Vec<_> = [("en", "es"), ("es", "en"), ("en", "fr"), ("fr", "en")]
+			.into_iter()
+			.flat_map(|(source, target)| {
+				[("model", "bin"), ("vocab", "spm")].map(|(kind, extension)| {
+					let name = format!("{kind}.{source}{target}.{extension}");
+					serde_json::json!({
+						"name": name,
+						"fileType": kind,
+						"sourceLanguage": source,
+						"targetLanguage": target,
+						"version": "3.0",
+						"decompressedHash": "a".repeat(64),
+						"decompressedSize": 1,
+						"attachment": { "size": 1, "location": format!("main-workspace/translations-models-v2/{name}.zst") },
+					})
+				})
+			})
+			.collect();
+		let catalog = Catalog::parse(&serde_json::json!({ "data": records }).to_string()).unwrap();
+		let root =
+			std::env::temp_dir().join(format!("serein-translation-removal-{}", std::process::id()));
+		let mut worker = ModelWorker::new(root.clone()).unwrap();
+		let install = |language| {
+			for pair in catalog.package("en", language).unwrap().pairs {
+				let dir = root.join("models").join(pair.dir_name());
+				fs::create_dir_all(&dir).unwrap();
+				for file in pair.files {
+					fs::write(
+						dir.join(format!("{}.{}", &file.hash[..16], file.name)),
+						[0u8],
+					)
+					.unwrap();
+				}
+			}
+		};
+		let shared = Shared::default();
+		let wake = egui::Context::default();
+		worker.set_catalog(catalog.clone(), &shared);
+		install("es");
+		worker.remove(&shared, &wake, "es", "en");
+		assert!(worker.store.installed_pairs().is_empty());
+
+		install("fr");
+		worker.target = "es".into();
+		let packages = worker.packages(&catalog);
+		assert!(
+			packages
+				.iter()
+				.any(|row| row.tag == "en" && row.status == PackageStatus::NotDownloaded)
+		);
+		assert!(packages.iter().any(|row| row.tag == "fr"
+			&& row.status == PackageStatus::Incomplete
+			&& row.can_delete));
+		worker.remove(&shared, &wake, "en", "es");
+		assert_eq!(
+			worker.store.installed_pairs(),
+			[
+				("en".to_owned(), "fr".to_owned()),
+				("fr".to_owned(), "en".to_owned())
+			]
+		);
+
+		install("es");
+		worker.remove(&shared, &wake, "en", "es");
+		assert_eq!(
+			worker.store.installed_pairs().len(),
+			4,
+			"French needs the shared English–Spanish legs"
+		);
+		fs::remove_dir_all(root).unwrap();
 	}
 }
 
@@ -1027,18 +1115,24 @@ fn demo_snapshot() -> ui::translation::CatalogSnapshot {
 			name: "Español".into(),
 			bytes: 45_600_000,
 			status: es_status,
+			update_available: false,
+			can_delete: es_status == PackageStatus::Downloaded,
 		},
 		PackageView {
 			tag: "fr".into(),
 			name: "Français".into(),
 			bytes: 46_100_000,
 			status: PackageStatus::NotDownloaded,
+			update_available: false,
+			can_delete: false,
 		},
 		PackageView {
 			tag: "de".into(),
 			name: "Deutsch".into(),
 			bytes: 44_800_000,
 			status: PackageStatus::NotDownloaded,
+			update_available: false,
+			can_delete: false,
 		},
 	];
 	ui::translation::CatalogSnapshot {

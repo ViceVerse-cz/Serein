@@ -51,6 +51,7 @@ pub struct LanguageOption {
 pub enum PackageStatus {
 	NotDownloaded,
 	Downloaded,
+	Incomplete,
 	Downloading,
 	Failed,
 }
@@ -61,6 +62,8 @@ pub struct PackageView {
 	pub name: String,
 	pub bytes: u64,
 	pub status: PackageStatus,
+	pub update_available: bool,
+	pub can_delete: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,6 +113,7 @@ impl TranslationFailure {
 pub enum MessageState {
 	Pending {
 		request: u64,
+		retry_missing: bool,
 	},
 	Done {
 		source: String,
@@ -360,7 +364,10 @@ impl TranslationUi {
 				text: truncated.to_owned(),
 				target: target.to_owned(),
 			});
-			MessageState::Pending { request }
+			MessageState::Pending {
+				request,
+				retry_missing: true,
+			}
 		} else {
 			MessageState::Failed(TranslationFailure::Busy)
 		};
@@ -394,9 +401,14 @@ impl TranslationUi {
 	/// Apply one worker result; returns the message whose layout changed.
 	pub fn apply_result(&mut self, result: TranslationResult) -> Option<Id> {
 		let existing = self.results.get(&result.message)?.clone();
-		if existing.channel != result.channel
-			|| !matches!(existing.state, MessageState::Pending { request } if request == result.request)
-		{
+		let MessageState::Pending {
+			request,
+			retry_missing,
+		} = existing.state
+		else {
+			return None;
+		};
+		if existing.channel != result.channel || request != result.request {
 			return None;
 		}
 		let mut entry = (*existing).clone();
@@ -431,7 +443,7 @@ impl TranslationUi {
 		};
 		let missing = matches!(entry.state, MessageState::Missing { .. });
 		self.insert_result(result.message, entry);
-		if missing {
+		if missing && !(retry_missing && self.retry_missing(result.message)) {
 			let anchor = self
 				.missing_prompt
 				.as_ref()
@@ -445,7 +457,7 @@ impl TranslationUi {
 
 	pub fn fail_request(&mut self, request: u64, failure: TranslationFailure) -> Option<Id> {
 		let id = self.results.iter().find_map(|(id, entry)| {
-			matches!(entry.state, MessageState::Pending { request: pending } if pending == request)
+			matches!(entry.state, MessageState::Pending { request: pending, .. } if pending == request)
 				.then_some(*id)
 		})?;
 		let mut entry = (**self.results.get(&id)?).clone();
@@ -479,52 +491,48 @@ impl TranslationUi {
 			self.selected_language.clear();
 		}
 		if self.pending_delete.as_ref().is_some_and(|tag| {
-			!self.packages.iter().any(|package| {
-				&package.tag == tag
-					&& matches!(
-						package.status,
-						PackageStatus::Downloaded | PackageStatus::Failed
-					)
-			})
+			!self
+				.packages
+				.iter()
+				.any(|package| &package.tag == tag && package.can_delete)
 		}) {
 			self.pending_delete = None;
 		}
-		let downloaded: std::collections::BTreeSet<String> = self
-			.packages
-			.iter()
-			.filter(|package| package.status == PackageStatus::Downloaded)
-			.map(|package| package.tag.clone())
-			.collect();
-		let candidates: Vec<Id> = self
+		let candidates: Vec<_> = self
 			.results
 			.iter()
-			.filter_map(|(id, entry)| match &entry.state {
-				MessageState::Missing { language, .. }
-					if entry.target == self.target && downloaded.contains(language) =>
-				{
-					Some(*id)
-				}
-				_ => None,
+			.filter_map(|(id, entry)| {
+				matches!(entry.state, MessageState::Missing { .. }).then_some(*id)
 			})
 			.collect();
-		let mut changed = Vec::new();
-		for id in candidates {
-			let Some(existing) = self.results.get(&id).cloned() else {
-				continue;
-			};
-			if self.translate_requests.len() >= MAX_TRANSLATION_REQUESTS {
-				let mut failed = (*existing).clone();
-				failed.state = MessageState::Failed(TranslationFailure::Busy);
-				self.insert_result(id, failed);
-				changed.push(id);
-				continue;
-			}
-			if matches!(self.missing_prompt, Some((prompt, _)) if prompt == id) {
-				self.missing_prompt = None;
-			}
+		let changed = candidates
+			.into_iter()
+			.filter(|id| self.retry_missing(*id))
+			.collect();
+		(target_changed, changed)
+	}
+
+	fn retry_missing(&mut self, id: Id) -> bool {
+		let Some(existing) = self.results.get(&id).cloned() else {
+			return false;
+		};
+		let MessageState::Missing { language, .. } = &existing.state else {
+			return false;
+		};
+		if existing.target != self.target
+			|| !self.packages.iter().any(|package| {
+				&package.tag == language && package.status == PackageStatus::Downloaded
+			}) {
+			return false;
+		}
+		if matches!(self.missing_prompt, Some((prompt, _)) if prompt == id) {
+			self.missing_prompt = None;
+		}
+		let mut entry = (*existing).clone();
+		entry.state = if self.translate_requests.len() >= MAX_TRANSLATION_REQUESTS {
+			MessageState::Failed(TranslationFailure::Busy)
+		} else {
 			let request = self.next_request();
-			let mut entry = (*existing).clone();
-			entry.state = MessageState::Pending { request };
 			self.translate_requests.push(TranslateRequest {
 				id: request,
 				channel: entry.channel,
@@ -532,10 +540,13 @@ impl TranslationUi {
 				text: entry.source_text.clone(),
 				target: entry.target.clone(),
 			});
-			self.insert_result(id, entry);
-			changed.push(id);
-		}
-		(target_changed, changed)
+			MessageState::Pending {
+				request,
+				retry_missing: false,
+			}
+		};
+		self.insert_result(id, entry);
+		true
 	}
 }
 
@@ -1227,63 +1238,57 @@ impl MessagingUi {
 						});
 						crate::settings_page::meter(ui, received, total.max(1));
 					}
-					PackageStatus::Failed
-						if pending_delete.as_deref() == Some(package.tag.as_str()) =>
-					{
-						delete_confirm_row(ui, package, active, &mut remove, &mut pending_delete);
-					}
-					PackageStatus::Failed => {
-						let detail = crate::i18n::translate_args(
-							"translation-download-failed",
-							&[("language", &package.name)],
-						);
-						translation_row(ui, &package.name, Some(&detail), |ui| {
+					PackageStatus::NotDownloaded => {}
+					status => {
+						if package.can_delete
+							&& pending_delete.as_deref() == Some(package.tag.as_str())
+						{
+							delete_confirm_row(
+								ui,
+								package,
+								active,
+								&mut remove,
+								&mut pending_delete,
+							);
+							continue;
+						}
+						let label = format!("{} ({size})", package.name);
+						let detail = (status == PackageStatus::Failed).then(|| {
+							crate::i18n::translate_args(
+								"translation-download-failed",
+								&[("language", &package.name)],
+							)
+						});
+						let install_label = match status {
+							PackageStatus::Failed => Some("channel-menu-show-retry"),
+							PackageStatus::Incomplete => {
+								Some("attachments-download-button-download")
+							}
+							_ if package.update_available => Some("extensions-ui-card-body-update"),
+							_ => None,
+						};
+						translation_row(ui, &label, detail.as_deref(), |ui| {
 							ui.add_enabled_ui(!active, |ui| {
-								if design::button(
-									ui,
-									"channel-menu-show-retry",
-									design::ButtonKind::Outline,
-								)
-								.clicked()
+								if let Some(label) = install_label
+									&& design::button(ui, label, design::ButtonKind::Outline)
+										.clicked()
 								{
 									install = Some(package.tag.clone());
 								}
-								if icons::button(
-									ui,
-									icons::Icon::Trash,
-									24.0,
-									&crate::i18n::translate("dialog-module-delete"),
-								)
-								.clicked()
+								if package.can_delete
+									&& icons::button(
+										ui,
+										icons::Icon::Trash,
+										24.0,
+										&crate::i18n::translate("dialog-module-delete"),
+									)
+									.clicked()
 								{
 									pending_delete = Some(package.tag.clone());
 								}
 							});
 						});
 					}
-					PackageStatus::Downloaded
-						if pending_delete.as_deref() == Some(package.tag.as_str()) =>
-					{
-						delete_confirm_row(ui, package, active, &mut remove, &mut pending_delete);
-					}
-					PackageStatus::Downloaded => {
-						let label = format!("{} ({size})", package.name);
-						translation_row(ui, &label, None, |ui| {
-							ui.add_enabled_ui(!active, |ui| {
-								if icons::button(
-									ui,
-									icons::Icon::Trash,
-									24.0,
-									&crate::i18n::translate("dialog-module-delete"),
-								)
-								.clicked()
-								{
-									pending_delete = Some(package.tag.clone());
-								}
-							});
-						});
-					}
-					PackageStatus::NotDownloaded => {}
 				}
 			}
 		});
@@ -1350,19 +1355,16 @@ mod tests {
 		};
 		ui.queue_translation(Id(1), Id(2), "hola", "en");
 		let request = ui.translate_requests.remove(0);
-		let missing = ui
-			.apply_result(TranslationResult {
-				request: request.id,
-				channel: Id(1),
-				message: Id(2),
-				outcome: TranslationOutcome::Missing {
-					language: "es".into(),
-					language_name: "Español".into(),
-					bytes: 1234,
-				},
-			})
-			.unwrap();
-		assert_eq!(missing, Id(2));
+		let missing = TranslationResult {
+			request: request.id,
+			channel: Id(1),
+			message: Id(2),
+			outcome: TranslationOutcome::Missing {
+				language: "es".into(),
+				language_name: "Español".into(),
+				bytes: 1234,
+			},
+		};
 		let downloaded = CatalogSnapshot {
 			revision: 2,
 			target: "en".into(),
@@ -1375,9 +1377,27 @@ mod tests {
 				name: "Español".into(),
 				bytes: 1234,
 				status: PackageStatus::Downloaded,
+				update_available: false,
+				can_delete: true,
 			}],
 			..Default::default()
 		};
+		let mut snapshot_first = ui.clone();
+		snapshot_first.apply_snapshot(downloaded.clone());
+		snapshot_first.apply_result(missing.clone());
+		let retry = snapshot_first.translate_requests.pop().unwrap();
+		assert_eq!(retry.text, "hola");
+		assert!(snapshot_first.missing_prompt.is_none());
+		snapshot_first.apply_result(TranslationResult {
+			request: retry.id,
+			..missing.clone()
+		});
+		assert!(
+			snapshot_first.translate_requests.is_empty(),
+			"a stale snapshot cannot cause an endless retry"
+		);
+
+		assert_eq!(ui.apply_result(missing), Some(Id(2)));
 		let (cleared, changed) = ui.apply_snapshot(downloaded);
 		assert!(!cleared);
 		assert_eq!(changed, [Id(2)]);
@@ -1397,7 +1417,7 @@ mod tests {
 		};
 		assert!(ui.queue_translation(Id(1), Id(2), "hola", "en"));
 		let request = match &ui.results.get(&Id(2)).unwrap().state {
-			MessageState::Pending { request } => *request,
+			MessageState::Pending { request, .. } => *request,
 			_ => panic!("pending"),
 		};
 		assert!(ui.translate_requests.len() == 1);

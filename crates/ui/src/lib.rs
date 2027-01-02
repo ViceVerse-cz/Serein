@@ -7428,6 +7428,8 @@ impl MessagingUi {
 				!self.reading_preferences.smooth_scrolling || motion::reduced(ui.ctx());
 			self.timeline.extension_actions = self.extensions.message_actions();
 			self.timeline.translations = self.translation.results.clone();
+			self.timeline.translation_prompt_message =
+				self.translation.missing_prompt.map(|(id, _)| id);
 			let alternatives = self.extensions.alternatives();
 			if !std::sync::Arc::ptr_eq(&self.timeline.alternatives, &alternatives)
 				&& crate::select::has_selection(ui.ctx())

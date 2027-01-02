@@ -234,6 +234,7 @@ pub struct TimelineView {
 	/// Missing-model popover anchor rect recorded for the row whose Translate
 	/// action produced a Missing result; synced with `translation.missing_prompt`.
 	pub(super) translation_anchor: Option<(Id, egui::Rect)>,
+	pub(super) translation_prompt_message: Option<Id>,
 	/// Download the translation model for one language (raised by the popover).
 	pub(super) translation_download: Option<String>,
 	/// Row whose menu Shift+F10 opened; it stays anchored to the row until it closes, even
@@ -5697,12 +5698,13 @@ impl TimelineView {
 						return;
 					}
 					let rect = row.response.rect;
-					if translation.as_ref().is_some_and(|entry| {
-						matches!(
-							entry.state,
-							crate::translation::MessageState::Missing { .. }
-						)
-					}) {
+					if self.translation_prompt_message == Some(id)
+						&& translation.as_ref().is_some_and(|entry| {
+							matches!(
+								entry.state,
+								crate::translation::MessageState::Missing { .. }
+							)
+						}) {
 						self.translation_anchor = Some((id, rect));
 					}
 					// A group start's toolbar rises into the gap above it but stops short of the
@@ -6315,7 +6317,8 @@ impl TimelineView {
 									pin: (can_pin, state.is_pinned(message.channel, id)),
 									can_mark_read,
 									can_mark_unread,
-									can_speak: self.can_speak && translate,
+									can_speak: self.can_speak
+										&& !crate::i18n::message_text(message).trim().is_empty(),
 									can_translate: translate,
 									commands: state
 										.application_commands
