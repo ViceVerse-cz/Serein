@@ -233,6 +233,7 @@ mod tests {
 				recipients: vec![],
 				last_message: None,
 				icon: None,
+				obfuscated: false,
 				member_list_id: None,
 				tags: None,
 				message_count: None,

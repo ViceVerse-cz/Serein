@@ -7263,3 +7263,5 @@ timeline-translation-failed-model = Mô hình dịch không khả dụng.
 timeline-translation-failed-engine = Bộ máy dịch ngoại tuyến không thể dịch tin nhắn này.
 timeline-translation-failed-busy = Có quá nhiều bản dịch đang xếp hàng. Hãy thử lại sau giây lát.
 
+channel-hidden-name = Kênh ẩn
+channel-hidden-access = Bạn không có quyền truy cập

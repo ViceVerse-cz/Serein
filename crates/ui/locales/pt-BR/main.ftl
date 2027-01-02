@@ -7299,3 +7299,5 @@ timeline-translation-failed-model = O modelo de tradução está indisponível.
 timeline-translation-failed-engine = O mecanismo de tradução offline não conseguiu traduzir esta mensagem.
 timeline-translation-failed-busy = Há muitas traduções na fila. Tente novamente em instantes.
 
+channel-hidden-name = Canal oculto
+channel-hidden-access = Você não tem acesso

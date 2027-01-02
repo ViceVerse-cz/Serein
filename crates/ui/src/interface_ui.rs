@@ -864,6 +864,7 @@ mod tests {
 			name: name.into(),
 			kind,
 			recipients: vec![],
+			obfuscated: false,
 			member_list_id: None,
 			message_count: None,
 			user_limit: None,

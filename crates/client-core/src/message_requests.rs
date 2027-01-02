@@ -160,6 +160,7 @@ mod tests {
 			}],
 			last_message: Some(Id(id << 22)),
 			icon: None,
+			obfuscated: false,
 			member_list_id: None,
 			tags: None,
 			message_count: None,

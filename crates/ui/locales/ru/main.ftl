@@ -7383,3 +7383,5 @@ timeline-translation-failed-model = Модель перевода недосту
 timeline-translation-failed-engine = Офлайн-переводчик не смог перевести это сообщение.
 timeline-translation-failed-busy = В очереди слишком много переводов. Повторите попытку чуть позже.
 
+channel-hidden-name = Скрытый канал
+channel-hidden-access = Нет доступа

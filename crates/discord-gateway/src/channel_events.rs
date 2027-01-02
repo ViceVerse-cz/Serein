@@ -117,6 +117,10 @@ pub(super) fn ready_calls(ready: &Ready, calls: &mut Calls) -> Result<BTreeSet<I
 }
 
 pub(super) fn admit_call(channel: &Channel, guilds: &BTreeSet<Id>, calls: &mut Calls) {
+	if channel.obfuscated {
+		calls.invalidate(channel.id);
+		return;
+	}
 	let eligible = channel.id.0 != 0
 		&& match channel.guild {
 			Some(guild) => guilds.contains(&guild) && channel.is_guild_voice(),
@@ -170,7 +174,9 @@ pub(super) fn resources<'a>(channels: impl Iterator<Item = &'a ChannelDto>) -> O
 }
 
 pub(super) fn created(channel: ChannelDto) -> Event {
-	if channel.is_obfuscated() {
+	if channel.is_obfuscated()
+		&& !(channel.is_stub() && channel.guild_id.is_some_and(|id| id.0 != 0))
+	{
 		Event::Unavailable(channel.id)
 	} else {
 		Event::ChannelCreated(channel.into_model())
@@ -191,7 +197,11 @@ pub(super) fn update(bytes: &[u8], inbox: &mut Inbox) -> Result<Update, Failure>
 	if patch.is_obfuscated() {
 		return Ok(Update {
 			restored: None,
-			event: Event::Unavailable(patch.id),
+			event: if matches!(patch.kind, model::Patch::Value(20 | 10..=12 | 1 | 3)) {
+				Event::Unavailable(patch.id)
+			} else {
+				Event::ChannelChanged(patch.into_model())
+			},
 			message_request,
 			spam_direct,
 			resource: None,
@@ -270,10 +280,12 @@ mod tests {
 			br#"{"id":"3","guild_id":"1","type":0,"flags":131072,"name":"not-a-placeholder"}"#;
 		assert!(matches!(
 			create(hidden, &mut Inbox::default()).unwrap(),
-			(Event::Unavailable(Id(3)), None, None, None)
+			(Event::ChannelCreated(c), None, None, None) if c.obfuscated
 		));
 		let update = super::update(hidden, &mut Inbox::default()).unwrap();
-		assert!(matches!(update.event, Event::Unavailable(Id(3))));
+		assert!(
+			matches!(update.event, Event::ChannelChanged(p) if p.obfuscated==Patch::Value(true))
+		);
 		assert!(update.restored.is_none());
 		assert!(matches!(
 			create(

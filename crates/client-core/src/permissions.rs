@@ -671,6 +671,9 @@ impl State {
 
 	pub fn permission(&self, channel: Id, bits: u128) -> Option<bool> {
 		let channel = self.channel(channel)?;
+		if channel.obfuscated {
+			return None;
+		}
 		let Some(guild) = channel.guild else {
 			return matches!(channel.kind, 1 | 3).then_some(true);
 		};
@@ -717,7 +720,9 @@ impl State {
 		if matches!(channel.kind, 10..=12) {
 			let parent = channel.parent_id?;
 			self.channel(parent)
-				.filter(|c| c.guild == channel.guild && matches!(c.kind, 0 | 5 | 15 | 16))
+				.filter(|c| {
+					!c.obfuscated && c.guild == channel.guild && matches!(c.kind, 0 | 5 | 15 | 16)
+				})
 				.map(|c| c.id)
 		} else {
 			Some(channel.id)

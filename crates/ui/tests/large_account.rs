@@ -33,6 +33,7 @@ fn channel(id: Id, guild: Option<Id>, kind: u8, name: String) -> Channel {
 		name,
 		recipients: vec![],
 		last_message: Some(Id(1_500_000_000_000_000_000 + id.0)),
+		obfuscated: false,
 		member_list_id: None,
 		tags: None,
 		message_count: None,

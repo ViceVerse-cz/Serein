@@ -22,6 +22,7 @@ fn state() -> State {
 			kind: 1,
 			recipients: vec![test_support::message(2, Id(10)).author],
 			icon: None,
+			obfuscated: false,
 			member_list_id: None,
 			tags: None,
 			message_count: None,

@@ -94,7 +94,7 @@ fn drop_move(
 		let mut categories: Vec<_> = state
 			.channels
 			.iter()
-			.filter(|c| c.guild == source.guild && c.kind == 4)
+			.filter(|c| c.guild == source.guild && c.kind == 4 && (show_hidden || !c.obfuscated))
 			.collect();
 		categories.sort_unstable_by_key(|c| (c.position, c.id));
 		let source_idx = categories.iter().position(|c| c.id == source.id)?;
@@ -296,14 +296,19 @@ fn rows_at<'a>(
 		scope.admits(c, state)
 			&& (show_hidden || state.can_view(c.id))
 			&& !roster.lifted(c.id)
-			&& state.channel_listed(c)
+			&& (c.obfuscated || state.channel_listed(c))
 	};
 	// Threads appear only beneath their parents, following Discord's relevance rules.
 	let mut threads = guild.map_or_else(BTreeMap::new, |guild| {
 		state.sidebar_threads(guild, rules.now, rules.hide_muted)
 	});
 	for list in threads.values_mut() {
-		list.retain(|c| admitted(c));
+		list.retain(|c| {
+			admitted(c)
+				&& !c
+					.parent_id
+					.is_some_and(|id| state.channel(id).is_some_and(|p| p.obfuscated))
+		});
 	}
 	for channel in channels
 		.iter()
@@ -349,7 +354,9 @@ fn rows_at<'a>(
 	for category in categories {
 		let children = groups.remove(&Some(category.id)).unwrap_or_default();
 		// Opt-in mode drops a category with nothing listed even while showing hidden ones.
-		if children.is_empty() && (!show_hidden || !state.channel_listed(category)) {
+		if children.is_empty()
+			&& (!show_hidden || (!category.obfuscated && !state.channel_listed(category)))
+		{
 			continue;
 		}
 		tree.push(Row::Category(category, count(&children)));
@@ -375,6 +382,31 @@ fn rows_at<'a>(
 }
 
 /// Collapsible category chrome. Real categories and shortcut headings share this painter.
+fn hidden_row(ui: &mut egui::Ui, channel: &Channel, height: f32) {
+	let label = format!(
+		"{} · {} · {}",
+		crate::i18n::translate("channel-hidden-name"),
+		crate::i18n::translate_if_key(kind_label(channel.kind)),
+		crate::i18n::translate("channel-hidden-access")
+	);
+	ui.push_id(channel.id, |ui| {
+		ui.add_enabled_ui(false, |ui| {
+			ui.horizontal(|ui| {
+				ui.set_min_height(height);
+				crate::icons::inline(
+					ui,
+					crate::icons::Icon::Lock,
+					16.0,
+					ui.visuals().weak_text_color(),
+				);
+				ui.label(crate::i18n::translate("channel-hidden-name"))
+			})
+			.inner
+			.on_disabled_hover_text(&label)
+			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, label.as_str()));
+		});
+	});
+}
 fn category_header(
 	ui: &mut egui::Ui,
 	id: impl egui::AsIdSalt,
@@ -588,6 +620,7 @@ fn paint_shelf_rule(ui: &egui::Ui, rect: egui::Rect, rows: &[CachedRow], index: 
 
 fn kind_label(kind: u8) -> &'static str {
 	match kind {
+		4 => "categories-category-header-category",
 		0 => "categories-paint-shelf-rule-text-channel",
 		1 => "categories-paint-shelf-rule-direct-message",
 		2 => "categories-paint-shelf-rule-server-voice-channel",
@@ -948,6 +981,10 @@ impl MessagingUi {
 						}
 						CachedRow::Category(category, count) => {
 							let category = &state.channels[category];
+							if category.obfuscated {
+								hidden_row(ui, category, row_height);
+								continue;
+							}
 							let draggable = !state.channel_action_pending()
 								&& state.can_manage_channel(category.id);
 							let collapsed =
@@ -996,6 +1033,10 @@ impl MessagingUi {
 						}
 						CachedRow::Channel(channel, slot, nested) => {
 							let channel = &state.channels[channel];
+							if channel.obfuscated {
+								hidden_row(ui, channel, row_height);
+								continue;
+							}
 							let draggable_pin = shortcuts_available
 								&& slot == Slot::Roster(Shortcut::Pinned)
 								&& state.can_view(channel.id);
@@ -2058,6 +2099,7 @@ mod tests {
 			name: format!("Synthetic {id}"),
 			kind,
 			recipients: vec![],
+			obfuscated: false,
 			member_list_id: None,
 			tags: None,
 			message_count: None,
@@ -2117,7 +2159,7 @@ mod tests {
 	#[test]
 	fn hidden_channels_are_opt_in() {
 		let state = State {
-			channels: vec![channel(1, 0, 0, None)],
+			channels: vec![Channel::hidden_stub(Id(1), Id(100), 0, None, 0)],
 			..State::default()
 		};
 		assert!(!MessagingUi::default().show_hidden_channels);
@@ -2137,7 +2179,10 @@ mod tests {
 	fn categories_without_visible_children_follow_hidden_visibility() {
 		let mut state = test_support::demo_state();
 		state.guilds[0].id = Id(100);
-		state.channels = vec![channel(4, 4, 0, None), channel(7, 0, 0, Some(Id(4)))];
+		state.channels = vec![
+			channel(4, 4, 0, None),
+			Channel::hidden_stub(Id(7), Id(100), 0, Some(Id(4)), 0),
+		];
 		state.invalidate_navigation();
 		let mut permissions = test_support::permission_snapshot(&state);
 		permissions.channels.retain(|c| c.id != Id(7));

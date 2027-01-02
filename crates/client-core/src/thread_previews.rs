@@ -324,6 +324,7 @@ mod tests {
 			name: format!("Thread {}", id.0),
 			recipients: vec![],
 			last_message: None,
+			obfuscated: false,
 			member_list_id: None,
 			tags: None,
 			message_count: Some(2),

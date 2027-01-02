@@ -7187,3 +7187,5 @@ timeline-translation-failed-model = 翻訳モデルを利用できません。
 timeline-translation-failed-engine = オフライン翻訳エンジンはこのメッセージを翻訳できませんでした。
 timeline-translation-failed-busy = 翻訳が多すぎて待機中です。しばらくしてからもう一度お試しください。
 
+channel-hidden-name = 非表示のチャンネル
+channel-hidden-access = アクセス権がありません

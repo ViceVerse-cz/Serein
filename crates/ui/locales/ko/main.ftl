@@ -7227,3 +7227,5 @@ timeline-translation-failed-model = 번역 모델을 사용할 수 없습니다.
 timeline-translation-failed-engine = 오프라인 번역 엔진이 이 메시지를 번역하지 못했습니다.
 timeline-translation-failed-busy = 대기 중인 번역이 너무 많습니다. 잠시 후 다시 시도하세요.
 
+channel-hidden-name = 숨겨진 채널
+channel-hidden-access = 접근 권한이 없습니다

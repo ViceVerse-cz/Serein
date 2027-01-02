@@ -292,6 +292,7 @@ mod tests {
 					kind: 1,
 					recipients: vec![],
 					icon: None,
+					obfuscated: false,
 					member_list_id: None,
 					tags: None,
 					message_count: None,

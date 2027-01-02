@@ -7302,3 +7302,5 @@ timeline-translation-failed-model = El modelo de traducción no está disponible
 timeline-translation-failed-engine = El motor de traducción sin conexión no pudo traducir este mensaje.
 timeline-translation-failed-busy = Hay demasiadas traducciones en cola. Inténtelo de nuevo en un momento.
 
+channel-hidden-name = Canal oculto
+channel-hidden-access = No tienes acceso
