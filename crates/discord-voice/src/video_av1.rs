@@ -408,6 +408,7 @@ mod tests {
 		assert_eq!(sequence(&reduced(2560, 1440, false)), Some(true));
 		assert_eq!(sequence(&reduced(3840, 2160, false)), Some(true));
 		assert_eq!(sequence(&reduced(2160, 3840, false)), Some(true));
+		assert_eq!(sequence(&reduced(5120, 1440, false)), Some(true));
 		assert!(sequence(&reduced(3840, 3840, false)).is_none());
 		assert!(sequence(&reduced(4096, 2160, false)).is_none());
 		assert!(sequence(&reduced(640, 480, true)).is_none());
